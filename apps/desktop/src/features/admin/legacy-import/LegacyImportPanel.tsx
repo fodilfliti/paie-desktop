@@ -1,0 +1,248 @@
+/**
+ * Hidden-admin panel: pull workers (employees) + payslips from legacy SQL Server.
+ * App login accounts are separate (RBAC) — this imports t_personnel workers.
+ */
+import { useCallback, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { invoke } from '@tauri-apps/api/core';
+import {
+  applyLegacyBundle,
+  dedupePaieRows,
+  encodeDevField,
+  type IdMapEntry,
+  type ImportMode,
+  type ImportStats,
+  type LegacyEnfantRow,
+  type LegacyPaieRow,
+  type LegacyPersonnelRow,
+} from '@paie/shared';
+import { Button, ConfirmDialog, Select, TextField } from '../../../components/ui';
+import { execSql, queryAll } from '../../../db/client';
+
+interface FetchResult {
+  personnel_json: string;
+  enfants_json: string;
+  paie_json: string;
+}
+
+function isTauri(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+async function loadIdMap(): Promise<Map<string, IdMapEntry>> {
+  const map = new Map<string, IdMapEntry>();
+  try {
+    const rows = await queryAll<{
+      entity_type: IdMapEntry['entity_type'];
+      legacy_pk: string;
+      new_id: string;
+      content_hash: string;
+    }>('SELECT entity_type, legacy_pk, new_id, content_hash FROM legacy_id_map WHERE is_deleted=0');
+    for (const r of rows) {
+      map.set(`${r.entity_type}:${r.legacy_pk}`, r);
+    }
+  } catch {
+    /* not migrated yet */
+  }
+  return map;
+}
+
+async function buildResolvers() {
+  const grades = await queryAll<{ id: string; name_ar: string; name_fr: string; code: string }>(
+    'SELECT id, name_ar, name_fr, code FROM ref_grade',
+  );
+  const gradeByName = new Map<string, string>();
+  for (const g of grades) {
+    if (g.name_ar) gradeByName.set(g.name_ar.trim(), g.id);
+    if (g.name_fr) gradeByName.set(g.name_fr.trim(), g.id);
+    if (g.code) gradeByName.set(g.code.trim(), g.id);
+  }
+  const services = await queryAll<{ id: string; name_ar: string; name_fr: string }>(
+    'SELECT id, name_ar, name_fr FROM ref_service',
+  );
+  const serviceByName = new Map<string, string>();
+  for (const s of services) {
+    if (s.name_ar) serviceByName.set(s.name_ar.trim().toLowerCase(), s.id);
+    if (s.name_fr) serviceByName.set(s.name_fr.trim().toLowerCase(), s.id);
+  }
+  const banks = await queryAll<{
+    id: string;
+    code: string;
+    abr_fr: string;
+    payment_method_id: string | null;
+  }>('SELECT id, code, abr_fr, payment_method_id FROM ref_bank');
+  const bankByCode = new Map<string, { bankId: string; pmId: string | null }>();
+  for (const b of banks) {
+    if (b.code) bankByCode.set(b.code.toUpperCase(), { bankId: b.id, pmId: b.payment_method_id });
+    if (b.abr_fr)
+      bankByCode.set(b.abr_fr.toUpperCase(), { bankId: b.id, pmId: b.payment_method_id });
+  }
+  return {
+    resolveGradeId: (l: string | null | undefined) =>
+      l ? (gradeByName.get(l.trim()) ?? null) : null,
+    resolveServiceId: (l: string | null | undefined) =>
+      l ? (serviceByName.get(l.trim().toLowerCase()) ?? null) : null,
+    resolveBankId: (t: string | null | undefined) =>
+      t ? (bankByCode.get(String(t).trim().toUpperCase())?.bankId ?? null) : null,
+    resolvePaymentMethodId: (t: string | null | undefined) =>
+      t ? (bankByCode.get(String(t).trim().toUpperCase())?.pmId ?? null) : null,
+  };
+}
+
+export function LegacyImportPanel() {
+  const { t } = useTranslation();
+  const [server, setServer] = useState('localhost');
+  const [database, setDatabase] = useState('personnel');
+  const [mode, setMode] = useState<ImportMode>('incremental');
+  const [busy, setBusy] = useState(false);
+  const [log, setLog] = useState<string>('');
+  const [stats, setStats] = useState<ImportStats | null>(null);
+  const [workerCount, setWorkerCount] = useState<number | null>(null);
+  const [confirmFull, setConfirmFull] = useState(false);
+
+  const refreshCount = useCallback(async () => {
+    try {
+      const rows = await queryAll<{ n: number }>(
+        'SELECT COUNT(*) AS n FROM employees WHERE is_deleted=0',
+      );
+      setWorkerCount(Number(rows[0]?.n ?? 0));
+    } catch {
+      setWorkerCount(null);
+    }
+  }, []);
+
+  const runPull = useCallback(
+    async (pullMode: ImportMode) => {
+      if (!isTauri()) {
+        setLog(t('legacy.needTauri'));
+        return;
+      }
+      setBusy(true);
+      setLog(t('legacy.fetching'));
+      setStats(null);
+      try {
+        const fetched = await invoke<FetchResult>('legacy_fetch_bundle', {
+          args: {
+            server,
+            database,
+            limit_employees: null,
+          },
+        });
+        const personnel = JSON.parse(fetched.personnel_json || '[]') as LegacyPersonnelRow[];
+        const enfants = JSON.parse(fetched.enfants_json || '[]') as LegacyEnfantRow[];
+        const paieRaw = JSON.parse(fetched.paie_json || '[]') as Array<
+          LegacyPaieRow & { _source_table?: string }
+        >;
+        const paie = dedupePaieRows(paieRaw);
+        setLog(
+          t('legacy.applying', {
+            p: personnel.length,
+            e: enfants.length,
+            pa: paie.length,
+          }),
+        );
+
+        const resolvers = await buildResolvers();
+        const map = await loadIdMap();
+        const result = await applyLegacyBundle(
+          { personnel, enfants, paie },
+          {
+            exec: (sql) => execSql(sql),
+            loadMap: () => map,
+            ctxExtras: {
+              ...resolvers,
+              encodeField: encodeDevField,
+              anonymize: false,
+            },
+          },
+          pullMode,
+        );
+        setStats(result);
+        setLog(
+          result.errors.length
+            ? t('legacy.doneErrors', { n: result.errors.length })
+            : t('legacy.doneOk'),
+        );
+        await refreshCount();
+      } catch (e) {
+        setLog(e instanceof Error ? e.message : String(e));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [server, database, refreshCount, t],
+  );
+
+  function onPullClick() {
+    if (mode === 'full') {
+      setConfirmFull(true);
+      return;
+    }
+    void runPull(mode);
+  }
+
+  return (
+    <section className="bg-desk-raised p-3">
+      <h2 className="mb-1 text-sm font-semibold text-role-admin">{t('legacy.title')}</h2>
+      <p className="mb-3 text-xs text-admin-500">{t('legacy.hint')}</p>
+      <div className="mb-3 grid gap-2 sm:grid-cols-3">
+        <TextField
+          label={t('legacy.server')}
+          value={server}
+          onChange={(e) => setServer(e.target.value)}
+        />
+        <TextField
+          label={t('legacy.database')}
+          value={database}
+          onChange={(e) => setDatabase(e.target.value)}
+        />
+        <Select
+          label={t('legacy.mode')}
+          value={mode}
+          onChange={(e) => setMode(e.target.value as ImportMode)}
+        >
+          <option value="incremental">{t('legacy.modeIncremental')}</option>
+          <option value="full">{t('legacy.modeFull')}</option>
+        </Select>
+      </div>
+      <div className="mb-3 flex flex-wrap items-center gap-1.5">
+        <Button variant="primary" disabled={busy} onClick={onPullClick}>
+          {busy
+            ? t('legacy.working')
+            : mode === 'full'
+              ? t('legacy.fullMigrate')
+              : t('legacy.pullUpdates')}
+        </Button>
+        <Button variant="secondary" onClick={() => void refreshCount()}>
+          {t('legacy.refreshCount')}
+        </Button>
+      </div>
+      {workerCount != null && (
+        <p className="mb-2 text-sm">
+          {t('legacy.workersCount')}: <strong>{workerCount}</strong>
+        </p>
+      )}
+      {log && <p className="mb-2 text-sm text-admin-600">{log}</p>}
+      {stats && (
+        <pre className="overflow-auto rounded bg-admin-50 p-2 text-xs dark:bg-charcoal">
+          {JSON.stringify(stats, null, 2)}
+        </pre>
+      )}
+      <ConfirmDialog
+        open={confirmFull}
+        title={t('legacy.fullConfirmTitle')}
+        message={t('legacy.fullConfirm')}
+        danger
+        confirmLabel={t('legacy.fullMigrate')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setConfirmFull(false)}
+        onConfirm={() => {
+          setConfirmFull(false);
+          void runPull('full');
+        }}
+      />
+    </section>
+  );
+}
+
+export default LegacyImportPanel;

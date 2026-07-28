@@ -1,0 +1,226 @@
+import migration001 from '../../../../packages/shared/db/migrations/001_init_schema.sql?raw';
+import migration002 from '../../../../packages/shared/db/migrations/002_seed_statutory_payment.sql?raw';
+import migration003 from '../../../../packages/shared/db/migrations/003_seed_from_paie_new.sql?raw';
+import migration004 from '../../../../packages/shared/db/migrations/004_legacy_import_meta.sql?raw';
+import migration005 from '../../../../packages/shared/db/migrations/005_seed_anonymized_sample.sql?raw';
+import migration006 from '../../../../packages/shared/db/migrations/006_payslip_adjustments.sql?raw';
+import migration007 from '../../../../packages/shared/db/migrations/007_rendement.sql?raw';
+import migration008 from '../../../../packages/shared/db/migrations/008_family_dependents.sql?raw';
+import { runMigrations, type MigrationFile, type SqlExecutor } from '@paie/shared';
+import initSqlJs, { type Database as SqlJsDatabase, type SqlJsStatic } from 'sql.js';
+import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
+
+export const BUNDLED_MIGRATIONS: MigrationFile[] = [
+  { version: 1, name: '001_init_schema', sql: migration001 },
+  { version: 2, name: '002_seed_statutory_payment', sql: migration002 },
+  { version: 3, name: '003_seed_from_paie_new', sql: migration003 },
+  { version: 4, name: '004_legacy_import_meta', sql: migration004 },
+  { version: 5, name: '005_seed_anonymized_sample', sql: migration005 },
+  { version: 6, name: '006_payslip_adjustments', sql: migration006 },
+  { version: 7, name: '007_rendement', sql: migration007 },
+  { version: 8, name: '008_family_dependents', sql: migration008 },
+];
+
+export type DbBackend = 'tauri-sql' | 'sqljs';
+
+type Row = Record<string, unknown>;
+
+interface DbAdapter {
+  backend: DbBackend;
+  exec(sql: string): Promise<void>;
+  run(sql: string, params?: unknown[]): Promise<void>;
+  select<T extends Row>(sql: string, params?: unknown[]): Promise<T[]>;
+}
+
+let adapter: DbAdapter | null = null;
+let sqlJsModule: SqlJsStatic | null = null;
+let sqlJsDb: SqlJsDatabase | null = null;
+
+function isTauri(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+/** Split SQL into statements; ignore ; inside quotes and strip -- comments. */
+function splitStatements(sql: string): string[] {
+  const withoutLineComments = sql
+    .split('\n')
+    .map((line) => {
+      let inSingle = false;
+      for (let i = 0; i < line.length; i++) {
+        const ch = line[i];
+        if (ch === "'" && !inSingle) inSingle = true;
+        else if (ch === "'" && inSingle) {
+          if (line[i + 1] === "'") {
+            i++;
+            continue;
+          }
+          inSingle = false;
+        } else if (!inSingle && ch === '-' && line[i + 1] === '-') {
+          return line.slice(0, i);
+        }
+      }
+      return line;
+    })
+    .join('\n');
+
+  const stmts: string[] = [];
+  let current = '';
+  let inSingle = false;
+  for (let i = 0; i < withoutLineComments.length; i++) {
+    const ch = withoutLineComments[i]!;
+    if (ch === "'" && !inSingle) {
+      inSingle = true;
+      current += ch;
+      continue;
+    }
+    if (ch === "'" && inSingle) {
+      current += ch;
+      if (withoutLineComments[i + 1] === "'") {
+        current += "'";
+        i++;
+      } else {
+        inSingle = false;
+      }
+      continue;
+    }
+    if (ch === ';' && !inSingle) {
+      const trimmed = current.trim();
+      if (trimmed.length > 0) stmts.push(trimmed);
+      current = '';
+      continue;
+    }
+    current += ch;
+  }
+  const tail = current.trim();
+  if (tail.length > 0) stmts.push(tail);
+  return stmts;
+}
+
+async function createTauriAdapter(): Promise<DbAdapter> {
+  const Database = (await import('@tauri-apps/plugin-sql')).default;
+  const db = await Database.load('sqlite:ojordesk.db');
+
+  return {
+    backend: 'tauri-sql',
+    async exec(sql: string) {
+      for (const stmt of splitStatements(sql)) {
+        try {
+          await db.execute(stmt);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          if (/duplicate column/i.test(msg)) continue;
+          throw e;
+        }
+      }
+    },
+    async run(sql: string, params: unknown[] = []) {
+      await db.execute(sql, params as never[]);
+    },
+    async select<T extends Row>(sql: string, params: unknown[] = []) {
+      return db.select<T[]>(sql, params as never[]);
+    },
+  };
+}
+
+async function createSqlJsAdapter(): Promise<DbAdapter> {
+  if (!sqlJsModule) {
+    sqlJsModule = await initSqlJs({
+      // Bundled locally by Vite — no CDN (fixes WASM fetch failures in Tauri/offline)
+      locateFile: () => sqlWasmUrl,
+    });
+  }
+  if (!sqlJsDb) {
+    sqlJsDb = new sqlJsModule.Database();
+  }
+  const database = sqlJsDb;
+
+  return {
+    backend: 'sqljs',
+    async exec(sql: string) {
+      for (const stmt of splitStatements(sql)) {
+        try {
+          database.exec(stmt);
+        } catch (e) {
+          const msg = e instanceof Error ? e.message : String(e);
+          // Re-run after partial apply (e.g. ADD COLUMN already present)
+          if (/duplicate column/i.test(msg)) continue;
+          throw e;
+        }
+      }
+    },
+    async run(sql: string, params: unknown[] = []) {
+      database.run(sql, params as never[]);
+    },
+    async select<T extends Row>(sql: string, params: unknown[] = []) {
+      const stmt = database.prepare(sql);
+      stmt.bind(params as never[]);
+      const rows: T[] = [];
+      while (stmt.step()) {
+        rows.push(stmt.getAsObject() as T);
+      }
+      stmt.free();
+      return rows;
+    },
+  };
+}
+
+function createExecutor(db: DbAdapter): SqlExecutor {
+  return {
+    async exec(sql: string) {
+      await db.exec(sql);
+    },
+    async getAppliedVersions() {
+      try {
+        const rows = await db.select<{ version: number }>(
+          'SELECT version FROM schema_migrations ORDER BY version',
+        );
+        return rows.map((r) => Number(r.version));
+      } catch {
+        return [];
+      }
+    },
+    async markApplied(version: number, name: string) {
+      await db.exec(
+        `INSERT OR IGNORE INTO schema_migrations (version, name, applied_at) VALUES (${version}, '${name.replace(/'/g, "''")}', datetime('now'))`,
+      );
+    },
+  };
+}
+
+/**
+ * Open local DB and apply pending migrations (001, 002, …).
+ * - Inside Tauri: persistent SQLite via tauri-plugin-sql (`ojordesk.db`)
+ * - Browser/dev fallback: in-memory sql.js with local WASM
+ * SQLCipher encryption can wrap the same file later without changing call sites.
+ */
+export async function openLocalDb(): Promise<DbAdapter> {
+  if (adapter) return adapter;
+
+  adapter = isTauri() ? await createTauriAdapter() : await createSqlJsAdapter();
+  const result = await runMigrations(createExecutor(adapter), BUNDLED_MIGRATIONS);
+  console.info(`[OjorDesk] backend=${adapter.backend}; migrations applied:`, result.applied);
+  return adapter;
+}
+
+export function getDbBackend(): DbBackend | null {
+  return adapter?.backend ?? null;
+}
+
+export async function queryAll<T extends Row = Row>(
+  sql: string,
+  params: unknown[] = [],
+): Promise<T[]> {
+  const db = await openLocalDb();
+  return db.select<T>(sql, params);
+}
+
+export async function execSql(sql: string): Promise<void> {
+  const db = await openLocalDb();
+  await db.exec(sql);
+}
+
+/** Parameterized write (INSERT/UPDATE/DELETE). */
+export async function runSql(sql: string, params: unknown[] = []): Promise<void> {
+  const db = await openLocalDb();
+  await db.run(sql, params);
+}

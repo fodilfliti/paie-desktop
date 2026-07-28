@@ -1,0 +1,37 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "productName": "OjorDesk",
+  "version": "0.1.0",
+  "identifier": "dz.wilaya.ojordesk",
+  "build": {
+    "beforeDevCommand": "npm run dev -w @paie/desktop",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build -w @paie/desktop",
+    "frontendDist": "../apps/desktop/dist"
+  },
+  "app": {
+    "windows": [
+      {
+        "label": "main",
+        "title": "OjorDesk",
+        "width": 1280,
+        "height": 800,
+        "resizable": true
+      }
+    ],
+    "security": {
+      "csp": null
+    }
+  },
+  "bundle": {
+    "active": true,
+    "targets": "all",
+    "icon": [
+      "icons/32x32.png",
+      "icons/128x128.png",
+      "icons/icon-256.png",
+      "icons/icon.png",
+      "icons/icon.ico"
+    ]
+  }
+}

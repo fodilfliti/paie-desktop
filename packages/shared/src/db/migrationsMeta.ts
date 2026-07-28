@@ -1,0 +1,12 @@
+export const MIGRATIONS = [
+  { version: 1, name: '001_init_schema', file: '001_init_schema.sql' },
+  { version: 2, name: '002_seed_statutory_payment', file: '002_seed_statutory_payment.sql' },
+  { version: 3, name: '003_seed_from_paie_new', file: '003_seed_from_paie_new.sql' },
+  { version: 4, name: '004_legacy_import_meta', file: '004_legacy_import_meta.sql' },
+  { version: 5, name: '005_seed_anonymized_sample', file: '005_seed_anonymized_sample.sql' },
+  { version: 6, name: '006_payslip_adjustments', file: '006_payslip_adjustments.sql' },
+  { version: 7, name: '007_rendement', file: '007_rendement.sql' },
+  { version: 8, name: '008_family_dependents', file: '008_family_dependents.sql' },
+] as const;
+
+export type MigrationMeta = (typeof MIGRATIONS)[number];

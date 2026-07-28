@@ -1,0 +1,15 @@
+---
+description: Backend Node Express sync API conventions (cPanel)
+globs: apps/server/**/*.{ts,js,json}
+alwaysApply: false
+---
+
+# Backend (Sync API) Rules
+
+- Location: `apps/server` (`@paie/server`).
+- Share types via `@paie/shared`; do not redefine role/payment enums.
+- HMAC-SHA256 + timestamp ±30s, custom UA, rate limit ≤30/min/IP.
+- Endpoints: push/pull/media/rehydrate only.
+- No payroll calculation on server.
+- No E2EE master key on server.
+- Field-level LWW; soft deletes.

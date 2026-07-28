@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" role="img" aria-label="OjorDesk">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1e3a5f"/>
+      <stop offset="100%" stop-color="#0f2744"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="1" x2="1" y2="0">
+      <stop offset="0%" stop-color="#0d9488"/>
+      <stop offset="100%" stop-color="#2dd4bf"/>
+    </linearGradient>
+  </defs>
+  <!-- Rounded tile -->
+  <rect width="128" height="128" rx="28" fill="url(#bg)"/>
+  <!-- Outer O ring -->
+  <circle cx="64" cy="58" r="34" fill="none" stroke="#e2e8f0" stroke-width="8"/>
+  <circle cx="64" cy="58" r="34" fill="none" stroke="url(#accent)" stroke-width="3" stroke-dasharray="12 8" opacity="0.9"/>
+  <!-- Balance beam -->
+  <rect x="30" y="54" width="68" height="6" rx="3" fill="#f8fafc"/>
+  <!-- Fulcrum -->
+  <path d="M64 60 L74 88 L54 88 Z" fill="url(#accent)"/>
+  <!-- Left pan -->
+  <path d="M34 60 L22 78 Q34 86 46 78 Z" fill="#94a3b8" opacity="0.95"/>
+  <!-- Right pan -->
+  <path d="M94 60 L82 78 Q94 86 106 78 Z" fill="#94a3b8" opacity="0.95"/>
+  <!-- Desk base line -->
+  <rect x="40" y="100" width="48" height="6" rx="3" fill="#cbd5e1"/>
+</svg>

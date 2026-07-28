@@ -1,0 +1,20 @@
+---
+description: Core project constraints for paie-desktop (always apply)
+alwaysApply: true
+---
+
+# OjorDesk — Core Rules
+
+- Product name: **OjorDesk**. Quick context: `OJOR_DESK_CONTEXT.md`.
+- **Commands / env / DB reset / legacy pull / production checklist:** `README.md` (agents must use this for ops questions).
+- Stack: Tauri v2 + React + TypeScript + Tailwind + SQLite/SQLCipher; sync via Node Express + PostgreSQL (cPanel).
+- Local-first: all UI reads/writes hit SQLite first; sync is background only.
+- PKs: UUID v4 everywhere. Every table needs `created_at`, `updated_at`, `is_deleted`, and SQLite `is_synced`.
+- Never blind-copy legacy SQL Server/Paradox schemas; extract logic/seeds only into a modern 3NF model.
+- Encrypt sensitive payroll/bank fields and avatar binaries before outbox or HTTP.
+- Default UI language Arabic RTL; French LTR supported via i18n.
+- Phase focus: **calc engine + models + schema**. Precision print/forms/PDF/images are later (legacy ground-truth).
+- Keep secrets out of git (`.env`, keyring only). No hardcoded production passwords.
+- HR “users” usually means **workers** (`employees`), not app login accounts (`users`).
+- Monorepo: `apps/desktop`, `apps/server`, `packages/shared`; `src-tauri` stays at root for now (may move later).
+- Prefer small, focused diffs; update `_analysis/MEMORY.md` when architecture decisions change.

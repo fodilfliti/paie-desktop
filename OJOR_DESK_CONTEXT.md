@@ -1,0 +1,106 @@
+# OjorDesk — Agent Quick Context
+
+**App name:** OjorDesk (أجور + Desk) — Algerian public-sector payroll, local-first desktop.
+
+Use this file at the start of **any new chat** (especially small tasks). Read it first; open deeper docs only if needed.
+
+**Ops / commands / env / prod:** always also check [`README.md`](./README.md).
+
+---
+
+## Stack (locked)
+
+| Layer | Choice |
+|-------|--------|
+| Shell | Tauri v2 (Rust) |
+| UI | React + TypeScript + Tailwind |
+| Local DB | SQLite + SQLCipher |
+| Sync | Node Express + PostgreSQL (cPanel) — `apps/server` not built yet |
+| Crypto | AES-256-GCM client-side; OS keyring for master key |
+| PKs | UUID v4 + `created_at`, `updated_at`, `is_deleted`, `is_synced` |
+
+## Monorepo layout
+
+```text
+paie-desktop/
+  apps/desktop/       # @paie/desktop — React UI
+  apps/server/        # @paie/server — sync API (placeholder)
+  packages/shared/    # @paie/shared — types + SQLite migrations
+  src-tauri/          # Rust (may move under apps/desktop later)
+```
+
+## Hard rules
+
+1. UI CRUD → **SQLite first** (never block UI on network).
+2. **Do not copy** legacy `paie_new` / `Paie_old` schemas — modern 3NF only.
+3. Legacy apps = **formulas + seeds + print benchmarks**, not schema templates.
+4. Encrypt money/bank fields + avatars **before** outbox/HTTP.
+5. Sync API must use **HMAC-SHA256** + timestamp.
+6. Default language **Arabic RTL**; French LTR supported.
+7. Roles: `admin` | `accountant` | `personnel` (+ hidden super admin).
+8. **Print/forms/PDF deferred** — focus calc, models, schema, seeds.
+9. No `source_note` / doc-only DB columns.
+10. Secrets stay out of git (use `.env` from `.env.example`).
+
+## Sync / deploy modes
+
+| Mode | Meaning |
+|------|---------|
+| `standalone` | No cloud; local / USB backup only |
+| `cloud_pending` | Local + outbox; sync off until server ready |
+| `cloud_active` | Push/pull to Express+PG |
+| `lan_hub` | Deferred |
+
+Switch via `VITE_OJOR_DEPLOY_MODE` in `apps/desktop/.env` (server: `OJOR_DEPLOY_MODE`).  
+Runtime override: hidden admin → `app_settings`. Precedence: admin → keyring → env → defaults.  
+Templates: `paie-desktop/.env.example`, `apps/desktop/.env.example`, `apps/server/.env.example`.  
+Reader: `apps/desktop/src/config/env.ts` + `packages/shared/src/config/deployment.ts`.
+
+## Domain facts already decided
+
+- **Valeur du point = 45 DA** (seeded).
+- **IRG** = 2022 formula (still valid 2026): bands 0/23/27/30/33/35% + abattements.
+- **CNAS salarié = 9%**.
+- AF = 300 DA/child; SU = 5.50 / 800; majoration = 11.25 × min(n,3).
+- Payment methods seeded: CCP, BEA, BDL, BNA, CNEP, ORDER.
+- Schema/seeds: `packages/shared/db/migrations/`.
+- Never wipe PC DB when server appears — bootstrap upload outbox.
+
+## Current phase
+
+- Done: scaffold, migrations **001–005**, payroll engine, Tauri + sql.js, sync modes, legacy pull, UX modules A–F, **Windows-dense UI shell**.
+- **UI:** Login dialog + RBAC + idle lock + NavigationView + CommandBar + StatusBar + shared `components/ui`. See [`DESIGN.md`](./DESIGN.md) and skill `.cursor/skills/windows-desktop-ui/`.
+- **Modules:** Home, Personnel (master–detail), Payroll, References, Reports catalog, Admin.
+- **DB:** Tauri → `%APPDATA%\dz.wilaya.ojordesk\ojordesk.db`. Browser → sql.js WASM.
+- **Next:** SQLCipher keyring wire-up; remaining print reports / calibration.
+- Payroll slip detail + accountant adjustments (jours / mutuelle / OS / الحسم) shipped — migration `006`.
+- **Print:** تفصيل الحساب (adm/tec/cont) from payslip — `decompte.ts` + print button.
+- Run: `npm run tauri:dev` (or `npm run dev`). Demo: `personnel` / `CHANGE_ME_personnel`.
+
+## Where to look (by task)
+
+| Task | Open |
+|------|------|
+| Any / small fix | **This file** + `AGENTS.md` + **`README.md`** (commands/env/prod) |
+| Run / install / cutover / env | **`README.md`** |
+| Status / what’s next | `../_analysis/MEMORY.md` |
+| Architecture / roadmap | `../_analysis/STRATEGY.md` |
+| Sync modes / env | `../_analysis/STRATEGY.md` §8 + `../_analysis/ARCHITECTURE_NOTES.md` |
+| Stack decisions | `../_analysis/ARCHITECTURE_NOTES.md` |
+| Legacy formulas | `../_analysis/DEEP_ANALYSIS_REPORT.md` |
+| After SQL Server install | `../_analysis/TODO_AFTER_SQLSERVER.md` |
+| Env templates | `.env.example`, `apps/desktop/.env.example`, `scripts/legacy-import/.env.example` |
+| Legacy workers pull | `scripts/legacy-import/README.md` + `features/admin/legacy-import/` |
+| Shared mappers | `packages/shared/src/legacy/` |
+| Run / verify UI | `npm run dev` in `paie-desktop` |
+| Schema change | `packages/shared/db/migrations/` |
+| Payroll formulas | `packages/shared/src/payroll/engine.ts` |
+| Local DB open | `apps/desktop/src/db/client.ts` |
+| UI feature | `apps/desktop/src/features/{auth,shell,home,personnel,payroll,references,reports,admin}/` |
+| UI design / Windows look | `DESIGN.md` + `.cursor/skills/windows-desktop-ui/SKILL.md` |
+| Shared controls | `apps/desktop/src/components/ui/` |
+| Cursor auto-rules | `.cursor/rules/*.mdc` |
+
+## Small-task starter prompt (copy-paste)
+
+> Project **OjorDesk**. Read `paie-desktop/README.md` (commands/env/prod) and `paie-desktop/OJOR_DESK_CONTEXT.md`. Follow hard rules. Keep the change small and scoped to: \<describe task\>.

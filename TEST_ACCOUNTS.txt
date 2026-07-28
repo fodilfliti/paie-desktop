@@ -1,0 +1,14 @@
+OjorDesk — demo APP LOGINS (for testing only)
+==============================================
+These are RBAC accounts to open the app — NOT workers/employees.
+
+Change passwords before any real deployment.
+
+Username      Password                      Role
+-----------  ---------------------------  -----------
+personnel    CHANGE_ME_personnel          HR / Personnel
+accountant   CHANGE_ME_accountant         Accountant (payroll)
+admin        CHANGE_ME_admin              Admin
+ojor_super   CHANGE_ME_FIRST_BOOT_ONLY    Super admin (same as admin menu)
+
+Tip: start with personnel for workers, accountant for payslips, admin for settings/legacy pull.

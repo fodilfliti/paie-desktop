@@ -1,0 +1,59 @@
+import { createContext, useContext } from 'react';
+
+export type RoleCode = 'admin' | 'accountant' | 'personnel';
+
+export type AppPage =
+  | 'home'
+  | 'personnel'
+  | 'personnel-detail'
+  | 'payroll'
+  | 'payroll-slip'
+  | 'payroll-rendement'
+  | 'references'
+  | 'reports'
+  | 'admin'
+  | 'admin-users'
+  | 'admin-settings';
+
+export interface AuthUser {
+  id: string;
+  username: string;
+  displayName: string;
+  roles: RoleCode[];
+}
+
+export interface NavState {
+  page: AppPage;
+  /** Focused worker (personnel / payroll). `null` clears sticky focus. */
+  workerId?: string | null;
+  runId?: string | null;
+  /** Payslip under view. `null` clears (month opened with no slip yet). */
+  payslipId?: string | null;
+}
+
+export interface AuthContextValue {
+  user: AuthUser | null;
+  locked: boolean;
+  nav: NavState;
+  dbReady: boolean;
+  login: (username: string, password: string) => Promise<string | null>;
+  logout: () => void;
+  unlock: (password: string) => Promise<boolean>;
+  lock: () => void;
+  go: (nav: NavState) => void;
+  hasRole: (...roles: RoleCode[]) => boolean;
+  canAccess: (page: AppPage) => boolean;
+  touch: () => void;
+}
+
+export const AuthContext = createContext<AuthContextValue | null>(null);
+
+export function useAuth(): AuthContextValue {
+  const ctx = useContext(AuthContext);
+  if (!ctx) throw new Error('useAuth outside provider');
+  return ctx;
+}
+
+export const SESSION_KEY = 'ojordesk.session.v1';
+export const NAV_KEY = 'ojordesk.nav.v1';
+export const IDLE_MS = 15 * 60 * 1000;

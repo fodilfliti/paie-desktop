@@ -1,0 +1,14 @@
+---
+description: Domain/payroll calculation and schema modernization rules
+globs: apps/desktop/src/features/payroll/**/*,packages/shared/**/*
+alwaysApply: false
+---
+
+# Payroll Domain & Schema Rules
+
+- Engine on desktop (`apps/desktop/src/features/payroll`).
+- Schema/seeds only in `packages/shared/db/migrations/` — no `source_note` or doc-only columns.
+- Point value seeded at **45** DA.
+- Normalize payslip lines — no `bonus_1` columns.
+- Tomorrow: enrich grades/categories/banks from SQL Server bak.
+- Print out of scope for calc phase.

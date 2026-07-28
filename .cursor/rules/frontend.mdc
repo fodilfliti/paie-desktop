@@ -1,0 +1,20 @@
+---
+description: Frontend React/TS/Tailwind conventions for paie-desktop
+globs: apps/desktop/**/*.{ts,tsx,css,json}
+alwaysApply: false
+---
+
+# Frontend Rules
+
+- App lives in `apps/desktop`.
+- Feature folders: `src/features/{auth,shell,home,personnel,payroll,references,reports,admin}`.
+- Shared UI: `src/components/ui/` — prefer these over one-off Tailwind cards.
+- **UI look:** Windows-dense desktop (not web SaaS). Follow project skill `.cursor/skills/windows-desktop-ui/SKILL.md` and `DESIGN.md`.
+- Density: full-bleed grids, CommandBar, StatusBar, small radii (2–4px), Segoe UI for Latin, Tajawal/Cairo for Arabic.
+- Forbidden in new UI: page gradients, `rounded-2xl` marketing cards, pill status clusters as primary chrome.
+- Shared types/migrations: import from `@paie/shared` (do not duplicate schema SQL here).
+- Theme: Tailwind `class` dark mode; role accents — HR green, Accountant indigo, Admin purple (thin indicators).
+- Crypto: `src/crypto/CryptoService.ts`; sensitive keys also listed in `@paie/shared`.
+- API: `src/services/apiClient.ts` only (HMAC).
+- i18n: Arabic RTL default, French LTR.
+- Print deferred — types only until print phase.
