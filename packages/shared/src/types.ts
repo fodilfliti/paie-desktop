@@ -5,7 +5,20 @@ export type EmploymentType = 'permanent' | 'contractual' | 'vacataire';
 
 export type FiliereCode = 'administratif' | 'technique' | 'contractuel';
 
-export type PaymentMethodCode = 'CCP' | 'BEA' | 'BDL' | 'BNA' | 'CNEP' | 'ORDER';
+/** Individual payment method codes stored on employees (ref_payment_method). */
+export type PaymentMethodCode =
+  | 'CCP'
+  | 'BEA'
+  | 'BDL'
+  | 'BNA'
+  | 'CNEP'
+  | 'ORDER'
+  | 'TRESOR'
+  | 'CPA'
+  | 'BADR'
+  | 'TRUST'
+  | 'SG'
+  | 'AGB';
 
 export const POINT_VALUE_DA = 45 as const;
 

@@ -1,37 +1,30 @@
 /**
  * Payroll / rendement list + print scope (legacy paie_new / Paie_old).
  * Worker type: مرسمين | متعاقدون | الكل
- * Payment: CCP | BEA | BDL | BNA | CNEP | ORDER | الكل
+ * Payment channel: CCP | TRESOR | BANKS | الكل
  */
+import {
+  matchesPaymentChannel,
+  PAYMENT_CHANNELS,
+  type PaymentChannelFilter,
+} from './paymentChannel';
 
 export type WorkerScope = 'all' | 'titulaire' | 'contractuel';
 
-export type PaymentMethodCode =
-  | 'all'
-  | 'CCP'
-  | 'BEA'
-  | 'BDL'
-  | 'BNA'
-  | 'CNEP'
-  | 'ORDER';
+export const PAYMENT_CHANNEL_FILTERS = PAYMENT_CHANNELS;
 
-export const PAYMENT_METHOD_CODES: Exclude<PaymentMethodCode, 'all'>[] = [
-  'CCP',
-  'BEA',
-  'BDL',
-  'BNA',
-  'CNEP',
-  'ORDER',
-];
+/** @deprecated use PAYMENT_CHANNEL_FILTERS */
+export const PAYMENT_METHOD_CODES = PAYMENT_CHANNELS;
 
 export interface PayrollListScope {
   workerScope: WorkerScope;
-  paymentMethodCode: PaymentMethodCode;
+  /** CCP | TRESOR | BANKS | all */
+  paymentChannel: PaymentChannelFilter;
 }
 
 export const DEFAULT_PAYROLL_SCOPE: PayrollListScope = {
   workerScope: 'all',
-  paymentMethodCode: 'all',
+  paymentChannel: 'all',
 };
 
 export interface ScopeEmployeeFields {
@@ -49,6 +42,10 @@ function isContractuelEmp(emp: ScopeEmployeeFields): boolean {
   return false;
 }
 
+function scopeChannel(scope: PayrollListScope): PaymentChannelFilter {
+  return scope.paymentChannel ?? 'all';
+}
+
 /** Legacy: مرسمين ≈ not contractuel; متعاقدون ≈ contractuel. */
 export function matchesWorkerScope(
   emp: ScopeEmployeeFields,
@@ -62,11 +59,9 @@ export function matchesWorkerScope(
 
 export function matchesPaymentMethod(
   emp: ScopeEmployeeFields,
-  code: PaymentMethodCode,
+  filter: PaymentChannelFilter,
 ): boolean {
-  if (code === 'all') return true;
-  const c = (emp.payment_method_code ?? '').trim().toUpperCase();
-  return c === code;
+  return matchesPaymentChannel(emp.payment_method_code, filter);
 }
 
 export function matchesPayrollScope(
@@ -75,7 +70,7 @@ export function matchesPayrollScope(
 ): boolean {
   return (
     matchesWorkerScope(emp, scope.workerScope) &&
-    matchesPaymentMethod(emp, scope.paymentMethodCode)
+    matchesPaymentMethod(emp, scopeChannel(scope))
   );
 }
 
@@ -85,3 +80,10 @@ export function filterByPayrollScope<T extends ScopeEmployeeFields>(
 ): T[] {
   return rows.filter((r) => matchesPayrollScope(r, scope));
 }
+
+export type { PaymentChannel, PaymentChannelFilter } from './paymentChannel';
+export {
+  matchesPaymentChannel,
+  paymentChannelOf,
+  PAYMENT_CHANNELS,
+} from './paymentChannel';

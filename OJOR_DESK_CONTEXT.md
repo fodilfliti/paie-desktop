@@ -17,6 +17,7 @@ Use this file at the start of **any new chat** (especially small tasks). Read it
 | Local DB | SQLite + SQLCipher |
 | Sync | Node Express + PostgreSQL (cPanel) — `apps/server` not built yet |
 | Crypto | AES-256-GCM client-side; OS keyring for master key |
+| Local DB (Tauri) | rusqlite bundled (+ optional SQLCipher feature); keyring holds DB key |
 | PKs | UUID v4 + `created_at`, `updated_at`, `is_deleted`, `is_synced` |
 
 ## Monorepo layout
@@ -62,7 +63,8 @@ Reader: `apps/desktop/src/config/env.ts` + `packages/shared/src/config/deploymen
 - **IRG** = 2022 formula (still valid 2026): bands 0/23/27/30/33/35% + abattements.
 - **CNAS salarié = 9%**.
 - AF = 300 DA/child; SU = 5.50 / 800; majoration = 11.25 × min(n,3).
-- Payment methods seeded: CCP, BEA, BDL, BNA, CNEP, ORDER.
+- Payment methods seeded: CCP, BEA, BDL, BNA, CNEP, ORDER, TRESOR…  
+- **List filters:** 3 channels only — CCP | TRESOR (incl. ORDER) | BANKS (all other banks).
 - Schema/seeds: `packages/shared/db/migrations/`.
 - Never wipe PC DB when server appears — bootstrap upload outbox.
 
@@ -72,9 +74,11 @@ Reader: `apps/desktop/src/config/env.ts` + `packages/shared/src/config/deploymen
 - **UI:** Login dialog + RBAC + idle lock + NavigationView + CommandBar + StatusBar + shared `components/ui`. See [`DESIGN.md`](./DESIGN.md) and skill `.cursor/skills/windows-desktop-ui/`.
 - **Modules:** Home, Personnel (master–detail), Payroll, References, Reports catalog, Admin.
 - **DB:** Tauri → `%APPDATA%\dz.wilaya.ojordesk\ojordesk.db`. Browser → sql.js WASM.
-- **Next:** SQLCipher keyring wire-up; remaining print reports / calibration.
+- **Next:** BANQUE/PRI ASCII; remaining print reports / calibration; field E2EE replace `encodeDev`.
 - Payroll slip detail + accountant adjustments (jours / mutuelle / OS / الحسم) shipped — migration `006`.
 - **Print:** تفصيل الحساب (adm/tec/cont) from payslip — `decompte.ts` + print button.
+- **Export:** CCP / Trésor monthly ASCII (P8) — `bankAsciiExport.ts` + payroll Export buttons.
+- **DB:** Tauri SQLCipher + OS keyring (`rusqlite`); browser sql.js unencrypted.
 - Run: `npm run tauri:dev` (or `npm run dev`). Demo: `personnel` / `CHANGE_ME_personnel`.
 
 ## Where to look (by task)
@@ -95,6 +99,7 @@ Reader: `apps/desktop/src/config/env.ts` + `packages/shared/src/config/deploymen
 | Run / verify UI | `npm run dev` in `paie-desktop` |
 | Schema change | `packages/shared/db/migrations/` |
 | Payroll formulas | `packages/shared/src/payroll/engine.ts` |
+| CCP/Trésor ASCII | `packages/shared/src/payroll/bankAsciiExport.ts` |
 | Local DB open | `apps/desktop/src/db/client.ts` |
 | UI feature | `apps/desktop/src/features/{auth,shell,home,personnel,payroll,references,reports,admin}/` |
 | UI design / Windows look | `DESIGN.md` + `.cursor/skills/windows-desktop-ui/SKILL.md` |

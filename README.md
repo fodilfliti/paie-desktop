@@ -179,7 +179,7 @@ Admin → App logins / Deploy settings / Legacy pull. Reports nav lists `.fr3` c
    - Verify worker counts
    - Stop writing in Delphi (or only HR adds workers + you keep incremental pull until freeze)
 6. Build installer: `npm run tauri:build`
-7. SQLCipher / OS keyring for master key — planned hardening (not fully on yet)
+7. OS keyring for DB + E2EE keys — **wired** (Windows Credential Manager). At-rest SQLCipher needs `cargo build --features sqlcipher` plus Perl/OpenSSL on Windows (default build = plain SQLite + key stored for future encrypt).
 8. Never commit `.env`, `*.db`, or real payslip dumps with PII
 
 ---
@@ -209,6 +209,7 @@ Deeper analysis (formulas, strategy): `../_analysis/`
 | `near "payment"` / bad migration | Fixed in splitter; reset `ojordesk.db` if old corrupt file remains |
 | Payslips skipped on import | Legacy `mois` is Arabic (`جانفي`…) — mapper handles this; update code if new month spellings appear |
 | Tauri won’t build | Run `vcvars64.bat`, ensure Rust + WebView2 installed |
+| SQLCipher feature fails | Needs Perl + OpenSSL (vendored). Default build uses plain SQLite; keyring still stores the DB key |
 | Legacy pull in browser | Use Tauri or `npm run legacy:pull` |
 | WASM / sql.js errors | App uses **local** WASM (not CDN) |
 

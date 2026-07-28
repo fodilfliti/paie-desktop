@@ -11,7 +11,7 @@ export interface ReportItem {
 }
 
 export const REPORT_CATALOG: ReportItem[] = [
-  { id: 'payslip', group: 'payroll', name_ar: 'كشف راتب', name_fr: 'Bulletin de paie', legacyFr3: 'paie_print.fr3', status: 'soon' },
+  { id: 'payslip', group: 'payroll', name_ar: 'كشف راتب', name_fr: 'Bulletin de paie', legacyFr3: 'paie_print.fr3', status: 'ready' },
   { id: 'decompte_adm', group: 'payroll', name_ar: 'تفصيل الحساب — إداري', name_fr: 'Décompte admin', legacyFr3: 'r_decompte_adm.fr3', status: 'ready' },
   { id: 'decompte_tec', group: 'payroll', name_ar: 'تفصيل الحساب — تقني', name_fr: 'Décompte technique', legacyFr3: 'r_decompte_tec.fr3', status: 'ready' },
   { id: 'decompte_cont', group: 'payroll', name_ar: 'تفصيل الحساب — متعاقدون', name_fr: 'Décompte contractuels', legacyFr3: 'r_decompte_cont.fr3', status: 'ready' },
@@ -23,7 +23,8 @@ export const REPORT_CATALOG: ReportItem[] = [
   { id: 'bank_list', group: 'payroll', name_ar: 'قائمة الحسابات', name_fr: 'Comptes employés', legacyFr3: 'r_compte_emp.fr3', status: 'planned' },
   { id: 'af', group: 'payroll', name_ar: 'المنح العائلية', name_fr: 'Allocations familiales', legacyFr3: 'r_allocation.fr3', status: 'planned' },
   { id: 'prelev', group: 'payroll', name_ar: 'اقتطاعات', name_fr: 'Prélèvements', legacyFr3: 'r_prelevements.fr3', status: 'planned' },
-  { id: 'mandat', group: 'payroll', name_ar: 'Mandat', name_fr: 'Mandat paie', legacyFr3: 'mandat_paie.fr3', status: 'planned' },
+  { id: 'mandat', group: 'payroll', name_ar: 'حوالة التسديد', name_fr: 'Mandat paie', legacyFr3: 'mandat_paie.fr3', status: 'ready' },
+  { id: 'mandat_pri', group: 'payroll', name_ar: 'حوالة المردودية', name_fr: 'Mandat rendement', legacyFr3: 'mandat_pri.fr3', status: 'ready' },
   { id: 'rendement', group: 'payroll', name_ar: 'المردودية', name_fr: 'Rendement', legacyFr3: 'r_rendement.fr3', status: 'planned' },
   { id: 'attestation', group: 'hr', name_ar: 'شهادة عمل', name_fr: 'Attestation de travail', legacyFr3: 'r_travail.fr3', status: 'soon' },
   { id: 'experience', group: 'hr', name_ar: 'خبرة', name_fr: 'Expérience', legacyFr3: 'r_experience.fr3', status: 'planned' },

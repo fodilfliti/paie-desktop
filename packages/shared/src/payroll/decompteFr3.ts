@@ -14,6 +14,8 @@ export const FR3_COMMON = {
   director: 'المديـــر',
   duration: 'المدة',
   twoMonths: 'شهرين ',
+  /** OjorDesk payslips are monthly — use this instead of legacy bi-monthly «شهرين». */
+  oneMonth: 'شهر',
   colGross: 'المبلغ الخام',
   colDeduction: 'مبلغ الإقتطاع',
   due: 'ما يجب تحصيله :',

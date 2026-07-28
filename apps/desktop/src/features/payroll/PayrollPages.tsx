@@ -9,6 +9,7 @@ import {
   PageFrame,
   StatusMsg,
   TextField,
+  ToolbarField,
   ToolbarSelect,
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
@@ -16,17 +17,32 @@ import { pickArFr } from '../../lib/labels';
 import { useAuth } from '../auth/types';
 import {
   loadPrintLocale,
+  openBulletinPrint,
+  openCnasPrint,
+  openCosPrint,
   openDecomptePrint,
+  openMandatPrint,
   savePrintLocale,
 } from '../print/openDecomptePrint';
+import { loadOrgHeader } from '../print/loadOrgHeader';
+import { loadBankAsciiConfig } from '../export/loadBankAsciiConfig';
+import { saveTextFile } from '../export/saveTextFile';
 import type { DocumentLocale } from '../../types/printTemplate';
 import {
+  buildBankAsciiFile,
+  buildBulletinDocument,
+  buildCnasDocuments,
+  buildCosDocuments,
   buildDecompteDocument,
+  buildMandatDocuments,
   decompteVariantForFiliere,
   DEFAULT_PAYROLL_SCOPE,
   filterByPayrollScope,
-  PAYMENT_METHOD_CODES,
-  type PaymentMethodCode,
+  matchesBankAsciiChannel,
+  matchesWorkerScope,
+  PAYMENT_CHANNEL_FILTERS,
+  type BankAsciiChannel,
+  type PaymentChannelFilter,
   type PayrollListScope,
   type WorkerScope,
 } from '@paie/shared';
@@ -64,12 +80,16 @@ interface SlipRow {
   matricule: string | null;
   last_name_ar: string | null;
   first_name_ar: string | null;
+  last_name_fr: string | null;
+  first_name_fr: string | null;
   net_enc: string | null;
   gross_enc: string | null;
   absence_days: number | null;
   employment_type: string | null;
   filiere_code: string | null;
   payment_method_code: string | null;
+  payment_name_ar: string | null;
+  payment_name_fr: string | null;
 }
 
 export function PayrollPage() {
@@ -90,6 +110,7 @@ export function PayrollPage() {
   const [listScope, setListScope] = useState<PayrollListScope>(DEFAULT_PAYROLL_SCOPE);
   const [printLocale, setPrintLocale] = useState<DocumentLocale>(() => loadPrintLocale('ar'));
   const [batchBusy, setBatchBusy] = useState(false);
+  const [bordereau, setBordereau] = useState('000010');
 
   const runId = nav.runId ?? '';
   const focusWorkerId = nav.workerId ?? null;
@@ -122,8 +143,11 @@ export function PayrollPage() {
       await queryAll<SlipRow>(
         `SELECT p.id, p.employee_id, p.net_enc, p.gross_enc, p.absence_days,
                 e.matricule, e.last_name_ar, e.first_name_ar,
+                e.last_name_fr, e.first_name_fr,
                 e.employment_type, e.filiere_code,
-                pm.code AS payment_method_code
+                pm.code AS payment_method_code,
+                pm.name_ar AS payment_name_ar,
+                pm.name_fr AS payment_name_fr
          FROM payslips p
          JOIN employees e ON e.id = p.employee_id
          LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
@@ -436,6 +460,7 @@ export function PayrollPage() {
     }
     setBatchBusy(true);
     try {
+      const org = await loadOrgHeader();
       const docs = [];
       for (const slip of scopedSlips) {
         const worker = await loadWorkerForCalc(slip.employee_id);
@@ -458,6 +483,7 @@ export function PayrollPage() {
             calc,
             year: current.year,
             month: current.month,
+            org,
             employee: {
               matricule: slip.matricule ?? '',
               fullName: `${slip.last_name_ar ?? ''} ${slip.first_name_ar ?? ''}`.trim(),
@@ -472,12 +498,242 @@ export function PayrollPage() {
         flash(t('payroll.printScopeEmpty'), 'error');
         return;
       }
-      const ok = openDecomptePrint(docs, printLocale);
+      const ok = await openDecomptePrint(docs, printLocale);
       if (!ok) {
         flash(t('payroll.printBlocked'), 'error');
         return;
       }
       flash(t('payroll.printBatchOpened', { count: docs.length }));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
+  async function batchPrintScopedMandat() {
+    if (!runId || !current || scopedSlips.length === 0) {
+      flash(t('payroll.printScopeEmpty'), 'error');
+      return;
+    }
+    setBatchBusy(true);
+    try {
+      const org = await loadOrgHeader();
+      const slipInputs = [];
+      for (const slip of scopedSlips) {
+        const worker = await loadWorkerForCalc(slip.employee_id);
+        if (!worker) continue;
+        const adjRows = await queryAll<SlipAdj>(
+          `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da
+           FROM payslips WHERE id=? AND is_deleted=0 LIMIT 1`,
+          [slip.id],
+        );
+        const adj: SlipAdj = {
+          absence_days: parseDa(adjRows[0]?.absence_days),
+          mutuelle_da: parseDa(adjRows[0]?.mutuelle_da),
+          oeuvre_social_da: parseDa(adjRows[0]?.oeuvre_social_da),
+          other_deduction_da: parseDa(adjRows[0]?.other_deduction_da),
+        };
+        const rend = await loadRendementMensuel(slip.employee_id, current.year, current.month);
+        const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+        const isContractuel =
+          (slip.filiere_code ?? '').toLowerCase() === 'contractuel' ||
+          (slip.employment_type ?? '').toLowerCase().includes('contract');
+        slipInputs.push({
+          calc,
+          paymentMethodCode: slip.payment_method_code,
+          bankLabel_ar: slip.payment_name_ar ?? slip.payment_method_code,
+          bankLabel_fr: slip.payment_name_fr ?? slip.payment_method_code,
+          isContractuel,
+        });
+      }
+      const docs = buildMandatDocuments({
+        slips: slipInputs,
+        year: current.year,
+        month: current.month,
+        org,
+      });
+      if (docs.length === 0) {
+        flash(t('payroll.printScopeEmpty'), 'error');
+        return;
+      }
+      const ok = await openMandatPrint(docs, printLocale);
+      if (!ok) {
+        flash(t('payroll.printBlocked'), 'error');
+        return;
+      }
+      flash(t('payroll.printMandatOpened', { count: docs.length }));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
+  async function batchPrintScopedCnas() {
+    if (!runId || !current || scopedSlips.length === 0) {
+      flash(t('payroll.printScopeEmpty'), 'error');
+      return;
+    }
+    setBatchBusy(true);
+    try {
+      const org = await loadOrgHeader();
+      const slipInputs = [];
+      for (const slip of scopedSlips) {
+        const worker = await loadWorkerForCalc(slip.employee_id);
+        if (!worker) continue;
+        const adjRows = await queryAll<SlipAdj>(
+          `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da
+           FROM payslips WHERE id=? AND is_deleted=0 LIMIT 1`,
+          [slip.id],
+        );
+        const adj: SlipAdj = {
+          absence_days: parseDa(adjRows[0]?.absence_days),
+          mutuelle_da: parseDa(adjRows[0]?.mutuelle_da),
+          oeuvre_social_da: parseDa(adjRows[0]?.oeuvre_social_da),
+          other_deduction_da: parseDa(adjRows[0]?.other_deduction_da),
+        };
+        const rend = await loadRendementMensuel(slip.employee_id, current.year, current.month);
+        const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+        const isContractuel =
+          (slip.filiere_code ?? '').toLowerCase() === 'contractuel' ||
+          (slip.employment_type ?? '').toLowerCase().includes('contract');
+        slipInputs.push({
+          calc,
+          paymentMethodCode: slip.payment_method_code,
+          isContractuel,
+        });
+      }
+      const docs = buildCnasDocuments({
+        slips: slipInputs,
+        year: current.year,
+        month: current.month,
+        org,
+      });
+      if (docs.length === 0) {
+        flash(t('payroll.printScopeEmpty'), 'error');
+        return;
+      }
+      const ok = await openCnasPrint(docs, printLocale);
+      if (!ok) {
+        flash(t('payroll.printBlocked'), 'error');
+        return;
+      }
+      flash(t('payroll.printCnasOpened', { count: docs.length }));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
+  async function batchPrintScopedCos() {
+    if (!runId || !current || scopedSlips.length === 0) {
+      flash(t('payroll.printScopeEmpty'), 'error');
+      return;
+    }
+    setBatchBusy(true);
+    try {
+      const org = await loadOrgHeader();
+      const slipInputs = [];
+      for (const slip of scopedSlips) {
+        const adjRows = await queryAll<{ oeuvre_social_da: number | string | null }>(
+          `SELECT oeuvre_social_da FROM payslips WHERE id=? AND is_deleted=0 LIMIT 1`,
+          [slip.id],
+        );
+        const oeuvreSocial = parseDa(adjRows[0]?.oeuvre_social_da);
+        const isContractuel =
+          (slip.filiere_code ?? '').toLowerCase() === 'contractuel' ||
+          (slip.employment_type ?? '').toLowerCase().includes('contract');
+        slipInputs.push({
+          matricule: slip.matricule ?? '',
+          fullName: `${slip.last_name_ar ?? ''} ${slip.first_name_ar ?? ''}`.trim(),
+          oeuvreSocial,
+          paymentMethodCode: slip.payment_method_code,
+          isContractuel,
+        });
+      }
+      const docs = buildCosDocuments({
+        slips: slipInputs,
+        year: current.year,
+        month: current.month,
+        org,
+      });
+      if (docs.length === 0) {
+        flash(t('payroll.printCosEmpty'), 'error');
+        return;
+      }
+      const ok = await openCosPrint(docs, printLocale);
+      if (!ok) {
+        flash(t('payroll.printBlocked'), 'error');
+        return;
+      }
+      flash(t('payroll.printCosOpened', { count: docs.length }));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
+  async function exportBankAscii(channel: BankAsciiChannel) {
+    if (!canCalc || !runId || !current) {
+      flash(t('payroll.printScopeEmpty'), 'error');
+      return;
+    }
+    const channelSlips = slips.filter(
+      (s) =>
+        matchesWorkerScope(s, listScope.workerScope) &&
+        matchesBankAsciiChannel(s.payment_method_code, channel),
+    );
+    if (channelSlips.length === 0) {
+      flash(t('payroll.exportChannelEmpty'), 'error');
+      return;
+    }
+    setBatchBusy(true);
+    try {
+      const config = await loadBankAsciiConfig();
+      const rows = [];
+      for (const slip of channelSlips) {
+        const worker = await loadWorkerForCalc(slip.employee_id);
+        const netRaw = decodeDev(slip.net_enc);
+        const net = parseDa(netRaw === '—' ? 0 : netRaw);
+        const lnFr = (slip.last_name_fr ?? '').trim();
+        const fnFr = (slip.first_name_fr ?? '').trim();
+        const lnAr = (slip.last_name_ar ?? '').trim();
+        const fnAr = (slip.first_name_ar ?? '').trim();
+        const fullName =
+          lnFr || fnFr
+            ? `${lnFr} ${fnFr}`.trim()
+            : `${lnAr} ${fnAr}`.trim();
+        const accountRaw = decodeDev(worker?.bank_account_enc ?? null);
+        const account = accountRaw === '—' ? '' : accountRaw;
+        rows.push({ account, net, fullName });
+      }
+      const result = buildBankAsciiFile({
+        channel,
+        rows,
+        year: current.year,
+        month: current.month,
+        bordereau,
+        config,
+      });
+      if (result.included === 0) {
+        flash(t('payroll.exportNoValidRows'), 'error');
+        return;
+      }
+      const ok = await saveTextFile(result.filename, result.text);
+      if (!ok) {
+        flash(t('payroll.exportCancelled'), 'error');
+        return;
+      }
+      flash(
+        t('payroll.exportDone', {
+          count: result.included,
+          skipped: result.skipped,
+          file: result.filename,
+        }),
+      );
     } catch (e) {
       flash(e instanceof Error ? e.message : String(e), 'error');
     } finally {
@@ -562,21 +818,21 @@ export function PayrollPage() {
             <option value="contractuel">{t('personnel.typeContractuel')}</option>
           </ToolbarSelect>
           <ToolbarSelect
-            className="!w-24"
-            value={listScope.paymentMethodCode}
+            className="!w-28"
+            value={listScope.paymentChannel}
             onChange={(e) =>
               setListScope({
                 ...listScope,
-                paymentMethodCode: e.target.value as PaymentMethodCode,
+                paymentChannel: e.target.value as PaymentChannelFilter,
               })
             }
             aria-label={t('payroll.scopePayment')}
             title={t('payroll.scopePayment')}
           >
             <option value="all">{t('payroll.scopePayAll')}</option>
-            {PAYMENT_METHOD_CODES.map((c) => (
+            {PAYMENT_CHANNEL_FILTERS.map((c) => (
               <option key={c} value={c}>
-                {c}
+                {t(`payroll.channel${c === 'BANKS' ? 'Banks' : c === 'TRESOR' ? 'Tresor' : 'Ccp'}`)}
               </option>
             ))}
           </ToolbarSelect>
@@ -601,6 +857,65 @@ export function PayrollPage() {
           >
             {t('payroll.printBatchDecompte')}
           </Button>
+          <Button
+            variant="secondary"
+            disabled={batchBusy || !runId || scopedSlips.length === 0}
+            onClick={() => void batchPrintScopedMandat()}
+          >
+            {t('payroll.printBatchMandat')}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={batchBusy || !runId || scopedSlips.length === 0}
+            onClick={() => void batchPrintScopedCnas()}
+          >
+            {t('payroll.printBatchCnas')}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={batchBusy || !runId || scopedSlips.length === 0}
+            onClick={() => void batchPrintScopedCos()}
+          >
+            {t('payroll.printBatchCos')}
+          </Button>
+          {canCalc && (
+            <>
+              <CommandSep />
+              <ToolbarField
+                className="!w-20"
+                value={bordereau}
+                maxLength={6}
+                inputMode="numeric"
+                placeholder="000010"
+                aria-label={t('payroll.bordereau')}
+                title={t('payroll.bordereau')}
+                onChange={(e) =>
+                  setBordereau(e.target.value.replace(/\D/g, '').slice(0, 6))
+                }
+              />
+              <Button
+                variant="secondary"
+                disabled={batchBusy || !runId || !current}
+                onClick={() => void exportBankAscii('CCP')}
+              >
+                {t('payroll.exportCcp')}
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={batchBusy || !runId || !current}
+                onClick={() => void exportBankAscii('TRESOR')}
+              >
+                {t('payroll.exportTresor')}
+              </Button>
+              <Button
+                variant="secondary"
+                disabled={batchBusy || !runId || !current}
+                onClick={() => void exportBankAscii('BANKS')}
+              >
+                {t('payroll.exportBanks')}
+              </Button>
+            </>
+          )}
           {current && (
             <span className="inline-flex h-7 items-center text-[11px] text-ink-secondary">
               {t('payroll.status')}: <strong className="ms-1">{payrollStatusLabel(current.status, t)}</strong>
@@ -1114,10 +1429,12 @@ export function PayslipDetailPage() {
       }
       const rend = await loadRendementMensuel(meta.employee_id, meta.year, meta.month);
       const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+      const org = await loadOrgHeader();
       const doc = buildDecompteDocument({
         calc,
         year: meta.year,
         month: meta.month,
+        org,
         employee: {
           matricule: meta.matricule ?? '',
           fullName: `${meta.last_name_ar ?? ''} ${meta.first_name_ar ?? ''}`.trim(),
@@ -1126,13 +1443,60 @@ export function PayslipDetailPage() {
           filiere: decompteVariantForFiliere(worker.filiere_code),
         },
       });
-      const ok = openDecomptePrint(doc, printLocale);
+      const ok = await openDecomptePrint(doc, printLocale);
       if (!ok) {
         setMsg(t('payroll.printBlocked'));
         setMsgTone('error');
         return;
       }
       setMsg(t('payroll.printOpened'));
+      setMsgTone('ok');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function printBulletin() {
+    if (!meta?.employee_id || !meta.year || !meta.month || emptyMonth) return;
+    setBusy(true);
+    try {
+      const worker = await loadWorkerForCalc(meta.employee_id);
+      if (!worker) {
+        setMsg(t('payroll.workerMissing'));
+        setMsgTone('error');
+        return;
+      }
+      const rend = await loadRendementMensuel(meta.employee_id, meta.year, meta.month);
+      const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+      const org = await loadOrgHeader();
+      const doc = buildBulletinDocument({
+        calc,
+        year: meta.year,
+        month: meta.month,
+        org,
+        employee: {
+          matricule: meta.matricule ?? '',
+          fullName: `${meta.last_name_ar ?? ''} ${meta.first_name_ar ?? ''}`.trim(),
+          maritalStatus: worker.marital_status,
+          childrenCount: worker.children_count,
+          gradeLabel: worker.grade_name_ar,
+          categoryNo: worker.category_no,
+          baseIndex: worker.base_index,
+          echelonIndex: worker.echelon_index,
+          paymentMethod: worker.payment_method_code,
+          bankAccount: decodeDev(worker.bank_account_enc ?? null),
+        },
+      });
+      const ok = await openBulletinPrint(doc, printLocale);
+      if (!ok) {
+        setMsg(t('payroll.printBlocked'));
+        setMsgTone('error');
+        return;
+      }
+      setMsg(t('payroll.printBulletinOpened'));
       setMsgTone('ok');
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
@@ -1321,6 +1685,9 @@ export function PayslipDetailPage() {
                 <option value="ar">ع</option>
                 <option value="fr">FR</option>
               </ToolbarSelect>
+              <Button variant="secondary" disabled={busy} onClick={() => void printBulletin()}>
+                {t('payroll.printBulletin')}
+              </Button>
               <Button variant="secondary" disabled={busy} onClick={() => void printDecompte()}>
                 {t('payroll.printDecompte')}
               </Button>

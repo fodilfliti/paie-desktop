@@ -7,6 +7,9 @@ export const MIGRATIONS = [
   { version: 6, name: '006_payslip_adjustments', file: '006_payslip_adjustments.sql' },
   { version: 7, name: '007_rendement', file: '007_rendement.sql' },
   { version: 8, name: '008_family_dependents', file: '008_family_dependents.sql' },
+  { version: 9, name: '009_org_header_settings', file: '009_org_header_settings.sql' },
+  { version: 10, name: '010_fix_service_ar_names', file: '010_fix_service_ar_names.sql' },
+  { version: 11, name: '011_bank_ascii_export_settings', file: '011_bank_ascii_export_settings.sql' },
 ] as const;
 
 export type MigrationMeta = (typeof MIGRATIONS)[number];

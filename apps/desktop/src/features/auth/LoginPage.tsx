@@ -7,8 +7,8 @@ import { useAuth } from './types';
 export function LoginPage() {
   const { t } = useTranslation();
   const { login } = useAuth();
-  const [username, setUsername] = useState('personnel');
-  const [password, setPassword] = useState('CHANGE_ME_personnel');
+  const [username, setUsername] = useState('admin');
+  const [password, setPassword] = useState('CHANGE_ME_admin');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 

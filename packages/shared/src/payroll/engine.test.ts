@@ -23,6 +23,20 @@ import {
   isSingleForAllowances,
 } from './engine';
 import { buildDecompteDocument } from './decompte';
+import { buildDecompteHtml } from './decompteHtml';
+import { buildBulletinDocument } from './bulletin';
+import { buildBulletinHtml } from './bulletinHtml';
+import { BULLETIN_AR, BULLETIN_FR } from './bulletinFr3';
+import { buildMandatDocuments, buildMandatPriDocuments } from './mandat';
+import { buildMandatHtml } from './mandatHtml';
+import { MANDAT_AR, MANDAT_SS_EMPLOYER_RATE } from './mandatFr3';
+import { amountInWords } from './amountWords';
+import { buildCnasDocuments } from './cnas';
+import { buildCnasHtml } from './cnasHtml';
+import { CNAS_AR, CNAS_SS_EMPLOYER_RATE } from './cnasFr3';
+import { buildCosDocuments } from './cos';
+import { buildCosHtml } from './cosHtml';
+import { COS_AR } from './cosFr3';
 
 const baseInput = {
   pointCategorie: 498,
@@ -257,12 +271,21 @@ describe('decompte تفصيل الحساب', () => {
     });
     assert.equal(doc.legacyFr3, 'r_decompte_adm.fr3');
     assert.ok(doc.title_fr.includes('Décompte'));
-    assert.ok(doc.lines.some((l) => l.code === 'ISAA'));
-    assert.ok(doc.lines.some((l) => l.code === 'IFS'));
+    assert.equal(doc.title_ar, 'تفصيــــل الحســـــاب');
+    const isaa = doc.lines.find((l) => l.code === 'ISAA');
+    const ifs = doc.lines.find((l) => l.code === 'IFS');
+    const irg = doc.lines.find((l) => l.code === 'IRG');
+    assert.ok(isaa);
+    assert.equal(isaa!.label_ar, 'علاوة التعويض عن التبعية الخاصة للإدارة (10%)');
+    assert.ok(ifs);
+    assert.equal(ifs!.label_ar, 'عويض الخدمات الإدارية المشتركة 25% أو 40%');
+    assert.ok(irg);
+    assert.equal(irg!.label_ar, 'ضريبة الضمغ الشامل (IRG)');
+    assert.equal(irg!.kind, 'pair');
     assert.ok(doc.lines.some((l) => l.code === 'NET' && l.amount === calc.net));
   });
 
-  it('tech variant includes IRA/NUIS', () => {
+  it('tech variant includes IRA/NUIS with fr3 labels', () => {
     const calc = calculatePayslipReference({
       ...baseInput,
       filiere: 'technique',
@@ -276,7 +299,295 @@ describe('decompte تفصيل الحساب', () => {
       employee: { matricule: 'T-2', fullName: 'تقني', filiere: 'technique' },
     });
     assert.equal(doc.legacyFr3, 'r_decompte_tec.fr3');
-    assert.ok(doc.lines.some((l) => l.code === 'IRA' && l.amount > 0));
-    assert.ok(doc.lines.some((l) => l.code === 'NUIS' && l.amount > 0));
+    const ira = doc.lines.find((l) => l.code === 'IRA');
+    const nuis = doc.lines.find((l) => l.code === 'NUIS');
+    assert.ok(ira && ira.amount > 0);
+    assert.equal(ira!.label_ar, 'تعويض عن العمل المتمركز / تعويض عن الإلزام و الخطر 20%');
+    assert.ok(nuis && nuis.amount > 0);
+    assert.equal(nuis!.label_ar, 'علاوة التعويض عن الضرر / تعويض المسؤولية الخاصة 20%');
+  });
+
+  it('HTML includes fr3 due/received and title', () => {
+    const calc = calculatePayslipReference({
+      ...baseInput,
+      filiere: 'administratif',
+      married: true,
+      childrenCount: 1,
+    });
+    const doc = buildDecompteDocument({
+      calc,
+      year: 2026,
+      month: 7,
+      employee: {
+        matricule: 'T-1',
+        fullName: 'اختبار',
+        filiere: 'administratif',
+      },
+    });
+    const html = buildDecompteHtml(doc, 'ar');
+    assert.ok(html.includes('تفصيــــل الحســـــاب'));
+    assert.ok(html.includes('ما يجب تحصيله :'));
+    assert.ok(html.includes('المحصل عليه :'));
+    assert.ok(html.includes('ضريبة الضمغ الشامل (IRG)'));
+    assert.ok(html.includes('font-family: Arial'));
+  });
+});
+
+describe('bulletin بيان الراتب', () => {
+  it('maps engine amounts and fr3 AR labels', () => {
+    const calc = calculatePayslipReference({
+      ...baseInput,
+      filiere: 'administratif',
+      married: true,
+      childrenCount: 2,
+      childrenOver10: 1,
+    });
+    const doc = buildBulletinDocument({
+      calc,
+      year: 2026,
+      month: 11,
+      employee: { matricule: 'T-1', fullName: 'اختبار', childrenCount: 2 },
+    });
+    assert.equal(doc.legacyFr3, 'paie_print.fr3');
+    assert.ok(doc.lines.some((l) => l.code === 'SB' && l.amount === calc.sb));
+    assert.ok(doc.lines.some((l) => l.code === 'NET' && l.amount === calc.net));
+    const irg = doc.lines.find((l) => l.code === 'IRG');
+    assert.equal(irg?.label_ar, BULLETIN_AR.irg);
+    assert.equal(irg?.label_fr, BULLETIN_FR.irg);
+  });
+
+  it('HTML AR/FR titles from fr3', () => {
+    const calc = calculatePayslipReference({ ...baseInput, married: true });
+    const doc = buildBulletinDocument({
+      calc,
+      year: 2026,
+      month: 7,
+      employee: { matricule: 'X', fullName: 'Test' },
+    });
+    const ar = buildBulletinHtml(doc, 'ar');
+    const fr = buildBulletinHtml(doc, 'fr');
+    assert.ok(ar.includes(BULLETIN_AR.title));
+    assert.ok(ar.includes(BULLETIN_AR.net));
+    assert.ok(fr.includes(BULLETIN_FR.title));
+    assert.ok(fr.includes(BULLETIN_FR.net));
+  });
+});
+
+describe('mandat حوالة التسديد', () => {
+  it('splits CCP / TRESOR / BANKS and totals like legacy somme', () => {
+    const calc = calculatePayslipReference({
+      ...baseInput,
+      filiere: 'administratif',
+      married: true,
+      childrenCount: 1,
+    });
+    const docs = buildMandatDocuments({
+      year: 2026,
+      month: 7,
+      slips: [
+        {
+          calc,
+          paymentMethodCode: 'CCP',
+          bankLabel_ar: 'حساب بريدي جاري',
+          bankLabel_fr: 'CCP',
+          isContractuel: false,
+        },
+        {
+          calc,
+          paymentMethodCode: 'BEA',
+          bankLabel_ar: 'بنك الجزائر الخارجي',
+          bankLabel_fr: 'BEA',
+          isContractuel: false,
+        },
+      ],
+    });
+    assert.equal(docs.length, 2);
+    const ccp = docs.find((d) => d.channel === 'CCP')!;
+    const banks = docs.find((d) => d.channel === 'BANKS')!;
+    assert.ok(ccp);
+    assert.ok(banks);
+    assert.equal(ccp.legacyFr3, 'mandat_paie.fr3');
+    assert.equal(ccp.variant, 'paie');
+    assert.equal(ccp.employeesLabel_ar, MANDAT_AR.employeesTitulaire);
+    const expected =
+      Math.round(
+        (ccp.totalSs + ccp.totalSsEmployer + ccp.totalIrg + ccp.totalNet) * 100,
+      ) / 100;
+    assert.equal(ccp.mandatTotal, expected);
+    assert.equal(
+      Math.round(ccp.totalSsEmployer * 100) / 100,
+      Math.round(calc.baseImposable * MANDAT_SS_EMPLOYER_RATE * 100) / 100,
+    );
+  });
+
+  it('HTML includes title and amount-in-words', () => {
+    const calc = calculatePayslipReference({ ...baseInput, married: true });
+    const docs = buildMandatDocuments({
+      year: 2026,
+      month: 3,
+      slips: [
+        {
+          calc,
+          paymentMethodCode: 'CCP',
+          bankLabel_ar: 'ح ب ج',
+          isContractuel: false,
+        },
+      ],
+    });
+    const html = buildMandatHtml(docs, 'ar');
+    assert.ok(html.includes(MANDAT_AR.title));
+    assert.ok(html.includes(docs[0]!.amountInWords_ar));
+    assert.ok(amountInWords(100.5, 'ar').includes('دينار'));
+  });
+
+  it('PRI builds from amounts with trimestre + treasurer', () => {
+    const docs = buildMandatPriDocuments({
+      year: 2026,
+      quarter: 2,
+      slips: [
+        {
+          net: 1000,
+          ss: 90,
+          brut: 1000,
+          irg: 50,
+          paymentMethodCode: 'CCP',
+          bankLabel_ar: 'ح ب ج',
+          isContractuel: false,
+        },
+        {
+          net: 0,
+          ss: 0,
+          brut: 0,
+          irg: 0,
+          paymentMethodCode: 'CCP',
+          isContractuel: false,
+        },
+        {
+          net: 500,
+          ss: 45,
+          brut: 500,
+          irg: 20,
+          paymentMethodCode: 'BEA',
+          bankLabel_ar: 'BEA',
+          isContractuel: true,
+        },
+      ],
+    });
+    assert.equal(docs.length, 2);
+    const ccp = docs.find((d) => d.channel === 'CCP')!;
+    assert.equal(ccp.variant, 'pri');
+    assert.equal(ccp.legacyFr3, 'mandat_pri.fr3');
+    assert.equal(ccp.quarter, 2);
+    assert.equal(ccp.headcount, 1);
+    const html = buildMandatHtml(docs, 'ar');
+    assert.ok(html.includes(MANDAT_AR.salaryQuarter));
+    assert.ok(html.includes(MANDAT_AR.quarter));
+    assert.ok(html.includes(MANDAT_AR.treasurerName));
+    assert.ok(html.includes(MANDAT_AR.chapitreMultiple));
+  });
+});
+
+describe('cnas سند الإيرادات', () => {
+  it('aggregates ss + patronal 25% by channel', () => {
+    const calc = calculatePayslipReference({
+      ...baseInput,
+      filiere: 'administratif',
+      married: true,
+      childrenCount: 1,
+    });
+    const docs = buildCnasDocuments({
+      year: 2026,
+      month: 7,
+      slips: [
+        { calc, paymentMethodCode: 'CCP', isContractuel: false },
+        { calc, paymentMethodCode: 'CCP', isContractuel: false },
+      ],
+    });
+    assert.equal(docs.length, 1);
+    const d = docs[0]!;
+    assert.equal(d.channel, 'CCP');
+    assert.equal(d.legacyFr3, 'r_cnas_global.fr3');
+    assert.equal(d.headcount, 2);
+    assert.equal(d.ss, Math.round(calc.ss * 2 * 100) / 100);
+    assert.equal(
+      d.patronal,
+      Math.round(calc.baseImposable * 2 * CNAS_SS_EMPLOYER_RATE * 100) / 100,
+    );
+    assert.equal(d.total, Math.round((d.ss + d.patronal) * 100) / 100);
+    assert.equal(d.employeesLabel_ar, CNAS_AR.employeesTitulaire);
+  });
+
+  it('HTML includes title and totals', () => {
+    const calc = calculatePayslipReference({ ...baseInput, married: true });
+    const docs = buildCnasDocuments({
+      year: 2026,
+      month: 3,
+      slips: [{ calc, paymentMethodCode: 'BEA', isContractuel: true }],
+    });
+    const html = buildCnasHtml(docs, 'ar');
+    assert.ok(html.includes(CNAS_AR.title));
+    assert.ok(html.includes(docs[0]!.amountInWords_ar));
+    assert.ok(html.includes(CNAS_AR.ssAmount));
+  });
+});
+
+describe('cos أعمال اجتماعية', () => {
+  it('lists employees with OS > 0 and sums by channel', () => {
+    const docs = buildCosDocuments({
+      year: 2026,
+      month: 7,
+      slips: [
+        {
+          matricule: 'A1',
+          fullName: 'أحمد',
+          oeuvreSocial: 200,
+          paymentMethodCode: 'CCP',
+          isContractuel: false,
+        },
+        {
+          matricule: 'A2',
+          fullName: 'سارة',
+          oeuvreSocial: 0,
+          paymentMethodCode: 'CCP',
+          isContractuel: false,
+        },
+        {
+          matricule: 'B1',
+          fullName: 'يوسف',
+          oeuvreSocial: 150.5,
+          paymentMethodCode: 'BEA',
+          isContractuel: false,
+        },
+      ],
+    });
+    assert.equal(docs.length, 2);
+    const ccp = docs.find((d) => d.channel === 'CCP')!;
+    const banks = docs.find((d) => d.channel === 'BANKS')!;
+    assert.equal(ccp.headcount, 1);
+    assert.equal(ccp.total, 200);
+    assert.equal(ccp.rows[0]!.matricule, 'A1');
+    assert.equal(banks.total, 150.5);
+    assert.equal(ccp.legacyFr3, 'r_cos.fr3');
+    assert.equal(ccp.employeesLabel_ar, COS_AR.employeesTitulaire);
+  });
+
+  it('HTML includes title and rows', () => {
+    const docs = buildCosDocuments({
+      year: 2026,
+      month: 3,
+      slips: [
+        {
+          matricule: 'X',
+          fullName: 'Test',
+          oeuvreSocial: 50,
+          paymentMethodCode: 'CCP',
+          isContractuel: true,
+        },
+      ],
+    });
+    const html = buildCosHtml(docs, 'ar');
+    assert.ok(html.includes(COS_AR.title));
+    assert.ok(html.includes('Test'));
+    assert.ok(html.includes(docs[0]!.amountInWords_ar));
   });
 });

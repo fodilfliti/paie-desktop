@@ -1,198 +1,81 @@
 /**
- * Print تفصيل الحساب via hidden iframe (Tauri-safe — no window.open).
- * Supports document locale ar | fr.
+ * Open تفصيل الحساب in a separate Tauri WebviewWindow (FastReport-style).
+ * Browser fallback: window.open → hidden iframe if blocked.
  */
-import type { DecompteDocument } from '@paie/shared';
-import type { DocumentLocale } from '../../types/printTemplate';
+import {
+  buildDecompteHtml,
+  buildBulletinHtml,
+  buildMandatHtml,
+  buildCnasHtml,
+  buildCosHtml,
+  type BulletinDocument,
+  type CnasDocument,
+  type CosDocument,
+  type DecompteDocument,
+  type DocumentLocale,
+  type MandatDocument,
+} from '@paie/shared';
 
+export type { DocumentLocale };
+
+export {
+  buildDecompteHtml,
+  buildBulletinHtml,
+  buildMandatHtml,
+  buildCnasHtml,
+  buildCosHtml,
+};
+
+const PRINT_PAYLOAD_KEY = 'ojor.print.payload';
+const PRINT_LOCALE_KEY = 'ojor.printDocumentLocale';
 const IFRAME_ID = 'ojor-decompte-print-frame';
+const PRINT_WINDOW_LABEL = 'print';
 
-function esc(s: string): string {
-  return s
-    .replace(/&/g, '&amp;')
-    .replace(/</g, '&lt;')
-    .replace(/>/g, '&gt;')
-    .replace(/"/g, '&quot;');
+export interface PrintPayload {
+  html: string;
+  title: string;
+  locale: DocumentLocale;
+  kind: 'decompte' | 'bulletin' | 'mandat' | 'cnas' | 'cos';
 }
 
-function fmtDa(n: number): string {
-  if (!Number.isFinite(n) || n === 0) return '—';
-  return n.toLocaleString('fr-DZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-}
-
-function ui(locale: DocumentLocale) {
-  if (locale === 'fr') {
-    return {
-      titleMain: 'DÉCOMPTE DE COMPTE',
-      period: 'Période',
-      matricule: 'Matricule',
-      name: 'Nom',
-      grade: 'Grade',
-      category: 'Catégorie',
-      colLabel: 'Libellé',
-      colGross: 'Montant brut',
-      colDed: 'Prélèvement',
-      net: 'Net',
-      director: 'Le Directeur',
-      in: 'à',
-      legacy: 'Réf. modèle legacy',
-      print: 'Imprimer',
-      da: 'DA',
-    };
+export function storePrintPayload(payload: PrintPayload): void {
+  try {
+    localStorage.setItem(PRINT_PAYLOAD_KEY, JSON.stringify(payload));
+  } catch {
+    /* ignore quota */
   }
-  return {
-    titleMain: 'تفصيــــل الحســـــاب',
-    period: 'المدة',
-    matricule: 'الرقم',
-    name: 'الاسم',
-    grade: 'الرتبة',
-    category: 'الصنف',
-    colLabel: 'البيان',
-    colGross: 'المبلغ الخام',
-    colDed: 'مبلغ الاقتطاع',
-    net: 'الصافي',
-    director: 'المدير',
-    in: 'في',
-    legacy: 'مرجع النموذج القديم',
-    print: 'طباعة',
-    da: 'دج',
-  };
 }
 
-function docPageHtml(doc: DecompteDocument, locale: DocumentLocale, pageBreak: boolean): string {
-  const fr = locale === 'fr';
-  const L = ui(locale);
-  const label = (l: { label_ar: string; label_fr: string }) => (fr ? l.label_fr : l.label_ar);
-  const rows = doc.lines
-    .map((l) => {
-      const isNet = l.section === 'net';
-      return `<tr class="${isNet ? 'net' : ''}">
-        <td class="label">${esc(label(l))}</td>
-        <td class="num">${fmtDa(l.amount)}</td>
-        <td class="num">${fmtDa(l.deduction)}</td>
-      </tr>`;
-    })
-    .join('');
-
-  const orgRep = fr ? doc.org.republic_fr : doc.org.republic_ar;
-  const orgMin = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
-  const orgDir = fr ? doc.org.direction_fr : doc.org.direction_ar;
-  const orgOff = fr ? doc.org.office_fr : doc.org.office_ar;
-  const place = fr ? doc.org.place_fr : doc.org.place_ar;
-  const title = fr ? doc.title_fr : doc.title_ar;
-  const period = fr ? doc.periodLabel_fr : doc.periodLabel_ar;
-  const empName = doc.employee.fullName || '—';
-
-  return `<section class="page${pageBreak ? ' break' : ''}">
-  <div class="hdr">
-    <div class="rep">${esc(orgRep)}</div>
-    <div class="min">${esc(orgMin)}</div>
-    <div class="dir">${esc(orgDir)}</div>
-    <div class="dir">${esc(orgOff)}</div>
-  </div>
-  <div class="title">${esc(L.titleMain)}</div>
-  <div class="meta">
-    <div>
-      <div>${esc(title)}</div>
-      <div>${esc(L.period)}: ${esc(period)}</div>
-    </div>
-    <div class="emp">
-      <div>${esc(L.matricule)}: ${esc(doc.employee.matricule || '—')}</div>
-      <div>${esc(L.name)}: ${esc(empName)}</div>
-      ${doc.employee.gradeLabel ? `<div>${esc(L.grade)}: ${esc(doc.employee.gradeLabel)}</div>` : ''}
-      ${doc.employee.categoryNo != null ? `<div>${esc(L.category)}: ${doc.employee.categoryNo}</div>` : ''}
-    </div>
-  </div>
-  <table>
-    <thead>
-      <tr>
-        <th>${esc(L.colLabel)}</th>
-        <th>${esc(L.colGross)}</th>
-        <th>${esc(L.colDed)}</th>
-      </tr>
-    </thead>
-    <tbody>${rows}</tbody>
-  </table>
-  <div class="foot">
-    <div>${esc(place)} ${esc(L.in)} ......../......../${doc.year}</div>
-    <div>${esc(L.net)}: ${fmtDa(doc.net)} ${esc(L.da)}</div>
-    <div>${esc(L.director)}</div>
-  </div>
-  <div class="legacy">${esc(L.legacy)}: ${esc(doc.legacyFr3)}</div>
-</section>`;
+export function loadPrintPayload(): PrintPayload | null {
+  try {
+    const raw = localStorage.getItem(PRINT_PAYLOAD_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as PrintPayload;
+    if (!parsed?.html || typeof parsed.html !== 'string') return null;
+    return parsed;
+  } catch {
+    return null;
+  }
 }
 
-export function buildDecompteHtml(
-  docs: DecompteDocument | DecompteDocument[],
-  locale: DocumentLocale = 'ar',
-): string {
-  const list = Array.isArray(docs) ? docs : [docs];
-  const fr = locale === 'fr';
-  const L = ui(locale);
-  const pages = list.map((d, i) => docPageHtml(d, locale, i > 0)).join('\n');
+export function clearPrintPayload(): void {
+  try {
+    localStorage.removeItem(PRINT_PAYLOAD_KEY);
+  } catch {
+    /* ignore */
+  }
+}
 
-  return `<!DOCTYPE html>
-<html lang="${fr ? 'fr' : 'ar'}" dir="${fr ? 'ltr' : 'rtl'}">
-<head>
-  <meta charset="utf-8" />
-  <title>${esc(L.titleMain)}</title>
-  <style>
-    @page { size: A4; margin: 12mm; }
-    * { box-sizing: border-box; }
-    body {
-      font-family: ${fr ? '"Segoe UI", Arial, sans-serif' : '"Tajawal", "Segoe UI", Arial, sans-serif'};
-      color: #111;
-      font-size: 11px;
-      margin: 0;
-      padding: 8px 12px;
-    }
-    .page.break { page-break-before: always; margin-top: 24px; }
-    .hdr { text-align: center; margin-bottom: 10px; }
-    .hdr .rep { font-size: 16px; font-weight: 700; }
-    .hdr .min, .hdr .dir { font-size: 11px; font-weight: 600; margin-top: 2px; }
-    .title {
-      text-align: center;
-      font-size: 22px;
-      font-weight: 800;
-      margin: 14px 0 8px;
-      letter-spacing: 1px;
-    }
-    .meta {
-      display: flex;
-      justify-content: space-between;
-      gap: 12px;
-      margin-bottom: 10px;
-      font-weight: 600;
-    }
-    .meta div { flex: 1; }
-    .meta .emp { text-align: ${fr ? 'right' : 'left'}; }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-      margin-top: 6px;
-    }
-    th, td {
-      border: 1px solid #222;
-      padding: 4px 6px;
-      vertical-align: middle;
-    }
-    th { background: #f0f0f0; font-size: 11px; }
-    td.label { text-align: ${fr ? 'left' : 'right'}; }
-    td.num { text-align: ${fr ? 'right' : 'left'}; font-variant-numeric: tabular-nums; width: 18%; font-family: "Segoe UI", monospace; }
-    tr.net td { font-weight: 800; background: #f7f7f7; }
-    .foot {
-      margin-top: 18px;
-      display: flex;
-      justify-content: space-between;
-      font-weight: 600;
-    }
-    .legacy { margin-top: 10px; font-size: 9px; color: #666; }
-  </style>
-</head>
-<body>
-  ${pages}
-</body>
-</html>`;
+function isTauriRuntime(): boolean {
+  return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
+}
+
+function printPageUrl(): string {
+  // Prefer hash route so the address bar is not ?print=decompte
+  const u = new URL(window.location.href);
+  u.search = '';
+  u.hash = '#print';
+  return u.toString();
 }
 
 function ensurePrintFrame(): HTMLIFrameElement {
@@ -208,14 +91,7 @@ function ensurePrintFrame(): HTMLIFrameElement {
   return frame;
 }
 
-/** Print one or many décomptes via hidden iframe (no popup). */
-export function openDecomptePrint(
-  docs: DecompteDocument | DecompteDocument[],
-  locale: DocumentLocale = 'ar',
-): boolean {
-  const list = Array.isArray(docs) ? docs : [docs];
-  if (list.length === 0) return false;
-  const html = buildDecompteHtml(list, locale);
+function printViaIframe(html: string): boolean {
   const frame = ensurePrintFrame();
   const win = frame.contentWindow;
   const doc = frame.contentDocument;
@@ -223,7 +99,6 @@ export function openDecomptePrint(
   doc.open();
   doc.write(html);
   doc.close();
-  // Allow layout then print
   const trigger = () => {
     try {
       win.focus();
@@ -240,7 +115,186 @@ export function openDecomptePrint(
   return true;
 }
 
-const PRINT_LOCALE_KEY = 'ojor.printDocumentLocale';
+function printViaBrowserWindow(html: string, title: string): boolean {
+  const popup = window.open('', '_blank', 'width=920,height=1100');
+  if (!popup) return false;
+  popup.document.open();
+  popup.document.write(html);
+  popup.document.close();
+  popup.document.title = title;
+  setTimeout(() => {
+    try {
+      popup.focus();
+    } catch {
+      /* ignore */
+    }
+  }, 100);
+  return true;
+}
+
+async function openTauriPrintWindow(title: string): Promise<boolean> {
+  try {
+    const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+    const existing = await WebviewWindow.getByLabel(PRINT_WINDOW_LABEL);
+    if (existing) {
+      try {
+        await existing.close();
+      } catch {
+        /* ignore */
+      }
+      // brief pause so label can be reused
+      await new Promise((r) => setTimeout(r, 80));
+    }
+    const w = new WebviewWindow(PRINT_WINDOW_LABEL, {
+      url: printPageUrl(),
+      title,
+      width: title.includes('Mandat') || title.includes('حوالة') ? 1200 : 920,
+      height: title.includes('Mandat') || title.includes('حوالة') ? 900 : 1100,
+      resizable: true,
+      focus: true,
+      center: true,
+    });
+    return await new Promise<boolean>((resolve) => {
+      const ok = () => resolve(true);
+      const fail = () => resolve(false);
+      w.once('tauri://created', ok);
+      w.once('tauri://error', fail);
+      setTimeout(() => resolve(true), 1500);
+    });
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Build HTML, store payload, open separate print preview window (Tauri)
+ * or browser/iframe fallback.
+ */
+export async function openDecomptePrint(
+  docs: DecompteDocument | DecompteDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+
+  const html = buildDecompteHtml(list, locale);
+  const title = locale === 'fr' ? 'Détail du compte' : 'تفصيل الحساب';
+  storePrintPayload({ html, title, locale, kind: 'decompte' });
+
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open بيان الراتب / Fiche de Paie in the same print preview window. */
+export async function openBulletinPrint(
+  docs: BulletinDocument | BulletinDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+
+  const html = buildBulletinHtml(list, locale);
+  const title = locale === 'fr' ? 'Fiche de Paie' : 'بيان الراتب';
+  storePrintPayload({ html, title, locale, kind: 'bulletin' });
+
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open حوالة التسديد / Mandat de paiement (landscape). */
+export async function openMandatPrint(
+  docs: MandatDocument | MandatDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+
+  const html = buildMandatHtml(list, locale);
+  const title = locale === 'fr' ? 'Mandat de paiement' : 'حوالة التسديد';
+  storePrintPayload({ html, title, locale, kind: 'mandat' });
+
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open حوالة المردودية / Mandat rendement (mandat_pri). */
+export async function openMandatPriPrint(
+  docs: MandatDocument | MandatDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+
+  const html = buildMandatHtml(list, locale);
+  const title = locale === 'fr' ? 'Mandat de rendement' : 'حوالة المردودية';
+  storePrintPayload({ html, title, locale, kind: 'mandat' });
+
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open سند الإيرادات / Titre de recettes (CNAS global). */
+export async function openCnasPrint(
+  docs: CnasDocument | CnasDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+
+  const html = buildCnasHtml(list, locale);
+  const title = locale === 'fr' ? 'Titre de recettes' : 'سند الإيرادات';
+  storePrintPayload({ html, title, locale, kind: 'cnas' });
+
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open سند الإيرادات COS (œuvre sociale detail list). */
+export async function openCosPrint(
+  docs: CosDocument | CosDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+
+  const html = buildCosHtml(list, locale);
+  const title =
+    locale === 'fr' ? 'Titre de recettes (COS)' : 'سند الإيرادات (أعمال اجتماعية)';
+  storePrintPayload({ html, title, locale, kind: 'cos' });
+
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
 
 export function loadPrintLocale(fallback: DocumentLocale = 'ar'): DocumentLocale {
   try {

@@ -48,6 +48,7 @@ export interface WorkerCalcRow {
   base_index: number | null;
   poste_superieur_index: number | null;
   grade_name_ar: string | null;
+  bank_account_enc?: string | null;
 }
 
 export interface SlipAdj {
@@ -70,7 +71,7 @@ export function marriedOf(marital: string | null | undefined): boolean {
 export async function loadWorkerForCalc(employeeId: string): Promise<WorkerCalcRow | null> {
   const rows = await queryAll<WorkerCalcRow>(
     `SELECT e.id, e.children_count, e.children_over_10, e.spouse_unemployed, e.filiere_code,
-            e.employment_type, e.marital_status, e.is_handicapped,
+            e.employment_type, e.marital_status, e.is_handicapped, e.bank_account_enc,
             pm.code AS payment_method_code,
             c.category_no, c.echelon_index, c.base_index, c.poste_superieur_index,
             g.name_ar AS grade_name_ar

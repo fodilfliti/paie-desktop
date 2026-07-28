@@ -9,6 +9,6 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "tsx --test src/payroll/engine.test.ts src/payroll/payrollScope.test.ts"
+    "test": "tsx --test src/payroll/engine.test.ts src/payroll/payrollScope.test.ts src/payroll/bankAsciiExport.test.ts"
   }
 }

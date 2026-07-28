@@ -1,0 +1,262 @@
+/**
+ * HTML for سند الإيرادات COS — r_cos.fr3 (A4 portrait, employee rows).
+ */
+import type { CosDocument } from './cos';
+import { cosLabels } from './cosFr3';
+import type { DocumentLocale } from './decompteHtml';
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function fmtDa(n: number): string {
+  if (!Number.isFinite(n)) return '';
+  return n.toLocaleString('fr-DZ', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function docPageHtml(doc: CosDocument, locale: DocumentLocale, pageBreak: boolean): string {
+  const fr = locale === 'fr';
+  const L = cosLabels(locale);
+  const republic = fr ? doc.org.republic_fr : doc.org.republic_ar;
+  const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
+  const office = fr ? doc.org.office_fr : doc.org.office_ar;
+  const place = fr ? doc.org.place_fr : doc.org.place_ar;
+  const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
+  const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
+  const placeLine = fr
+    ? `${place}, le ……………`
+    : `...............: ${place} في`;
+
+  const rows = doc.rows
+    .map(
+      (r) => `<tr>
+      <td class="mat">${esc(r.matricule)}</td>
+      <td class="name">${esc(r.fullName)}</td>
+      <td class="num">${esc(fmtDa(r.amount))}</td>
+    </tr>`,
+    )
+    .join('\n');
+
+  return `<section class="page${pageBreak ? ' break' : ''}">
+  <header class="hdr">
+    <div class="rep">${esc(republic)}</div>
+    <div class="min">${esc(ministry)}</div>
+    <div class="off">${esc(office)}</div>
+    <div class="wilaya">${esc(place)}</div>
+  </header>
+  <h1 class="title">${esc(L.title)}</h1>
+
+  <div class="meta-row">
+    <div class="box">${esc(L.branch)}</div>
+    <div class="box wide">${esc(L.employeesSection)}</div>
+    <div class="box">${esc(L.ordonnateur)}</div>
+    <div class="box">${esc(L.chapter)}</div>
+    <div class="box">${esc(L.model)}</div>
+  </div>
+  <div class="meta-row vals">
+    <div class="box"></div>
+    <div class="box wide"><strong>${esc(employees)}</strong></div>
+    <div class="box"><strong>${esc(doc.ordonnateurCode)}</strong></div>
+    <div class="box"><strong>${esc(doc.chapitre)}</strong></div>
+    <div class="box"></div>
+  </div>
+
+  <div class="banner"><strong>${esc(L.individualSubs)}</strong></div>
+
+  <div class="meta-row acc-row">
+    <div class="box acc">${esc(L.accountNo)}</div>
+    <div class="box mo">${esc(L.month)}</div>
+    <div class="box sh">${esc(L.sheetNo)}</div>
+  </div>
+  <div class="meta-row acc-row vals">
+    <div class="box acc"><strong>${esc(doc.accountNo)}</strong></div>
+    <div class="box mo"><strong>${esc(doc.periodLabel.trim())}</strong></div>
+    <div class="box sh"></div>
+  </div>
+
+  <div class="ded-line">
+    <span>${esc(L.deductionLine)}</span>
+    <span class="gap"></span>
+    <span>${esc(L.amountEstimate)}</span>
+    <span class="amt">${esc(fmtDa(doc.total))}</span>
+  </div>
+
+  <table class="body">
+    <thead>
+      <tr>
+        <th>${esc(L.registrationNo)}</th>
+        <th>${esc(L.fullName)}</th>
+        <th>${esc(L.amount)}</th>
+      </tr>
+    </thead>
+    <tbody>
+      ${rows}
+      <tr class="tot">
+        <td colspan="2"></td>
+        <td class="num">${esc(fmtDa(doc.total))}</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <div class="words">${esc(L.amountInWordsPrefix)} <strong>${esc(words)}</strong></div>
+
+  <footer class="foot">
+    <div>${esc(placeLine)}</div>
+    <div>${esc(L.ordonnateurSign)}</div>
+  </footer>
+  <div class="channel">${esc(doc.channel)} · ${doc.headcount}</div>
+</section>`;
+}
+
+const CSS = `
+@page { size: A4; margin: 10mm; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Arial, "Segoe UI", Tahoma, sans-serif;
+  font-size: 11pt;
+  color: #000;
+  background: #fff;
+}
+.page {
+  width: 100%;
+  max-width: 190mm;
+  margin: 0 auto;
+  padding: 4mm;
+  direction: rtl;
+}
+.page.break { page-break-after: always; }
+.lang-fr .page { direction: ltr; }
+.hdr {
+  text-align: center;
+  font-weight: 700;
+  line-height: 1.35;
+  margin-bottom: 6px;
+}
+.hdr .rep { font-size: 12pt; text-decoration: underline; }
+.hdr .min, .hdr .off { font-size: 11pt; text-decoration: underline; text-align: right; }
+.lang-fr .hdr .min, .lang-fr .hdr .off { text-align: left; }
+.hdr .wilaya { margin-top: 2px; text-decoration: underline; }
+.title {
+  text-align: center;
+  font-size: 18pt;
+  font-weight: 700;
+  text-decoration: underline;
+  margin: 8px 0 10px;
+}
+.meta-row {
+  display: grid;
+  grid-template-columns: 0.7fr 0.7fr 2.2fr 0.9fr 0.7fr;
+  gap: 0;
+}
+.meta-row.acc-row {
+  grid-template-columns: 2.4fr 1.8fr 0.8fr;
+}
+.meta-row .box {
+  border: 1px solid #000;
+  border-left: none;
+  padding: 5px 4px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 9.5pt;
+  min-height: 24px;
+}
+.meta-row .box:first-child { border-left: 1px solid #000; }
+.lang-fr .meta-row .box { border-left: 1px solid #000; border-right: none; }
+.lang-fr .meta-row .box:last-child { border-right: 1px solid #000; }
+.meta-row.vals .box { font-weight: 400; border-top: none; }
+.banner {
+  border: 1px solid #000;
+  border-top: none;
+  text-align: center;
+  padding: 7px;
+  font-size: 14pt;
+}
+.ded-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 10px 0;
+  font-weight: 700;
+  font-size: 10pt;
+}
+.ded-line .gap { flex: 1; min-width: 40px; border-bottom: 1px dotted #000; }
+.ded-line .amt { min-width: 90px; text-align: center; }
+table.body {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 8px;
+}
+table.body th, table.body td {
+  border: 1px solid #000;
+  padding: 4px 6px;
+  font-size: 10pt;
+}
+table.body th { font-weight: 700; text-align: center; }
+table.body td.mat { text-align: center; width: 18%; font-weight: 700; }
+table.body td.name { text-align: right; font-weight: 700; }
+.lang-fr table.body td.name { text-align: left; }
+table.body td.num {
+  text-align: left;
+  width: 18%;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.lang-fr table.body td.num { text-align: right; }
+table.body tr.tot td { font-weight: 700; }
+.words {
+  border: 1px solid #000;
+  padding: 8px 10px;
+  font-weight: 700;
+  font-size: 11pt;
+  margin-bottom: 8px;
+}
+.foot {
+  display: flex;
+  justify-content: space-between;
+  border: 1px solid #000;
+  padding: 8px 12px;
+  font-weight: 700;
+}
+.channel {
+  margin-top: 6px;
+  text-align: center;
+  font-size: 9pt;
+  color: #444;
+}
+@media print {
+  body { background: #fff; }
+}
+`;
+
+export function buildCosHtml(
+  docs: CosDocument | CosDocument[],
+  locale: DocumentLocale = 'ar',
+): string {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return '';
+  const pages = list
+    .map((d, i) => docPageHtml(d, locale, i < list.length - 1))
+    .join('\n');
+  const title = locale === 'fr' ? 'Titre de recettes (COS)' : 'سند الإيرادات (أعمال اجتماعية)';
+  const dir = locale === 'fr' ? 'ltr' : 'rtl';
+  return `<!DOCTYPE html>
+<html lang="${locale}" dir="${dir}">
+<head>
+<meta charset="utf-8"/>
+<title>${esc(title)}</title>
+<style>${CSS}</style>
+</head>
+<body class="lang-${locale}">
+${pages}
+</body>
+</html>`;
+}

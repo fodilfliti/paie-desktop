@@ -9,14 +9,25 @@ edition = "2021"
 name = "ojor_desk_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
 
+[features]
+default = []
+# Requires Perl + OpenSSL build tools on Windows (see README).
+# Enable: cargo build --features sqlcipher
+sqlcipher = []
+
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
 
 [dependencies]
 tauri = { version = "2", features = [] }
-tauri-plugin-sql = { version = "2", features = ["sqlite"] }
+tauri-plugin-dialog = "2"
+tauri-plugin-fs = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+# Default: plain bundled SQLite. SQLCipher needs --features sqlcipher + OpenSSL/perl.
+rusqlite = { version = "0.32", features = ["bundled"] }
+keyring = "3"
+getrandom = "0.2"
 
 [profile.release]
 panic = "abort"

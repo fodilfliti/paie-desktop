@@ -1,0 +1,238 @@
+/**
+ * HTML for سند الإيرادات — r_cnas_global.fr3 (A4 portrait).
+ */
+import type { CnasDocument } from './cnas';
+import { cnasLabels } from './cnasFr3';
+import type { DocumentLocale } from './decompteHtml';
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function fmtDa(n: number): string {
+  if (!Number.isFinite(n)) return '';
+  return n.toLocaleString('fr-DZ', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function docPageHtml(doc: CnasDocument, locale: DocumentLocale, pageBreak: boolean): string {
+  const fr = locale === 'fr';
+  const L = cnasLabels(locale);
+  const republic = fr ? doc.org.republic_fr : doc.org.republic_ar;
+  const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
+  const office = fr ? doc.org.office_fr : doc.org.office_ar;
+  const place = fr ? doc.org.place_fr : doc.org.place_ar;
+  const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
+  const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
+  const placeLine = fr
+    ? `${place}, le ……………`
+    : `...............: ${place} في`;
+
+  return `<section class="page${pageBreak ? ' break' : ''}">
+  <header class="hdr">
+    <div class="rep">${esc(republic)}</div>
+    <div class="min">${esc(ministry)}</div>
+    <div class="off">${esc(office)}</div>
+    <div class="wilaya">${esc(place)}</div>
+  </header>
+  <h1 class="title">${esc(L.title)}</h1>
+
+  <div class="meta-row">
+    <div class="box">${esc(L.branch)}</div>
+    <div class="box wide">${esc(L.employeesSection)}</div>
+    <div class="box">${esc(L.ordonnateur)}</div>
+    <div class="box">${esc(L.chapter)}</div>
+    <div class="box">${esc(L.model)}</div>
+  </div>
+  <div class="meta-row vals">
+    <div class="box"></div>
+    <div class="box wide"><strong>${esc(employees)}</strong></div>
+    <div class="box"><strong>${esc(doc.ordonnateurCode)}</strong></div>
+    <div class="box"><strong>${esc(doc.chapitre)}</strong></div>
+    <div class="box"></div>
+  </div>
+
+  <div class="banner"><strong>${esc(L.individualSubs)}</strong></div>
+  <div class="banner sub"></div>
+
+  <div class="meta-row">
+    <div class="box acc">${esc(L.accountNo)}</div>
+    <div class="box mo">${esc(L.month)}</div>
+    <div class="box sh">${esc(L.sheetNo)}</div>
+  </div>
+  <div class="meta-row vals">
+    <div class="box acc"><strong>${esc(doc.accountNo)}</strong></div>
+    <div class="box mo"><strong>${esc(doc.periodLabel.trim())}</strong></div>
+    <div class="box sh"></div>
+  </div>
+
+  <div class="ded-line">
+    <span>${esc(L.deductionLine)}</span>
+    <span class="gap"></span>
+    <span>${esc(L.amountEstimate)}</span>
+    <span class="amt">${esc(fmtDa(doc.total))}</span>
+  </div>
+
+  <div class="amounts">
+    <div class="row"><span>${esc(L.headcount)}</span><strong>${doc.headcount}</strong></div>
+    <div class="row"><span>${esc(L.ssAmount)}</span><strong>${esc(fmtDa(doc.ss))}</strong></div>
+    <div class="row"><span>${esc(L.employerShare)}</span><strong>${esc(fmtDa(doc.patronal))}</strong></div>
+    <div class="row tot"><span>${esc(L.total)}</span><strong>${esc(fmtDa(doc.total))}</strong></div>
+    <div class="words"><span>${esc(L.amountInWordsPrefix)}</span> <strong>${esc(words)}</strong></div>
+  </div>
+
+  <footer class="foot">
+    <div>${esc(placeLine)}</div>
+    <div>${esc(L.ordonnateurSign)}</div>
+  </footer>
+  <div class="channel">${esc(doc.channel)}</div>
+</section>`;
+}
+
+const CSS = `
+@page { size: A4; margin: 10mm; }
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: Arial, "Segoe UI", Tahoma, sans-serif;
+  font-size: 11pt;
+  color: #000;
+  background: #fff;
+}
+.page {
+  width: 100%;
+  max-width: 190mm;
+  margin: 0 auto;
+  padding: 4mm;
+  direction: rtl;
+  min-height: 260mm;
+}
+.page.break { page-break-after: always; }
+.lang-fr .page { direction: ltr; }
+.hdr {
+  text-align: center;
+  font-weight: 700;
+  line-height: 1.35;
+  margin-bottom: 8px;
+}
+.hdr .rep { font-size: 13pt; text-decoration: underline; }
+.hdr .min, .hdr .off { font-size: 12pt; text-decoration: underline; text-align: right; }
+.lang-fr .hdr .min, .lang-fr .hdr .off { text-align: left; }
+.hdr .wilaya { margin-top: 4px; text-decoration: underline; }
+.title {
+  text-align: center;
+  font-size: 20pt;
+  font-weight: 700;
+  text-decoration: underline;
+  margin: 12px 0 14px;
+}
+.meta-row {
+  display: grid;
+  grid-template-columns: 0.7fr 0.7fr 2.2fr 0.9fr 0.7fr;
+  gap: 0;
+}
+.meta-row .box {
+  border: 1px solid #000;
+  border-left: none;
+  padding: 6px 4px;
+  text-align: center;
+  font-weight: 700;
+  font-size: 10pt;
+  min-height: 28px;
+}
+.meta-row .box:first-child { border-left: 1px solid #000; }
+.lang-fr .meta-row .box { border-left: 1px solid #000; border-right: none; }
+.lang-fr .meta-row .box:last-child { border-right: 1px solid #000; }
+.meta-row .wide { grid-column: span 1; }
+.meta-row.vals .box { font-weight: 400; border-top: none; }
+.meta-row:has(.acc) {
+  grid-template-columns: 2.4fr 1.8fr 0.8fr;
+  margin-top: 0;
+}
+.banner {
+  border: 1px solid #000;
+  border-top: none;
+  text-align: center;
+  padding: 8px;
+  font-size: 14pt;
+}
+.banner.sub { min-height: 28px; border-top: none; }
+.ded-line {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+  margin: 14px 0;
+  font-weight: 700;
+  font-size: 10pt;
+}
+.ded-line .gap { flex: 1; min-width: 40px; border-bottom: 1px dotted #000; }
+.ded-line .amt { min-width: 90px; text-align: center; }
+.amounts {
+  border: 1px solid #000;
+  padding: 12px 16px;
+  min-height: 90mm;
+}
+.amounts .row {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  margin: 10px 0;
+  font-weight: 700;
+  font-size: 12pt;
+}
+.amounts .row.tot { margin-top: 18px; }
+.amounts .words {
+  margin-top: 28px;
+  font-weight: 700;
+  font-size: 12pt;
+}
+.foot {
+  display: flex;
+  justify-content: space-between;
+  margin-top: 12px;
+  border: 1px solid #000;
+  padding: 10px 14px;
+  font-weight: 700;
+}
+.channel {
+  margin-top: 8px;
+  text-align: center;
+  font-size: 9pt;
+  color: #444;
+}
+@media print {
+  body { background: #fff; }
+  .page { min-height: auto; }
+}
+`;
+
+export function buildCnasHtml(
+  docs: CnasDocument | CnasDocument[],
+  locale: DocumentLocale = 'ar',
+): string {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return '';
+  const pages = list
+    .map((d, i) => docPageHtml(d, locale, i < list.length - 1))
+    .join('\n');
+  const title = locale === 'fr' ? 'Titre de recettes' : 'سند الإيرادات';
+  const dir = locale === 'fr' ? 'ltr' : 'rtl';
+  return `<!DOCTYPE html>
+<html lang="${locale}" dir="${dir}">
+<head>
+<meta charset="utf-8"/>
+<title>${esc(title)}</title>
+<style>${CSS}</style>
+</head>
+<body class="lang-${locale}">
+${pages}
+</body>
+</html>`;
+}

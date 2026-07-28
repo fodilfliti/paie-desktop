@@ -1,4 +1,4 @@
-import migration001 from '../../../../packages/shared/db/migrations/001_init_schema.sql?raw';
+﻿import migration001 from '../../../../packages/shared/db/migrations/001_init_schema.sql?raw';
 import migration002 from '../../../../packages/shared/db/migrations/002_seed_statutory_payment.sql?raw';
 import migration003 from '../../../../packages/shared/db/migrations/003_seed_from_paie_new.sql?raw';
 import migration004 from '../../../../packages/shared/db/migrations/004_legacy_import_meta.sql?raw';
@@ -6,6 +6,9 @@ import migration005 from '../../../../packages/shared/db/migrations/005_seed_ano
 import migration006 from '../../../../packages/shared/db/migrations/006_payslip_adjustments.sql?raw';
 import migration007 from '../../../../packages/shared/db/migrations/007_rendement.sql?raw';
 import migration008 from '../../../../packages/shared/db/migrations/008_family_dependents.sql?raw';
+import migration009 from '../../../../packages/shared/db/migrations/009_org_header_settings.sql?raw';
+import migration010 from '../../../../packages/shared/db/migrations/010_fix_service_ar_names.sql?raw';
+import migration011 from '../../../../packages/shared/db/migrations/011_bank_ascii_export_settings.sql?raw';
 import { runMigrations, type MigrationFile, type SqlExecutor } from '@paie/shared';
 import initSqlJs, { type Database as SqlJsDatabase, type SqlJsStatic } from 'sql.js';
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
@@ -19,9 +22,13 @@ export const BUNDLED_MIGRATIONS: MigrationFile[] = [
   { version: 6, name: '006_payslip_adjustments', sql: migration006 },
   { version: 7, name: '007_rendement', sql: migration007 },
   { version: 8, name: '008_family_dependents', sql: migration008 },
+  { version: 9, name: '009_org_header_settings', sql: migration009 },
+  { version: 10, name: '010_fix_service_ar_names', sql: migration010 },
+  { version: 11, name: '011_bank_ascii_export_settings', sql: migration011 },
 ];
 
-export type DbBackend = 'tauri-sql' | 'sqljs';
+export type DbBackend = 'tauri-sqlite' | 'sqljs';
+
 
 type Row = Record<string, unknown>;
 
@@ -40,7 +47,6 @@ function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-/** Split SQL into statements; ignore ; inside quotes and strip -- comments. */
 function splitStatements(sql: string): string[] {
   const withoutLineComments = sql
     .split('\n')
@@ -96,16 +102,19 @@ function splitStatements(sql: string): string[] {
   return stmts;
 }
 
+function toJsonParams(params: unknown[]): unknown[] {
+  return params.map((p) => (p === undefined ? null : p));
+}
+
 async function createTauriAdapter(): Promise<DbAdapter> {
-  const Database = (await import('@tauri-apps/plugin-sql')).default;
-  const db = await Database.load('sqlite:ojordesk.db');
+  const { invoke } = await import('@tauri-apps/api/core');
 
   return {
-    backend: 'tauri-sql',
+    backend: 'tauri-sqlite',
     async exec(sql: string) {
       for (const stmt of splitStatements(sql)) {
         try {
-          await db.execute(stmt);
+          await invoke('db_exec', { sql: stmt });
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           if (/duplicate column/i.test(msg)) continue;
@@ -114,10 +123,10 @@ async function createTauriAdapter(): Promise<DbAdapter> {
       }
     },
     async run(sql: string, params: unknown[] = []) {
-      await db.execute(sql, params as never[]);
+      await invoke('db_run', { sql, params: toJsonParams(params) });
     },
     async select<T extends Row>(sql: string, params: unknown[] = []) {
-      return db.select<T[]>(sql, params as never[]);
+      return invoke<T[]>('db_select', { sql, params: toJsonParams(params) });
     },
   };
 }
@@ -125,7 +134,6 @@ async function createTauriAdapter(): Promise<DbAdapter> {
 async function createSqlJsAdapter(): Promise<DbAdapter> {
   if (!sqlJsModule) {
     sqlJsModule = await initSqlJs({
-      // Bundled locally by Vite — no CDN (fixes WASM fetch failures in Tauri/offline)
       locateFile: () => sqlWasmUrl,
     });
   }
@@ -142,7 +150,6 @@ async function createSqlJsAdapter(): Promise<DbAdapter> {
           database.exec(stmt);
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
-          // Re-run after partial apply (e.g. ADD COLUMN already present)
           if (/duplicate column/i.test(msg)) continue;
           throw e;
         }
@@ -188,10 +195,9 @@ function createExecutor(db: DbAdapter): SqlExecutor {
 }
 
 /**
- * Open local DB and apply pending migrations (001, 002, …).
- * - Inside Tauri: persistent SQLite via tauri-plugin-sql (`ojordesk.db`)
- * - Browser/dev fallback: in-memory sql.js with local WASM
- * SQLCipher encryption can wrap the same file later without changing call sites.
+ * Open local DB and apply pending migrations.
+ * - Tauri: SQLCipher file + OS keyring
+ * - Browser: in-memory sql.js
  */
 export async function openLocalDb(): Promise<DbAdapter> {
   if (adapter) return adapter;
@@ -219,7 +225,6 @@ export async function execSql(sql: string): Promise<void> {
   await db.exec(sql);
 }
 
-/** Parameterized write (INSERT/UPDATE/DELETE). */
 export async function runSql(sql: string, params: unknown[] = []): Promise<void> {
   const db = await openLocalDb();
   await db.run(sql, params);

@@ -5,6 +5,7 @@
  */
 import type { Filiere, PayslipCalcResult } from './engine';
 import { FR3_ADM, FR3_CONT, FR3_TEC, fr3CatalogForVariant } from './decompteFr3';
+import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
 
 export type DecompteVariant = Filiere;
 
@@ -38,19 +39,8 @@ export interface DecompteEmployeeInfo {
   filiere: Filiere;
 }
 
-export interface DecompteOrgHeader {
-  republic_ar: string;
-  ministry_ar: string;
-  direction_ar: string;
-  office_ar: string;
-  office_secondary_ar: string;
-  place_ar: string;
-  republic_fr: string;
-  ministry_fr: string;
-  direction_fr: string;
-  office_fr: string;
-  place_fr: string;
-}
+/** @deprecated alias — use OrgHeader from config/orgHeader */
+export type DecompteOrgHeader = OrgHeader;
 
 export interface DecompteDocument {
   variant: DecompteVariant;
@@ -61,26 +51,14 @@ export interface DecompteDocument {
   periodLabel_ar: string;
   periodLabel_fr: string;
   employee: DecompteEmployeeInfo;
-  org: DecompteOrgHeader;
+  org: OrgHeader;
   lines: DecompteLine[];
   net: number;
   legacyFr3: string;
 }
 
-/** Institutional header — exact AR memo spacing from fr3. */
-export const DEFAULT_DECOMPTE_ORG: DecompteOrgHeader = {
-  republic_ar: FR3_ADM.republic,
-  ministry_ar: FR3_ADM.ministry,
-  direction_ar: FR3_ADM.direction,
-  office_ar: FR3_ADM.office,
-  office_secondary_ar: FR3_ADM.officeSecondary,
-  place_ar: 'تلمسان',
-  republic_fr: 'République Algérienne Démocratique et Populaire',
-  ministry_fr: 'Ministère de l’Intérieur, des Collectivités Locales et de l’Aménagement du Territoire',
-  direction_fr: 'Direction Générale des Transmissions Nationales',
-  office_fr: 'Direction des Transmissions Nationales — Wilaya de Tlemcen',
-  place_fr: 'Tlemcen',
-};
+/** Institutional header — defaults from orgHeader (fr3 AR + FR). */
+export const DEFAULT_DECOMPTE_ORG: OrgHeader = { ...DEFAULT_ORG_HEADER };
 
 const VARIANT_META: Record<
   DecompteVariant,
@@ -203,7 +181,7 @@ export function buildDecompteDocument(opts: {
   employee: DecompteEmployeeInfo;
   year: number;
   month: number;
-  org?: Partial<DecompteOrgHeader>;
+  org?: Partial<import('../config/orgHeader').OrgHeader>;
 }): DecompteDocument {
   const variant = opts.employee.filiere;
   const meta = VARIANT_META[variant];
@@ -354,29 +332,12 @@ export function buildDecompteDocument(opts: {
         c.indemnities.ifs +
         c.indemnities.isaa +
         c.indemnities.ira +
-        c.indemnities.nuisance +
-        c.rendementMensuel,
+        c.indemnities.nuisance,
     );
   }
 
-  if (variant !== 'contractuel') {
-    pushPair(lines, {
-      code: 'RENDEMENT',
-      label_ar: 'منحة المردودية (حصة شهرية)',
-      label_fr: 'Rendement mensuel',
-      amount: c.rendementMensuel,
-      section: 'indemnities',
-    });
-    if (c.rendementMensuel) totalInd = round2(totalInd + c.rendementMensuel);
-  } else if (c.rendementMensuel) {
-    pushPair(lines, {
-      code: 'RENDEMENT',
-      label_ar: 'منحة المردودية (حصة شهرية)',
-      label_fr: 'Rendement mensuel',
-      amount: c.rendementMensuel,
-      section: 'indemnities',
-    });
-  }
+  // منحة المردودية / AF / SU / maj are not on r_decompte_*.fr3 body — omit for fidelity + 1 page.
+  // Net still uses full engine result below.
 
   pushTotal(lines, {
     code: 'TOTAL_IND',
@@ -400,6 +361,7 @@ export function buildDecompteDocument(opts: {
     deduction: c.irg,
     keepZero: true,
   });
+  // Extra deductions only when non-zero (not always on fr3)
   pushDeductionPair(lines, {
     code: 'JOURS',
     label_ar: 'اقتطاع العطل والغيابات',
@@ -435,30 +397,7 @@ export function buildDecompteDocument(opts: {
     deduction: totalDed,
   });
 
-  // Allocations (shown when non-zero — not always on fr3 body but needed for net truth)
-  pushPair(lines, {
-    code: 'AF',
-    label_ar: 'المنح العائلية',
-    label_fr: 'Allocations familiales',
-    amount: c.af,
-    section: 'allocations',
-  });
-  pushPair(lines, {
-    code: 'SU',
-    label_ar: 'الأجر الوحيد',
-    label_fr: 'Salaire unique',
-    amount: c.salaireUnique,
-    section: 'allocations',
-  });
-  pushPair(lines, {
-    code: 'MAJ',
-    label_ar: 'علاوة الأبناء فوق 10 سنوات',
-    label_fr: 'Majoration',
-    amount: c.majoration,
-    section: 'allocations',
-  });
-
-  const grandGross = round2(totalBase + totalInd + c.af + c.salaireUnique + c.majoration);
+  const grandGross = round2(totalBase + totalInd);
   pushTotal(lines, {
     code: 'GRAND',
     label_ar: cat.grandTotal,

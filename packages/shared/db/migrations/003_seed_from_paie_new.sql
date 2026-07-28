@@ -144,10 +144,10 @@ INSERT OR IGNORE INTO ref_bank (id, code, abr_ar, abr_fr, default_account, payme
 ('88888888-8888-4888-8888-888888888816', 'TRESOR', 'خزينة', 'TRESOR', NULL, '77777777-7777-4777-8777-777777777716', '11', datetime('now'), datetime('now'));
 
 INSERT OR IGNORE INTO ref_service (id, name_ar, name_fr, created_at, updated_at) VALUES
-('cccccccc-cccc-4ccc-8ccc-000000000001', 'Service de maintenance', 'Service de maintenance', datetime('now'), datetime('now')),
-('cccccccc-cccc-4ccc-8ccc-000000000002', 'Service de l''administration et de fourniture', 'Service de l''administration et de fourniture', datetime('now'), datetime('now')),
-('cccccccc-cccc-4ccc-8ccc-000000000003', 'Service informatique', 'Service informatique', datetime('now'), datetime('now')),
-('cccccccc-cccc-4ccc-8ccc-000000000004', 'Service d''exploitation', 'Service d''exploitation', datetime('now'), datetime('now'));
+('cccccccc-cccc-4ccc-8ccc-000000000001', 'مصلحة الصيانة', 'Service de maintenance', datetime('now'), datetime('now')),
+('cccccccc-cccc-4ccc-8ccc-000000000002', 'مصلحة الإدارة و الإمداد', 'Service de l''administration et de fourniture', datetime('now'), datetime('now')),
+('cccccccc-cccc-4ccc-8ccc-000000000003', 'مصلحة الإعلام الآلي', 'Service informatique', datetime('now'), datetime('now')),
+('cccccccc-cccc-4ccc-8ccc-000000000004', 'مصلحة الإستغلال', 'Service d''exploitation', datetime('now'), datetime('now'));
 
 INSERT OR IGNORE INTO ref_post (id, name_ar, name_fr, category_no, filiere_code, legacy_id, created_at, updated_at) VALUES
 ('dddddddd-dddd-4ddd-8ddd-000000000001', 'عون عامل', NULL, 6, 'technique', 1, datetime('now'), datetime('now')),

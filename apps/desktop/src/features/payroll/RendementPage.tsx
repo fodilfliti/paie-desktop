@@ -1,13 +1,14 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
+  buildMandatPriDocuments,
   calculateRendement,
   DEFAULT_PAYROLL_SCOPE,
   filterByPayrollScope,
-  PAYMENT_METHOD_CODES,
+  PAYMENT_CHANNEL_FILTERS,
   quarterLabelAr,
   quarterLabelFr,
-  type PaymentMethodCode,
+  type PaymentChannelFilter,
   type PayrollListScope,
   type RendementQuarter,
   type WorkerScope,
@@ -24,6 +25,13 @@ import {
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { useAuth } from '../auth/types';
+import { loadOrgHeader } from '../print/loadOrgHeader';
+import {
+  loadPrintLocale,
+  openMandatPriPrint,
+  savePrintLocale,
+} from '../print/openDecomptePrint';
+import type { DocumentLocale } from '../../types/printTemplate';
 import { calcForWorker, parseDa, type SlipAdj, type WorkerCalcRow } from './payrollCalc';
 
 interface PeriodRow {
@@ -78,6 +86,7 @@ export function RendementPage() {
   const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
   const [busy, setBusy] = useState(false);
   const [listScope, setListScope] = useState<PayrollListScope>(DEFAULT_PAYROLL_SCOPE);
+  const [printLocale, setPrintLocale] = useState<DocumentLocale>(() => loadPrintLocale('ar'));
 
   const immutable = period?.status === 'closed';
 
@@ -311,6 +320,53 @@ export function RendementPage() {
 
   const displayLines = filterByPayrollScope(lines, listScope);
 
+  async function printMandatPri() {
+    if (!period || displayLines.length === 0) {
+      flash(t('rendement.printEmpty'), 'error');
+      return;
+    }
+    setBusy(true);
+    try {
+      const org = await loadOrgHeader();
+      const slips = displayLines.map((line) => {
+        const code = (line.payment_method_code ?? '').toUpperCase() || '—';
+        const isContractuel =
+          (line.filiere_code ?? '').toLowerCase() === 'contractuel' ||
+          (line.employment_type ?? '').toLowerCase().includes('contract');
+        return {
+          net: parseDa(line.net),
+          ss: parseDa(line.ss),
+          brut: parseDa(line.brut_trimestriel),
+          irg: parseDa(line.irg),
+          paymentMethodCode: line.payment_method_code,
+          bankLabel_ar: code,
+          bankLabel_fr: code,
+          isContractuel,
+        };
+      });
+      const docs = buildMandatPriDocuments({
+        year,
+        quarter,
+        org,
+        slips,
+      });
+      if (docs.length === 0) {
+        flash(t('rendement.printEmpty'), 'error');
+        return;
+      }
+      const ok = await openMandatPriPrint(docs, printLocale);
+      if (!ok) {
+        flash(t('rendement.printBlocked'), 'error');
+        return;
+      }
+      flash(t('rendement.printMandatOpened', { count: docs.length }));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <PageFrame
       title={t('rendement.title')}
@@ -354,20 +410,20 @@ export function RendementPage() {
             <option value="contractuel">{t('personnel.typeContractuel')}</option>
           </ToolbarSelect>
           <ToolbarSelect
-            className="!w-24"
-            value={listScope.paymentMethodCode}
+            className="!w-28"
+            value={listScope.paymentChannel}
             onChange={(e) =>
               setListScope({
                 ...listScope,
-                paymentMethodCode: e.target.value as PaymentMethodCode,
+                paymentChannel: e.target.value as PaymentChannelFilter,
               })
             }
             aria-label={t('payroll.scopePayment')}
           >
             <option value="all">{t('payroll.scopePayAll')}</option>
-            {PAYMENT_METHOD_CODES.map((c) => (
+            {PAYMENT_CHANNEL_FILTERS.map((c) => (
               <option key={c} value={c}>
-                {c}
+                {t(`payroll.channel${c === 'BANKS' ? 'Banks' : c === 'TRESOR' ? 'Tresor' : 'Ccp'}`)}
               </option>
             ))}
           </ToolbarSelect>
@@ -405,6 +461,28 @@ export function RendementPage() {
               </Button>
             </>
           )}
+          <CommandSep />
+          <ToolbarSelect
+            className="!w-16"
+            value={printLocale}
+            onChange={(e) => {
+              const loc = e.target.value as DocumentLocale;
+              setPrintLocale(loc);
+              savePrintLocale(loc);
+            }}
+            aria-label={t('payroll.printLocale')}
+            title={t('payroll.printLocale')}
+          >
+            <option value="ar">ع</option>
+            <option value="fr">FR</option>
+          </ToolbarSelect>
+          <Button
+            variant="secondary"
+            disabled={busy || !period || displayLines.length === 0}
+            onClick={() => void printMandatPri()}
+          >
+            {t('rendement.printMandat')}
+          </Button>
           <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
       }
