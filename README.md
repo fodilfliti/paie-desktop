@@ -53,6 +53,7 @@ Run from `paie-desktop/`:
 | Browser UI only | `npm run dev` → http://localhost:1420 |
 | Native Tauri window | `npm run tauri:dev` (needs MSVC env on Windows) |
 | Production desktop build | `npm run tauri:build` |
+| Sync API (local) | `npm run dev:server` → http://127.0.0.1:8787 |
 | Pull workers from SQL Server (incremental) | `npm run legacy:pull -- --mode incremental --sqlite .data/ojordesk-import.db` |
 | Full cutover pull | `npm run legacy:pull -- --mode full --sqlite .data/ojordesk-import.db` |
 | Regenerate anonymized test seed (migration 005) | `npm run legacy:seed-anonymized` |
@@ -86,7 +87,7 @@ Browser-only `npm run dev` cannot call SQL Server; use CLI or Tauri.
 | [`apps/desktop/.env.example`](./apps/desktop/.env.example) | Template — copy to `.env` |
 | `apps/desktop/.env` | Your local values (**gitignored**) |
 | [`scripts/legacy-import/.env.example`](./scripts/legacy-import/.env.example) | Legacy SQL Server host/DB |
-| [`apps/server/.env.example`](./apps/server/.env.example) | Sync server (not built yet) |
+| [`apps/server/.env.example`](./apps/server/.env.example) | Sync server Express + Postgres + HMAC |
 | [`.env.example`](./.env.example) | Monorepo overview of names |
 
 **Never commit real `.env` files or production secrets.**
@@ -95,7 +96,7 @@ Browser-only `npm run dev` cannot call SQL Server; use CLI or Tauri.
 
 ```env
 # How the PC behaves with cloud
-VITE_OJOR_DEPLOY_MODE=cloud_pending   # standalone | cloud_pending | cloud_active
+VITE_OJOR_DEPLOY_MODE=standalone   # standalone (default) | cloud_pending | cloud_active
 
 # Empty until sync server exists
 VITE_OJOR_SYNC_BASE_URL=
@@ -170,17 +171,25 @@ Admin → App logins / Deploy settings / Legacy pull. Reports nav lists `.fr3` c
    node -e "console.log(require('crypto').randomBytes(32).toString('hex'))"
    ```
 3. Set `VITE_OJOR_DEPLOY_MODE`:
-   - No server yet → `standalone` or `cloud_pending`
+   - No server yet → **`standalone`** (default) — local / USB file backup (see key caveat below)
+   - Planning a server later → `cloud_pending`
    - Server ready → `cloud_active` + real `VITE_OJOR_SYNC_BASE_URL`
 4. Same `institution_id` + HMAC secret on all PCs of one établissement
 5. **Cutover from old paie:**
    - Backup SQL Server `personnel`
-   - Full pull (`--mode full` or in-app Full migrate)
+   - Full pull (`--mode full` or in-app Full migrate) — in-app uses keyring `v1.`; CLI set `OJOR_E2EE_MASTER_KEY_HEX` to match target PC
    - Verify worker counts
    - Stop writing in Delphi (or only HR adds workers + you keep incremental pull until freeze)
 6. Build installer: `npm run tauri:build`
-7. OS keyring for DB + E2EE keys — **wired** (Windows Credential Manager). At-rest SQLCipher needs `cargo build --features sqlcipher` plus Perl/OpenSSL on Windows (default build = plain SQLite + key stored for future encrypt).
-8. Never commit `.env`, `*.db`, or real payslip dumps with PII
+7. OS keyring for DB + E2EE keys — **wired** (Windows Credential Manager). Fresh installs write AES-GCM `v1.` when keyring is present — **no migrate button needed**. «ترقية تشفير الحقول» / legacy pull are advanced tools (`ojor_super`, Vite DEV, or `VITE_OJOR_SHOW_ADVANCED_TOOLS=true`). At-rest SQLCipher:
+   ```bash
+   cd src-tauri
+   cargo build --no-default-features --features sqlcipher
+   ```
+   (needs OpenSSL/Perl on Windows; default build = plain SQLite + key stored for future encrypt).
+8. **Backup/restore:** Admin → النشر والإعدادات → تصدير نسخة / استعادة (`VACUUM INTO` / file replace). Browser mode has no file DB backup.
+9. **Multi-PC / USB:** copying `ojordesk.db` moves data only. E2EE (and SQLCipher DB key if enabled) stay in Windows Credential Manager per machine. Restoring on another PC without the **same** keys leaves `v1.` amounts unreadable (or the DB may not open with SQLCipher). Do not promise USB sharing without a matching-key procedure.
+10. Never commit `.env`, `*.db`, or real payslip dumps with PII
 
 ---
 
@@ -210,6 +219,7 @@ Deeper analysis (formulas, strategy): `../_analysis/`
 | Payslips skipped on import | Legacy `mois` is Arabic (`جانفي`…) — mapper handles this; update code if new month spellings appear |
 | Tauri won’t build | Run `vcvars64.bat`, ensure Rust + WebView2 installed |
 | SQLCipher feature fails | Needs Perl + OpenSSL (vendored). Default build uses plain SQLite; keyring still stores the DB key |
+| Payslip shows `v1.…` or `••••` | Decrypt failed (wrong E2EE key). Use Admin → اختبار التشفير. Prefer `tauri:dev` (keyring). First keyring create can seed from `VITE_OJOR_E2EE_MASTER_KEY_HEX`. If test OK but old slips still fail → **recalculate** that month |
 | Legacy pull in browser | Use Tauri or `npm run legacy:pull` |
 | WASM / sql.js errors | App uses **local** WASM (not CDN) |
 

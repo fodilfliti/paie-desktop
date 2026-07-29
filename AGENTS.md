@@ -25,6 +25,8 @@
 8. Migrations only in `packages/shared/db/migrations/` — no `source_note`
 9. Secrets via `.env` (from `.env.example`) — never commit real keys; modes via `OJOR_DEPLOY_MODE` / `VITE_OJOR_DEPLOY_MODE`
 10. HR “users” = **workers** (`employees`); app logins = `users` table (RBAC)
+11. **Actionable UX errors** — flash/empty/report failures must include what + next action + where (see `.cursor/skills/actionable-errors/SKILL.md`)
+12. Worker dossier Print ▾ = **single-worker** reports only; list reports stay on workers list / MenuBar / Reports
 
 ## Migrations
 Only edit `packages/shared/db/migrations/`.

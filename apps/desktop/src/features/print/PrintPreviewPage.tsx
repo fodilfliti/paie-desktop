@@ -1,11 +1,12 @@
 /**
  * Standalone print preview (Tauri WebviewWindow label=print).
- * Prints via about:blank iframe so the dialog does not show localhost/?print=…
+ * Prints via about:blank iframe so headers do not show localhost/#print.
  */
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
 import {
   clearPrintPayload,
   loadPrintPayload,
+  preparePrintHtml,
   type PrintPayload,
 } from './openDecomptePrint';
 
@@ -36,8 +37,13 @@ function printHtmlClean(html: string): void {
     return;
   }
   doc.open();
-  doc.write(html);
+  doc.write(preparePrintHtml(html));
   doc.close();
+  try {
+    doc.title = '';
+  } catch {
+    /* ignore */
+  }
   const cleanup = () => {
     try {
       frame.remove();
@@ -50,7 +56,6 @@ function printHtmlClean(html: string): void {
       win.focus();
       win.print();
     } finally {
-      // Delay removal so the print spooler can read the document
       setTimeout(cleanup, 1000);
     }
   };
@@ -70,9 +75,8 @@ export function PrintPreviewPage() {
       return;
     }
     setPayload(p);
-    // Short title — reduces what appears in print header if headers are on
-    document.title = p.locale === 'fr' ? 'Détail du compte' : 'تفصيل الحساب';
-    // Drop ?print= from the address bar (preview window only)
+    // Empty title — Ctrl+P on this shell must not print "تفصيل الحساب"
+    document.title = '\u00A0';
     try {
       const clean = `${window.location.pathname}${window.location.hash || '#print'}`;
       window.history.replaceState({}, '', clean);
@@ -119,7 +123,7 @@ export function PrintPreviewPage() {
 
   return (
     <div style={shellStyle} dir={ar ? 'rtl' : 'ltr'}>
-      <div className="print-toolbar" style={toolbarStyle}>
+      <div className="print-toolbar no-print" style={toolbarStyle}>
         <strong style={{ fontFamily: 'Arial, sans-serif' }}>{payload.title}</strong>
         <div style={{ display: 'flex', gap: 8 }}>
           <button type="button" onClick={onPrint} style={primaryBtn}>
@@ -130,16 +134,17 @@ export function PrintPreviewPage() {
           </button>
         </div>
       </div>
-      <iframe
-        ref={previewRef}
-        title="print-preview"
-        srcDoc={payload.html}
-        style={frameStyle}
-      />
+      <div style={frameWrapStyle}>
+        <iframe
+          ref={previewRef}
+          title="print-preview"
+          srcDoc={preparePrintHtml(payload.html)}
+          style={frameStyle}
+        />
+      </div>
       <style>{`
         @media print {
-          .print-toolbar { display: none !important; }
-          body * { visibility: hidden !important; }
+          .no-print, .print-toolbar { display: none !important; }
         }
       `}</style>
     </div>
@@ -151,7 +156,7 @@ const shellStyle: CSSProperties = {
   flexDirection: 'column',
   height: '100vh',
   margin: 0,
-  background: '#e8e8e8',
+  background: '#fff',
 };
 
 const toolbarStyle: CSSProperties = {
@@ -183,9 +188,20 @@ const primaryBtn: CSSProperties = {
   borderColor: '#1d4ed8',
 };
 
+/** White frame with inset so content is not flush to the window edge. */
+const frameWrapStyle: CSSProperties = {
+  flex: 1,
+  minHeight: 0,
+  display: 'flex',
+  padding: '16px 20px 20px',
+  background: '#fff',
+  boxSizing: 'border-box',
+};
+
 const frameStyle: CSSProperties = {
   flex: 1,
   width: '100%',
-  border: 0,
+  border: '1px solid #ddd',
+  borderRadius: 2,
   background: '#fff',
 };

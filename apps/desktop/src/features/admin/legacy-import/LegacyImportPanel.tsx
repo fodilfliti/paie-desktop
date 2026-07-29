@@ -8,7 +8,6 @@ import { invoke } from '@tauri-apps/api/core';
 import {
   applyLegacyBundle,
   dedupePaieRows,
-  encodeDevField,
   type IdMapEntry,
   type ImportMode,
   type ImportStats,
@@ -17,6 +16,7 @@ import {
   type LegacyPersonnelRow,
 } from '@paie/shared';
 import { Button, ConfirmDialog, Select, TextField } from '../../../components/ui';
+import { encodeFieldValue } from '../../../crypto/fieldCrypto';
 import { execSql, queryAll } from '../../../db/client';
 
 interface FetchResult {
@@ -151,7 +151,7 @@ export function LegacyImportPanel() {
             loadMap: () => map,
             ctxExtras: {
               ...resolvers,
-              encodeField: encodeDevField,
+              encodeField: (plain) => encodeFieldValue(plain),
               anonymize: false,
             },
           },

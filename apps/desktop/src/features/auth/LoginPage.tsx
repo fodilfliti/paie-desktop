@@ -4,11 +4,13 @@ import logoUrl from '../../assets/ojordesk-logo.svg';
 import { Button, TextField } from '../../components/ui';
 import { useAuth } from './types';
 
+const isDev = import.meta.env.DEV;
+
 export function LoginPage() {
   const { t } = useTranslation();
   const { login } = useAuth();
-  const [username, setUsername] = useState('admin');
-  const [password, setPassword] = useState('CHANGE_ME_admin');
+  const [username, setUsername] = useState(isDev ? 'admin' : '');
+  const [password, setPassword] = useState(isDev ? 'CHANGE_ME_admin' : '');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -52,7 +54,9 @@ export function LoginPage() {
           <Button type="submit" variant="primary" disabled={busy} className="!h-8 w-full">
             {busy ? t('common.loading') : t('auth.login')}
           </Button>
-          <p className="text-center text-[10px] text-ink-muted">{t('auth.demoHint')}</p>
+          {isDev && (
+            <p className="text-center text-[10px] text-ink-muted">{t('auth.demoHint')}</p>
+          )}
         </div>
       </form>
     </div>

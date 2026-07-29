@@ -7,48 +7,39 @@ import {
   ConfirmDialog,
   DataGrid,
   PageFrame,
-  StatusMsg,
   TextField,
   ToolbarField,
+  ToolbarMenu,
   ToolbarSelect,
+  useFlash,
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { pickArFr } from '../../lib/labels';
 import { useAuth } from '../auth/types';
+import { usePayrollReport } from './PayrollReportProvider';
+import { PAYROLL_REPORTS, type PayrollReportKind } from './payrollReports';
 import {
   loadPrintLocale,
   openBulletinPrint,
-  openCnasPrint,
-  openCosPrint,
   openDecomptePrint,
-  openMandatPrint,
   savePrintLocale,
 } from '../print/openDecomptePrint';
 import { loadOrgHeader } from '../print/loadOrgHeader';
-import { loadBankAsciiConfig } from '../export/loadBankAsciiConfig';
-import { saveTextFile } from '../export/saveTextFile';
 import type { DocumentLocale } from '../../types/printTemplate';
 import {
-  buildBankAsciiFile,
   buildBulletinDocument,
-  buildCnasDocuments,
-  buildCosDocuments,
   buildDecompteDocument,
-  buildMandatDocuments,
   decompteVariantForFiliere,
   DEFAULT_PAYROLL_SCOPE,
   filterByPayrollScope,
-  matchesBankAsciiChannel,
-  matchesWorkerScope,
   PAYMENT_CHANNEL_FILTERS,
-  type BankAsciiChannel,
   type PaymentChannelFilter,
   type PayrollListScope,
   type WorkerScope,
 } from '@paie/shared';
 import {
   calcForWorker,
-  decodeDev,
+  decodeFieldValue,
   loadRendementMensuel,
   loadWorkerForCalc,
   parseDa,
@@ -94,31 +85,23 @@ interface SlipRow {
 
 export function PayrollPage() {
   const { t } = useTranslation();
+  const { flash } = useFlash();
+  const { openPayrollReport, setPayrollPagePrefill } = usePayrollReport();
   const { go, hasRole, nav } = useAuth();
   const canCalc = hasRole('accountant', 'admin');
   const [runs, setRuns] = useState<RunRow[]>([]);
   const [slips, setSlips] = useState<SlipRow[]>([]);
   const [newYear, setNewYear] = useState(new Date().getFullYear());
   const [newMonth, setNewMonth] = useState(new Date().getMonth() + 1);
-  const [msg, setMsg] = useState('');
-  const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
   const [confirmClose, setConfirmClose] = useState(false);
   const [focusName, setFocusName] = useState<string | null>(null);
   /** Local jours edits before batch recalc */
   const [joursDraft, setJoursDraft] = useState<Record<string, number>>({});
   const [joursDirty, setJoursDirty] = useState(false);
   const [listScope, setListScope] = useState<PayrollListScope>(DEFAULT_PAYROLL_SCOPE);
-  const [printLocale, setPrintLocale] = useState<DocumentLocale>(() => loadPrintLocale('ar'));
-  const [batchBusy, setBatchBusy] = useState(false);
-  const [bordereau, setBordereau] = useState('000010');
 
   const runId = nav.runId ?? '';
   const focusWorkerId = nav.workerId ?? null;
-
-  function flash(text: string, tone: 'ok' | 'error' = 'ok') {
-    setMsg(text);
-    setMsgTone(tone);
-  }
 
   function selectRun(id: string) {
     go({ page: 'payroll', runId: id, workerId: focusWorkerId });
@@ -139,23 +122,29 @@ export function PayrollPage() {
   }
 
   async function reloadSlips(id: string) {
-    setSlips(
-      await queryAll<SlipRow>(
-        `SELECT p.id, p.employee_id, p.net_enc, p.gross_enc, p.absence_days,
-                e.matricule, e.last_name_ar, e.first_name_ar,
-                e.last_name_fr, e.first_name_fr,
-                e.employment_type, e.filiere_code,
-                pm.code AS payment_method_code,
-                pm.name_ar AS payment_name_ar,
-                pm.name_fr AS payment_name_fr
-         FROM payslips p
-         JOIN employees e ON e.id = p.employee_id
-         LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
-         WHERE p.run_id=? AND p.is_deleted=0
-         ORDER BY e.last_name_ar`,
-        [id],
-      ),
+    const rows = await queryAll<SlipRow>(
+      `SELECT p.id, p.employee_id, p.net_enc, p.gross_enc, p.absence_days,
+              e.matricule, e.last_name_ar, e.first_name_ar,
+              e.last_name_fr, e.first_name_fr,
+              e.employment_type, e.filiere_code,
+              pm.code AS payment_method_code,
+              pm.name_ar AS payment_name_ar,
+              pm.name_fr AS payment_name_fr
+       FROM payslips p
+       JOIN employees e ON e.id = p.employee_id
+       LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
+       WHERE p.run_id=? AND p.is_deleted=0
+       ORDER BY e.last_name_ar`,
+      [id],
     );
+    const revealed = await Promise.all(
+      rows.map(async (s) => ({
+        ...s,
+        net_enc: await decodeFieldValue(s.net_enc),
+        gross_enc: await decodeFieldValue(s.gross_enc),
+      })),
+    );
+    setSlips(revealed);
     setJoursDraft({});
     setJoursDirty(false);
   }
@@ -210,6 +199,23 @@ export function PayrollPage() {
   const yearChoices = Array.from(
     new Set([...runs.map((r) => r.year), viewYear, viewYear - 1, viewYear + 1]),
   ).sort((a, b) => b - a);
+
+  /** Publish toolbar filters so MenuBar reports prefill the same values. */
+  useEffect(() => {
+    setPayrollPagePrefill({
+      year: viewYear,
+      month: viewMonth,
+      workerScope: listScope.workerScope,
+      paymentChannel: listScope.paymentChannel,
+    });
+    return () => setPayrollPagePrefill(null);
+  }, [
+    viewYear,
+    viewMonth,
+    listScope.workerScope,
+    listScope.paymentChannel,
+    setPayrollPagePrefill,
+  ]);
 
   /** Keep create fields locked to the selected run. */
   useEffect(() => {
@@ -453,292 +459,15 @@ export function PayrollPage() {
     flash(t('payroll.closed'));
   }
 
-  async function batchPrintScopedDecomptes() {
-    if (!runId || !current || scopedSlips.length === 0) {
-      flash(t('payroll.printScopeEmpty'), 'error');
-      return;
-    }
-    setBatchBusy(true);
-    try {
-      const org = await loadOrgHeader();
-      const docs = [];
-      for (const slip of scopedSlips) {
-        const worker = await loadWorkerForCalc(slip.employee_id);
-        if (!worker) continue;
-        const adjRows = await queryAll<SlipAdj>(
-          `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da
-           FROM payslips WHERE id=? AND is_deleted=0 LIMIT 1`,
-          [slip.id],
-        );
-        const adj: SlipAdj = {
-          absence_days: parseDa(adjRows[0]?.absence_days),
-          mutuelle_da: parseDa(adjRows[0]?.mutuelle_da),
-          oeuvre_social_da: parseDa(adjRows[0]?.oeuvre_social_da),
-          other_deduction_da: parseDa(adjRows[0]?.other_deduction_da),
-        };
-        const rend = await loadRendementMensuel(slip.employee_id, current.year, current.month);
-        const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
-        docs.push(
-          buildDecompteDocument({
-            calc,
-            year: current.year,
-            month: current.month,
-            org,
-            employee: {
-              matricule: slip.matricule ?? '',
-              fullName: `${slip.last_name_ar ?? ''} ${slip.first_name_ar ?? ''}`.trim(),
-              gradeLabel: worker.grade_name_ar,
-              categoryNo: worker.category_no,
-              filiere: decompteVariantForFiliere(worker.filiere_code),
-            },
-          }),
-        );
-      }
-      if (docs.length === 0) {
-        flash(t('payroll.printScopeEmpty'), 'error');
-        return;
-      }
-      const ok = await openDecomptePrint(docs, printLocale);
-      if (!ok) {
-        flash(t('payroll.printBlocked'), 'error');
-        return;
-      }
-      flash(t('payroll.printBatchOpened', { count: docs.length }));
-    } catch (e) {
-      flash(e instanceof Error ? e.message : String(e), 'error');
-    } finally {
-      setBatchBusy(false);
-    }
-  }
-
-  async function batchPrintScopedMandat() {
-    if (!runId || !current || scopedSlips.length === 0) {
-      flash(t('payroll.printScopeEmpty'), 'error');
-      return;
-    }
-    setBatchBusy(true);
-    try {
-      const org = await loadOrgHeader();
-      const slipInputs = [];
-      for (const slip of scopedSlips) {
-        const worker = await loadWorkerForCalc(slip.employee_id);
-        if (!worker) continue;
-        const adjRows = await queryAll<SlipAdj>(
-          `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da
-           FROM payslips WHERE id=? AND is_deleted=0 LIMIT 1`,
-          [slip.id],
-        );
-        const adj: SlipAdj = {
-          absence_days: parseDa(adjRows[0]?.absence_days),
-          mutuelle_da: parseDa(adjRows[0]?.mutuelle_da),
-          oeuvre_social_da: parseDa(adjRows[0]?.oeuvre_social_da),
-          other_deduction_da: parseDa(adjRows[0]?.other_deduction_da),
-        };
-        const rend = await loadRendementMensuel(slip.employee_id, current.year, current.month);
-        const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
-        const isContractuel =
-          (slip.filiere_code ?? '').toLowerCase() === 'contractuel' ||
-          (slip.employment_type ?? '').toLowerCase().includes('contract');
-        slipInputs.push({
-          calc,
-          paymentMethodCode: slip.payment_method_code,
-          bankLabel_ar: slip.payment_name_ar ?? slip.payment_method_code,
-          bankLabel_fr: slip.payment_name_fr ?? slip.payment_method_code,
-          isContractuel,
-        });
-      }
-      const docs = buildMandatDocuments({
-        slips: slipInputs,
-        year: current.year,
-        month: current.month,
-        org,
-      });
-      if (docs.length === 0) {
-        flash(t('payroll.printScopeEmpty'), 'error');
-        return;
-      }
-      const ok = await openMandatPrint(docs, printLocale);
-      if (!ok) {
-        flash(t('payroll.printBlocked'), 'error');
-        return;
-      }
-      flash(t('payroll.printMandatOpened', { count: docs.length }));
-    } catch (e) {
-      flash(e instanceof Error ? e.message : String(e), 'error');
-    } finally {
-      setBatchBusy(false);
-    }
-  }
-
-  async function batchPrintScopedCnas() {
-    if (!runId || !current || scopedSlips.length === 0) {
-      flash(t('payroll.printScopeEmpty'), 'error');
-      return;
-    }
-    setBatchBusy(true);
-    try {
-      const org = await loadOrgHeader();
-      const slipInputs = [];
-      for (const slip of scopedSlips) {
-        const worker = await loadWorkerForCalc(slip.employee_id);
-        if (!worker) continue;
-        const adjRows = await queryAll<SlipAdj>(
-          `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da
-           FROM payslips WHERE id=? AND is_deleted=0 LIMIT 1`,
-          [slip.id],
-        );
-        const adj: SlipAdj = {
-          absence_days: parseDa(adjRows[0]?.absence_days),
-          mutuelle_da: parseDa(adjRows[0]?.mutuelle_da),
-          oeuvre_social_da: parseDa(adjRows[0]?.oeuvre_social_da),
-          other_deduction_da: parseDa(adjRows[0]?.other_deduction_da),
-        };
-        const rend = await loadRendementMensuel(slip.employee_id, current.year, current.month);
-        const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
-        const isContractuel =
-          (slip.filiere_code ?? '').toLowerCase() === 'contractuel' ||
-          (slip.employment_type ?? '').toLowerCase().includes('contract');
-        slipInputs.push({
-          calc,
-          paymentMethodCode: slip.payment_method_code,
-          isContractuel,
-        });
-      }
-      const docs = buildCnasDocuments({
-        slips: slipInputs,
-        year: current.year,
-        month: current.month,
-        org,
-      });
-      if (docs.length === 0) {
-        flash(t('payroll.printScopeEmpty'), 'error');
-        return;
-      }
-      const ok = await openCnasPrint(docs, printLocale);
-      if (!ok) {
-        flash(t('payroll.printBlocked'), 'error');
-        return;
-      }
-      flash(t('payroll.printCnasOpened', { count: docs.length }));
-    } catch (e) {
-      flash(e instanceof Error ? e.message : String(e), 'error');
-    } finally {
-      setBatchBusy(false);
-    }
-  }
-
-  async function batchPrintScopedCos() {
-    if (!runId || !current || scopedSlips.length === 0) {
-      flash(t('payroll.printScopeEmpty'), 'error');
-      return;
-    }
-    setBatchBusy(true);
-    try {
-      const org = await loadOrgHeader();
-      const slipInputs = [];
-      for (const slip of scopedSlips) {
-        const adjRows = await queryAll<{ oeuvre_social_da: number | string | null }>(
-          `SELECT oeuvre_social_da FROM payslips WHERE id=? AND is_deleted=0 LIMIT 1`,
-          [slip.id],
-        );
-        const oeuvreSocial = parseDa(adjRows[0]?.oeuvre_social_da);
-        const isContractuel =
-          (slip.filiere_code ?? '').toLowerCase() === 'contractuel' ||
-          (slip.employment_type ?? '').toLowerCase().includes('contract');
-        slipInputs.push({
-          matricule: slip.matricule ?? '',
-          fullName: `${slip.last_name_ar ?? ''} ${slip.first_name_ar ?? ''}`.trim(),
-          oeuvreSocial,
-          paymentMethodCode: slip.payment_method_code,
-          isContractuel,
-        });
-      }
-      const docs = buildCosDocuments({
-        slips: slipInputs,
-        year: current.year,
-        month: current.month,
-        org,
-      });
-      if (docs.length === 0) {
-        flash(t('payroll.printCosEmpty'), 'error');
-        return;
-      }
-      const ok = await openCosPrint(docs, printLocale);
-      if (!ok) {
-        flash(t('payroll.printBlocked'), 'error');
-        return;
-      }
-      flash(t('payroll.printCosOpened', { count: docs.length }));
-    } catch (e) {
-      flash(e instanceof Error ? e.message : String(e), 'error');
-    } finally {
-      setBatchBusy(false);
-    }
-  }
-
-  async function exportBankAscii(channel: BankAsciiChannel) {
-    if (!canCalc || !runId || !current) {
-      flash(t('payroll.printScopeEmpty'), 'error');
-      return;
-    }
-    const channelSlips = slips.filter(
-      (s) =>
-        matchesWorkerScope(s, listScope.workerScope) &&
-        matchesBankAsciiChannel(s.payment_method_code, channel),
-    );
-    if (channelSlips.length === 0) {
-      flash(t('payroll.exportChannelEmpty'), 'error');
-      return;
-    }
-    setBatchBusy(true);
-    try {
-      const config = await loadBankAsciiConfig();
-      const rows = [];
-      for (const slip of channelSlips) {
-        const worker = await loadWorkerForCalc(slip.employee_id);
-        const netRaw = decodeDev(slip.net_enc);
-        const net = parseDa(netRaw === '—' ? 0 : netRaw);
-        const lnFr = (slip.last_name_fr ?? '').trim();
-        const fnFr = (slip.first_name_fr ?? '').trim();
-        const lnAr = (slip.last_name_ar ?? '').trim();
-        const fnAr = (slip.first_name_ar ?? '').trim();
-        const fullName =
-          lnFr || fnFr
-            ? `${lnFr} ${fnFr}`.trim()
-            : `${lnAr} ${fnAr}`.trim();
-        const accountRaw = decodeDev(worker?.bank_account_enc ?? null);
-        const account = accountRaw === '—' ? '' : accountRaw;
-        rows.push({ account, net, fullName });
-      }
-      const result = buildBankAsciiFile({
-        channel,
-        rows,
-        year: current.year,
-        month: current.month,
-        bordereau,
-        config,
-      });
-      if (result.included === 0) {
-        flash(t('payroll.exportNoValidRows'), 'error');
-        return;
-      }
-      const ok = await saveTextFile(result.filename, result.text);
-      if (!ok) {
-        flash(t('payroll.exportCancelled'), 'error');
-        return;
-      }
-      flash(
-        t('payroll.exportDone', {
-          count: result.included,
-          skipped: result.skipped,
-          file: result.filename,
-        }),
-      );
-    } catch (e) {
-      flash(e instanceof Error ? e.message : String(e), 'error');
-    } finally {
-      setBatchBusy(false);
-    }
+  function openReport(kind: PayrollReportKind) {
+    openPayrollReport(kind, {
+      initial: {
+        year: viewYear,
+        month: viewMonth,
+        workerScope: listScope.workerScope,
+        paymentChannel: listScope.paymentChannel,
+      },
+    });
   }
 
   return (
@@ -836,89 +565,10 @@ export function PayrollPage() {
               </option>
             ))}
           </ToolbarSelect>
-          <ToolbarSelect
-            className="!w-16"
-            value={printLocale}
-            onChange={(e) => {
-              const loc = e.target.value as DocumentLocale;
-              setPrintLocale(loc);
-              savePrintLocale(loc);
-            }}
-            aria-label={t('payroll.printLocale')}
-            title={t('payroll.printLocale')}
-          >
-            <option value="ar">ع</option>
-            <option value="fr">FR</option>
-          </ToolbarSelect>
-          <Button
-            variant="secondary"
-            disabled={batchBusy || !runId || scopedSlips.length === 0}
-            onClick={() => void batchPrintScopedDecomptes()}
-          >
-            {t('payroll.printBatchDecompte')}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={batchBusy || !runId || scopedSlips.length === 0}
-            onClick={() => void batchPrintScopedMandat()}
-          >
-            {t('payroll.printBatchMandat')}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={batchBusy || !runId || scopedSlips.length === 0}
-            onClick={() => void batchPrintScopedCnas()}
-          >
-            {t('payroll.printBatchCnas')}
-          </Button>
-          <Button
-            variant="secondary"
-            disabled={batchBusy || !runId || scopedSlips.length === 0}
-            onClick={() => void batchPrintScopedCos()}
-          >
-            {t('payroll.printBatchCos')}
-          </Button>
-          {canCalc && (
-            <>
-              <CommandSep />
-              <ToolbarField
-                className="!w-20"
-                value={bordereau}
-                maxLength={6}
-                inputMode="numeric"
-                placeholder="000010"
-                aria-label={t('payroll.bordereau')}
-                title={t('payroll.bordereau')}
-                onChange={(e) =>
-                  setBordereau(e.target.value.replace(/\D/g, '').slice(0, 6))
-                }
-              />
-              <Button
-                variant="secondary"
-                disabled={batchBusy || !runId || !current}
-                onClick={() => void exportBankAscii('CCP')}
-              >
-                {t('payroll.exportCcp')}
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={batchBusy || !runId || !current}
-                onClick={() => void exportBankAscii('TRESOR')}
-              >
-                {t('payroll.exportTresor')}
-              </Button>
-              <Button
-                variant="secondary"
-                disabled={batchBusy || !runId || !current}
-                onClick={() => void exportBankAscii('BANKS')}
-              >
-                {t('payroll.exportBanks')}
-              </Button>
-            </>
-          )}
           {current && (
             <span className="inline-flex h-7 items-center text-[11px] text-ink-secondary">
-              {t('payroll.status')}: <strong className="ms-1">{payrollStatusLabel(current.status, t)}</strong>
+              {t('payroll.status')}:{' '}
+              <strong className="ms-1">{payrollStatusLabel(current.status, t)}</strong>
               {immutable ? ` · ${t('payroll.viewOnly')}` : ''}
               {` · ${scopedSlips.length}/${slips.length}`}
             </span>
@@ -927,6 +577,32 @@ export function PayrollPage() {
             <span className="inline-flex h-7 items-center text-[11px] text-ink-muted">
               {viewYear}-{String(viewMonth).padStart(2, '0')} — {t('payroll.needCreateMonth')}
             </span>
+          )}
+          <CommandSep />
+          <ToolbarMenu
+            label={t('payroll.printMenu')}
+            items={PAYROLL_REPORTS.filter((r) => r.group === 'print').flatMap((r) => {
+              const row = {
+                id: r.kind,
+                label: t(r.labelKey),
+                onClick: () => openReport(r.kind),
+              };
+              // Visual groups: slips/mandats | paie lists | remaining lists
+              if (r.kind === 'print-paie-list' || r.kind === 'print-compte-emp') {
+                return [{ id: `sep-${r.kind}`, label: '', separator: true as const }, row];
+              }
+              return [row];
+            })}
+          />
+          {canCalc && (
+            <ToolbarMenu
+              label={t('payroll.exportMenu')}
+              items={PAYROLL_REPORTS.filter((r) => r.group === 'export').map((r) => ({
+                id: r.kind,
+                label: t(r.labelKey),
+                onClick: () => openReport(r.kind),
+              }))}
+            />
           )}
           {focusWorkerId && focusName && (
             <>
@@ -969,6 +645,9 @@ export function PayrollPage() {
               <Button variant="link" onClick={() => go({ page: 'payroll-rendement' })}>
                 {t('menu.openRendement')}
               </Button>
+              <Button variant="link" onClick={() => go({ page: 'payroll-decomptes' })}>
+                {t('menu.openDecomptes')}
+              </Button>
               {!runs.some((r) => r.year === viewYear && r.month === viewMonth) && (
                 <Button
                   variant="secondary"
@@ -1002,7 +681,6 @@ export function PayrollPage() {
               </Button>
             </>
           )}
-          <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
       }
     >
@@ -1056,14 +734,14 @@ export function PayrollPage() {
             header: t('payroll.gross'),
             width: '100px',
             className: 'font-mono',
-            cell: (s) => decodeDev(s.gross_enc),
+            cell: (s) => s.gross_enc ?? '—',
           },
           {
             key: 'net',
             header: t('payroll.net'),
             width: '90px',
             className: 'font-mono font-semibold',
-            cell: (s) => decodeDev(s.net_enc),
+            cell: (s) => s.net_enc ?? '—',
           },
           {
             key: 'act',
@@ -1094,6 +772,7 @@ export function PayrollPage() {
 
 export function PayslipDetailPage() {
   const { t, i18n } = useTranslation();
+  const { flash } = useFlash();
   const { nav, go, hasRole } = useAuth();
   const canEdit = hasRole('accountant', 'admin');
   const [lines, setLines] = useState<
@@ -1132,8 +811,6 @@ export function PayslipDetailPage() {
     oeuvre_social_da: 0,
     other_deduction_da: 0,
   });
-  const [msg, setMsg] = useState('');
-  const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
   const [busy, setBusy] = useState(false);
   const [printLocale, setPrintLocale] = useState<DocumentLocale>(() => loadPrintLocale('ar'));
   const [emptyMonth, setEmptyMonth] = useState<{
@@ -1199,6 +876,10 @@ export function PayslipDetailPage() {
       [payslipId],
     );
     const row = m[0] ?? null;
+    if (row) {
+      row.net_enc = await decodeFieldValue(row.net_enc);
+      row.gross_enc = await decodeFieldValue(row.gross_enc);
+    }
     setMeta(row);
     if (row) {
       setAdj({
@@ -1221,7 +902,14 @@ export function PayslipDetailPage() {
        FROM payslip_lines WHERE payslip_id=? AND is_deleted=0 ORDER BY sort_order`,
       [payslipId],
     );
-    setLines(raw.map((l, i) => ({ ...l, id: `${l.code}-${i}` })));
+    const revealed = await Promise.all(
+      raw.map(async (l, i) => ({
+        ...l,
+        id: `${l.code}-${i}`,
+        amount_enc: await decodeFieldValue(l.amount_enc),
+      })),
+    );
+    setLines(revealed);
   }
 
   useEffect(() => {
@@ -1239,8 +927,7 @@ export function PayslipDetailPage() {
   async function goToMonth(year: number, month: number) {
     if (!workerId) return;
     setBusy(true);
-    setMsg('');
-    try {
+        try {
       let run = allRuns.find((r) => r.year === year && r.month === month);
       if (!run) {
         const existing = await queryAll<RunRow>(
@@ -1252,8 +939,7 @@ export function PayslipDetailPage() {
       }
       if (!run) {
         if (!canEdit) {
-          setMsg(t('payroll.noSlipThisMonth'));
-          setMsgTone('error');
+          flash(t('payroll.noSlipThisMonth'), 'error');
           return;
         }
         const id = crypto.randomUUID();
@@ -1265,8 +951,7 @@ export function PayslipDetailPage() {
         );
         run = { id, year, month, status: 'draft' };
         setAllRuns((prev) => [run!, ...prev]);
-        setMsg(t('payroll.monthOpened'));
-        setMsgTone('ok');
+        flash(t('payroll.monthOpened'));
       }
 
       const slips = await queryAll<{ id: string }>(
@@ -1321,8 +1006,7 @@ export function PayslipDetailPage() {
       );
       setLines([]);
       go({ page: 'payroll-slip', runId: run.id, payslipId: null, workerId });
-      setMsg(t('payroll.noSlipThisMonth'));
-      setMsgTone('error');
+      flash(t('payroll.noSlipThisMonth'), 'error');
     } finally {
       setBusy(false);
     }
@@ -1335,8 +1019,7 @@ export function PayslipDetailPage() {
     try {
       const worker = await loadWorkerForCalc(workerId);
       if (!worker) {
-        setMsg(t('payroll.workerMissing'));
-        setMsgTone('error');
+        flash(t('payroll.workerMissing'), 'error');
         return;
       }
       const adj0: SlipAdj = {
@@ -1361,11 +1044,9 @@ export function PayslipDetailPage() {
         payslipId: slipId,
         workerId,
       });
-      setMsg(t('payroll.slipCreated'));
-      setMsgTone('ok');
+      flash(t('payroll.slipCreated'));
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-      setMsgTone('error');
+      flash(e instanceof Error ? e.message : String(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -1423,8 +1104,7 @@ export function PayslipDetailPage() {
     try {
       const worker = await loadWorkerForCalc(meta.employee_id);
       if (!worker) {
-        setMsg(t('payroll.workerMissing'));
-        setMsgTone('error');
+        flash(t('payroll.workerMissing'), 'error');
         return;
       }
       const rend = await loadRendementMensuel(meta.employee_id, meta.year, meta.month);
@@ -1445,15 +1125,12 @@ export function PayslipDetailPage() {
       });
       const ok = await openDecomptePrint(doc, printLocale);
       if (!ok) {
-        setMsg(t('payroll.printBlocked'));
-        setMsgTone('error');
+        flash(t('payroll.printBlocked'), 'error');
         return;
       }
-      setMsg(t('payroll.printOpened'));
-      setMsgTone('ok');
+      flash(t('payroll.printOpened'));
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-      setMsgTone('error');
+      flash(e instanceof Error ? e.message : String(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -1465,8 +1142,7 @@ export function PayslipDetailPage() {
     try {
       const worker = await loadWorkerForCalc(meta.employee_id);
       if (!worker) {
-        setMsg(t('payroll.workerMissing'));
-        setMsgTone('error');
+        flash(t('payroll.workerMissing'), 'error');
         return;
       }
       const rend = await loadRendementMensuel(meta.employee_id, meta.year, meta.month);
@@ -1487,20 +1163,17 @@ export function PayslipDetailPage() {
           baseIndex: worker.base_index,
           echelonIndex: worker.echelon_index,
           paymentMethod: worker.payment_method_code,
-          bankAccount: decodeDev(worker.bank_account_enc ?? null),
+          bankAccount: await decodeFieldValue(worker.bank_account_enc ?? null),
         },
       });
       const ok = await openBulletinPrint(doc, printLocale);
       if (!ok) {
-        setMsg(t('payroll.printBlocked'));
-        setMsgTone('error');
+        flash(t('payroll.printBlocked'), 'error');
         return;
       }
-      setMsg(t('payroll.printBulletinOpened'));
-      setMsgTone('ok');
+      flash(t('payroll.printBulletinOpened'));
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-      setMsgTone('error');
+      flash(e instanceof Error ? e.message : String(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -1512,8 +1185,7 @@ export function PayslipDetailPage() {
     try {
       const worker = await loadWorkerForCalc(meta.employee_id);
       if (!worker) {
-        setMsg(t('payroll.workerMissing'));
-        setMsgTone('error');
+        flash(t('payroll.workerMissing'), 'error');
         return;
       }
       const nextAdj: SlipAdj = {
@@ -1536,11 +1208,9 @@ export function PayslipDetailPage() {
         workerId: meta.employee_id,
       });
       await reloadSlip(slipId);
-      setMsg(t('payroll.adjSaved'));
-      setMsgTone('ok');
+      flash(t('payroll.adjSaved'));
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-      setMsgTone('error');
+      flash(e instanceof Error ? e.message : String(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -1573,7 +1243,7 @@ export function PayslipDetailPage() {
                   {pickArFr(i18n.language, l.label_ar, l.label_fr)}
                 </td>
                 <td className="w-24 px-2 py-0.5 text-end font-mono font-semibold text-ink">
-                  {decodeDev(l.amount_enc)}
+                  {l.amount_enc}
                 </td>
               </tr>
             ))}
@@ -1603,7 +1273,7 @@ export function PayslipDetailPage() {
       title={t('payroll.slipTitle')}
       subtitle={
         meta
-          ? `${meta.matricule ?? ''} · ${workerName} · ${viewYear}-${String(viewMonth).padStart(2, '0')} · ${payrollStatusLabel(meta.run_status ?? '', t)}${meta.net_enc ? ` · ${t('payroll.net')}: ${decodeDev(meta.net_enc)}` : ''}`
+          ? `${meta.matricule ?? ''} · ${workerName} · ${viewYear}-${String(viewMonth).padStart(2, '0')} · ${payrollStatusLabel(meta.run_status ?? '', t)}${meta.net_enc ? ` · ${t('payroll.net')}: ${meta.net_enc}` : ''}`
           : undefined
       }
       command={
@@ -1709,7 +1379,6 @@ export function PayslipDetailPage() {
               </Button>
             </>
           )}
-          <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
       }
     >

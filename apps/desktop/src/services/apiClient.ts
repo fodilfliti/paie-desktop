@@ -86,6 +86,7 @@ export class ApiClient {
     const headers: Record<string, string> = {
       Accept: 'application/json',
       'Content-Type': 'application/json',
+      // WebView2/browsers often ignore User-Agent; server also accepts X-Paie-Client.
       'User-Agent': this.config.userAgent ?? DEFAULT_UA,
       'X-Paie-Timestamp': timestamp,
       'X-Paie-Signature': signature,
@@ -116,11 +117,11 @@ export class ApiClient {
     return this.request({ method: 'POST', path: '/api/sync/push', body: batch });
   }
 
-  pull(since: string) {
+  pull(since: string, query?: { institutionId?: string }) {
     return this.request({
       method: 'GET',
       path: '/api/sync/pull',
-      query: { since },
+      query: { since, institutionId: query?.institutionId },
     });
   }
 

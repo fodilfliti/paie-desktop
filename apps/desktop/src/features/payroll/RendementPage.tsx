@@ -1,7 +1,19 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-  buildMandatPriDocuments,
+  Button,
+  CommandBar,
+  CommandSep,
+  DataGrid,
+  PageFrame,
+  ToolbarField,
+  ToolbarMenu,
+  ToolbarSelect,
+  useFlash,
+} from '../../components/ui';
+import { queryAll, runSql } from '../../db/client';
+import { useAuth } from '../auth/types';
+import {
   calculateRendement,
   DEFAULT_PAYROLL_SCOPE,
   filterByPayrollScope,
@@ -14,25 +26,13 @@ import {
   type WorkerScope,
 } from '@paie/shared';
 import {
-  Button,
-  CommandBar,
-  CommandSep,
-  DataGrid,
-  PageFrame,
-  StatusMsg,
-  ToolbarField,
-  ToolbarSelect,
-} from '../../components/ui';
-import { queryAll, runSql } from '../../db/client';
-import { useAuth } from '../auth/types';
-import { loadOrgHeader } from '../print/loadOrgHeader';
-import {
-  loadPrintLocale,
-  openMandatPriPrint,
-  savePrintLocale,
-} from '../print/openDecomptePrint';
-import type { DocumentLocale } from '../../types/printTemplate';
-import { calcForWorker, parseDa, type SlipAdj, type WorkerCalcRow } from './payrollCalc';
+  calcForWorker,
+  parseDa,
+  type SlipAdj,
+  type WorkerCalcRow,
+} from './payrollCalc';
+import { usePayrollReport } from './PayrollReportProvider';
+import type { RendementReportKind } from './rendementReports';
 
 interface PeriodRow {
   id: string;
@@ -47,6 +47,8 @@ interface LineRow {
   matricule: string | null;
   last_name_ar: string | null;
   first_name_ar: string | null;
+  last_name_fr: string | null;
+  first_name_fr: string | null;
   note: number;
   absence_days: number;
   brut_mensuel: number;
@@ -74,6 +76,8 @@ function currentQuarter(): RendementQuarter {
 
 export function RendementPage() {
   const { t, i18n } = useTranslation();
+  const { flash } = useFlash();
+  const { openRendementReport, setRendementPagePrefill } = usePayrollReport();
   const { go, hasRole } = useAuth();
   const canEdit = hasRole('accountant', 'admin');
   const [year, setYear] = useState(new Date().getFullYear());
@@ -82,17 +86,36 @@ export function RendementPage() {
   const [lines, setLines] = useState<LineRow[]>([]);
   const [noteDraft, setNoteDraft] = useState<Record<string, number>>({});
   const [joursDraft, setJoursDraft] = useState<Record<string, number>>({});
-  const [msg, setMsg] = useState('');
-  const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
   const [busy, setBusy] = useState(false);
   const [listScope, setListScope] = useState<PayrollListScope>(DEFAULT_PAYROLL_SCOPE);
-  const [printLocale, setPrintLocale] = useState<DocumentLocale>(() => loadPrintLocale('ar'));
 
   const immutable = period?.status === 'closed';
 
-  function flash(text: string, tone: 'ok' | 'error' = 'ok') {
-    setMsg(text);
-    setMsgTone(tone);
+  useEffect(() => {
+    setRendementPagePrefill({
+      year,
+      quarter,
+      workerScope: listScope.workerScope,
+      paymentChannel: listScope.paymentChannel,
+    });
+    return () => setRendementPagePrefill(null);
+  }, [
+    year,
+    quarter,
+    listScope.workerScope,
+    listScope.paymentChannel,
+    setRendementPagePrefill,
+  ]);
+
+  function openReport(kind: RendementReportKind) {
+    openRendementReport(kind, {
+      initial: {
+        year,
+        quarter,
+        workerScope: listScope.workerScope,
+        paymentChannel: listScope.paymentChannel,
+      },
+    });
   }
 
   function qLabel(q: number): string {
@@ -119,6 +142,7 @@ export function RendementPage() {
               r.brut_mensuel, r.brut_trimestriel, r.ss, r.irg, r.absence_deduction,
               r.net, r.net_mensuel,
               e.matricule, e.last_name_ar, e.first_name_ar,
+              e.last_name_fr, e.first_name_fr,
               e.employment_type, e.filiere_code,
               pm.code AS payment_method_code
        FROM rendement_lines r
@@ -320,53 +344,6 @@ export function RendementPage() {
 
   const displayLines = filterByPayrollScope(lines, listScope);
 
-  async function printMandatPri() {
-    if (!period || displayLines.length === 0) {
-      flash(t('rendement.printEmpty'), 'error');
-      return;
-    }
-    setBusy(true);
-    try {
-      const org = await loadOrgHeader();
-      const slips = displayLines.map((line) => {
-        const code = (line.payment_method_code ?? '').toUpperCase() || '—';
-        const isContractuel =
-          (line.filiere_code ?? '').toLowerCase() === 'contractuel' ||
-          (line.employment_type ?? '').toLowerCase().includes('contract');
-        return {
-          net: parseDa(line.net),
-          ss: parseDa(line.ss),
-          brut: parseDa(line.brut_trimestriel),
-          irg: parseDa(line.irg),
-          paymentMethodCode: line.payment_method_code,
-          bankLabel_ar: code,
-          bankLabel_fr: code,
-          isContractuel,
-        };
-      });
-      const docs = buildMandatPriDocuments({
-        year,
-        quarter,
-        org,
-        slips,
-      });
-      if (docs.length === 0) {
-        flash(t('rendement.printEmpty'), 'error');
-        return;
-      }
-      const ok = await openMandatPriPrint(docs, printLocale);
-      if (!ok) {
-        flash(t('rendement.printBlocked'), 'error');
-        return;
-      }
-      flash(t('rendement.printMandatOpened', { count: docs.length }));
-    } catch (e) {
-      flash(e instanceof Error ? e.message : String(e), 'error');
-    } finally {
-      setBusy(false);
-    }
-  }
-
   return (
     <PageFrame
       title={t('rendement.title')}
@@ -462,28 +439,43 @@ export function RendementPage() {
             </>
           )}
           <CommandSep />
-          <ToolbarSelect
-            className="!w-16"
-            value={printLocale}
-            onChange={(e) => {
-              const loc = e.target.value as DocumentLocale;
-              setPrintLocale(loc);
-              savePrintLocale(loc);
-            }}
-            aria-label={t('payroll.printLocale')}
-            title={t('payroll.printLocale')}
-          >
-            <option value="ar">ع</option>
-            <option value="fr">FR</option>
-          </ToolbarSelect>
-          <Button
-            variant="secondary"
-            disabled={busy || !period || displayLines.length === 0}
-            onClick={() => void printMandatPri()}
-          >
-            {t('rendement.printMandat')}
-          </Button>
-          <StatusMsg tone={msgTone}>{msg}</StatusMsg>
+          <ToolbarMenu
+            label={t('payroll.printMenu')}
+            items={[
+              {
+                id: 'rendement-list',
+                label: t('rendement.printList'),
+                onClick: () => openReport('print-rendement-list'),
+              },
+              {
+                id: 'mandat-pri',
+                label: t('rendement.printMandat'),
+                onClick: () => openReport('print-mandat-pri'),
+              },
+            ]}
+          />
+          {canEdit && (
+            <ToolbarMenu
+              label={t('payroll.exportMenu')}
+              items={[
+                {
+                  id: 'ccp',
+                  label: t('rendement.exportCcp'),
+                  onClick: () => openReport('export-pri-ccp'),
+                },
+                {
+                  id: 'tresor',
+                  label: t('rendement.exportTresor'),
+                  onClick: () => openReport('export-pri-tresor'),
+                },
+                {
+                  id: 'banks',
+                  label: t('rendement.exportBanks'),
+                  onClick: () => openReport('export-pri-banks'),
+                },
+              ]}
+            />
+          )}
         </CommandBar>
       }
     >

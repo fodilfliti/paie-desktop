@@ -24,7 +24,7 @@ import {
 } from './engine';
 import { buildDecompteDocument } from './decompte';
 import { buildDecompteHtml } from './decompteHtml';
-import { buildBulletinDocument } from './bulletin';
+import { buildBulletinDocument, buildBulletinDocuments } from './bulletin';
 import { buildBulletinHtml } from './bulletinHtml';
 import { BULLETIN_AR, BULLETIN_FR } from './bulletinFr3';
 import { buildMandatDocuments, buildMandatPriDocuments } from './mandat';
@@ -37,6 +37,12 @@ import { CNAS_AR, CNAS_SS_EMPLOYER_RATE } from './cnasFr3';
 import { buildCosDocuments } from './cos';
 import { buildCosHtml } from './cosHtml';
 import { COS_AR } from './cosFr3';
+import {
+  buildPaieGlobalListDocuments,
+  buildPaieListDocuments,
+} from './paieList';
+import { buildPaieListHtml } from './paieListHtml';
+import { PAIE_LIST_AR, PAIE_LIST_SS_EMPLOYER_RATE } from './paieListFr3';
 
 const baseInput = {
   pointCategorie: 498,
@@ -371,6 +377,34 @@ describe('bulletin بيان الراتب', () => {
     assert.ok(fr.includes(BULLETIN_FR.title));
     assert.ok(fr.includes(BULLETIN_FR.net));
   });
+
+  it('batch mensuelle builds multi-page with r_paie_mensuelle.fr3', () => {
+    const calc = calculatePayslipReference({ ...baseInput, married: true });
+    const docs = buildBulletinDocuments(
+      [
+        { calc, employee: { matricule: '1', fullName: 'أحمد' } },
+        { calc, employee: { matricule: '2', fullName: 'سارة' } },
+      ],
+      { year: 2026, month: 7 },
+    );
+    assert.equal(docs.length, 2);
+    assert.equal(docs[0]!.legacyFr3, 'r_paie_mensuelle.fr3');
+    assert.equal(docs[1]!.legacyFr3, 'r_paie_mensuelle.fr3');
+    const html = buildBulletinHtml(docs, 'ar');
+    assert.ok(html.includes('أحمد'));
+    assert.ok(html.includes('سارة'));
+    assert.ok(html.includes('class="page break"'));
+  });
+
+  it('batch all uses r_paie_all.fr3', () => {
+    const calc = calculatePayslipReference({ ...baseInput, married: true });
+    const docs = buildBulletinDocuments([{ calc, employee: { matricule: '1', fullName: 'أحمد' } }], {
+      year: 2026,
+      month: 7,
+      legacyFr3: 'r_paie_all.fr3',
+    });
+    assert.equal(docs[0]!.legacyFr3, 'r_paie_all.fr3');
+  });
 });
 
 describe('mandat حوالة التسديد', () => {
@@ -588,6 +622,87 @@ describe('cos أعمال اجتماعية', () => {
     const html = buildCosHtml(docs, 'ar');
     assert.ok(html.includes(COS_AR.title));
     assert.ok(html.includes('Test'));
+    assert.ok(html.includes(docs[0]!.amountInWords_ar));
+  });
+});
+
+describe('paie list قائمة التسديد', () => {
+  it('splits pages by bank × tit/cont with employee rows', () => {
+    const calc = calculatePayslipReference({
+      ...baseInput,
+      filiere: 'administratif',
+      married: true,
+      childrenCount: 1,
+    });
+    const docs = buildPaieListDocuments({
+      year: 2026,
+      month: 7,
+      slips: [
+        {
+          calc,
+          fullName: 'أحمد علي',
+          account: '00799999001403597093',
+          indexNo: 498,
+          paymentMethodCode: 'CCP',
+          bankLabel_ar: 'ح ب ج',
+          isContractuel: false,
+        },
+        {
+          calc,
+          fullName: 'سارة',
+          account: '123',
+          paymentMethodCode: 'BEA',
+          bankLabel_ar: 'BEA',
+          isContractuel: true,
+        },
+      ],
+    });
+    assert.equal(docs.length, 2);
+    const tit = docs.find((d) => d.workerKind === 'titulaire')!;
+    const cont = docs.find((d) => d.workerKind === 'contractuel')!;
+    assert.equal(tit.legacyFr3, 'r_paie_tresor.fr3');
+    assert.equal(tit.rows.length, 1);
+    assert.equal(tit.rows[0]!.designation, 'أحمد علي');
+    assert.equal(tit.totals.net, calc.net);
+    assert.equal(
+      tit.totals.employerSs,
+      Math.round(calc.baseImposable * PAIE_LIST_SS_EMPLOYER_RATE * 100) / 100,
+    );
+    assert.equal(cont.bankLabel_ar, 'BEA');
+    assert.equal(cont.employeesLabel_ar, PAIE_LIST_AR.employeesContractuel);
+  });
+
+  it('global variant aggregates one row per bank page', () => {
+    const calc = calculatePayslipReference({ ...baseInput, married: true });
+    const docs = buildPaieGlobalListDocuments({
+      year: 2026,
+      month: 3,
+      slips: [
+        {
+          calc,
+          fullName: 'A',
+          paymentMethodCode: 'CCP',
+          bankLabel_ar: 'ح ب ج',
+          isContractuel: false,
+        },
+        {
+          calc,
+          fullName: 'B',
+          paymentMethodCode: 'CCP',
+          bankLabel_ar: 'ح ب ج',
+          isContractuel: false,
+        },
+      ],
+    });
+    assert.equal(docs.length, 1);
+    assert.equal(docs[0]!.variant, 'global');
+    assert.equal(docs[0]!.legacyFr3, 'r_paie_global.fr3');
+    assert.equal(docs[0]!.rows.length, 1);
+    assert.equal(docs[0]!.headcount, 2);
+    assert.equal(docs[0]!.totals.net, Math.round(calc.net * 2 * 100) / 100);
+    const html = buildPaieListHtml(docs, 'ar');
+    assert.ok(html.includes(PAIE_LIST_AR.title.split('\n')[0]!));
+    assert.ok(html.includes(PAIE_LIST_AR.employerShare));
     assert.ok(html.includes(docs[0]!.amountInWords_ar));
   });
 });

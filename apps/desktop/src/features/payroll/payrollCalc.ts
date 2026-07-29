@@ -10,19 +10,12 @@ import {
   type Filiere,
   type PayslipCalcResult,
 } from '@paie/shared';
+import { decodeDev, decodeFieldValue, encodeFieldValue } from '../../crypto/fieldCrypto';
 import { queryAll, runSql } from '../../db/client';
+import { scheduleAfterMutation } from '../sync';
 
-export function decodeDev(enc: string | null): string {
-  if (!enc) return '—';
-  if (enc.startsWith('dev:')) {
-    try {
-      return atob(enc.slice(4));
-    } catch {
-      return enc;
-    }
-  }
-  return enc;
-}
+export { decodeDev };
+export { decodeFieldValue };
 
 export function encodeDev(n: number): string {
   return `dev:${btoa(String(n))}`;
@@ -160,13 +153,13 @@ export async function persistPayslipCalc(
         slipId,
         runId,
         employeeId,
-        encodeDev(calc.sb),
-        encodeDev(calc.iep),
-        encodeDev(calc.baseImposable),
-        encodeDev(calc.ss),
-        encodeDev(calc.imposable),
-        encodeDev(calc.irg),
-        encodeDev(calc.net),
+        await encodeFieldValue(calc.sb),
+        await encodeFieldValue(calc.iep),
+        await encodeFieldValue(calc.baseImposable),
+        await encodeFieldValue(calc.ss),
+        await encodeFieldValue(calc.imposable),
+        await encodeFieldValue(calc.irg),
+        await encodeFieldValue(calc.net),
         adj.absence_days,
         adj.mutuelle_da,
         adj.oeuvre_social_da,
@@ -178,16 +171,16 @@ export async function persistPayslipCalc(
   } else {
     await runSql(
       `UPDATE payslips SET base_salary_enc=?, iep_enc=?, gross_enc=?, ss_enc=?, taxable_enc=?, irg_enc=?, net_enc=?,
-        absence_days=?, mutuelle_da=?, oeuvre_social_da=?, other_deduction_da=?, updated_at=?
+        absence_days=?, mutuelle_da=?, oeuvre_social_da=?, other_deduction_da=?, updated_at=?, is_synced=0
        WHERE id=?`,
       [
-        encodeDev(calc.sb),
-        encodeDev(calc.iep),
-        encodeDev(calc.baseImposable),
-        encodeDev(calc.ss),
-        encodeDev(calc.imposable),
-        encodeDev(calc.irg),
-        encodeDev(calc.net),
+        await encodeFieldValue(calc.sb),
+        await encodeFieldValue(calc.iep),
+        await encodeFieldValue(calc.baseImposable),
+        await encodeFieldValue(calc.ss),
+        await encodeFieldValue(calc.imposable),
+        await encodeFieldValue(calc.irg),
+        await encodeFieldValue(calc.net),
         adj.absence_days,
         adj.mutuelle_da,
         adj.oeuvre_social_da,
@@ -203,24 +196,28 @@ export async function persistPayslipCalc(
   }
 
   for (const line of buildCalcPayslipLines(calc)) {
+    const lineId = crypto.randomUUID();
     await runSql(
       `INSERT INTO payslip_lines (
         id, payslip_id, code, label_ar, label_fr, line_kind, amount_enc, sort_order,
         created_at, updated_at, is_deleted, is_synced
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
       [
-        crypto.randomUUID(),
+        lineId,
         slipId,
         line.code,
         line.label_ar,
         line.label_fr,
         line.line_kind,
-        encodeDev(line.amount),
+        await encodeFieldValue(line.amount),
         line.sort_order,
         now,
         now,
       ],
     );
+    scheduleAfterMutation('payslip_lines', lineId);
   }
+  scheduleAfterMutation('payslips', slipId);
+  scheduleAfterMutation('payroll_runs', runId);
   return slipId;
 }

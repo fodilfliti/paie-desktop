@@ -26,7 +26,12 @@ function pageAllowed(roles: RoleCode[], page: AppPage): boolean {
   if (page === 'personnel' || page === 'personnel-detail') {
     return roles.some((r) => r === 'admin' || r === 'personnel' || r === 'accountant');
   }
-  if (page === 'payroll' || page === 'payroll-slip' || page === 'payroll-rendement') {
+  if (
+    page === 'payroll' ||
+    page === 'payroll-slip' ||
+    page === 'payroll-rendement' ||
+    page === 'payroll-decomptes'
+  ) {
     return roles.some((r) => r === 'admin' || r === 'accountant');
   }
   if (page === 'references') {
@@ -103,6 +108,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const parsed = JSON.parse(raw) as AuthUser;
         if (parsed?.id && parsed.username) {
           setUser(parsed);
+          void import('../sync').then((m) => m.startSyncWorker()).catch(() => {});
         }
       } catch {
         /* ignore */
@@ -190,12 +196,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setNav({ page: 'home' });
       persistNav({ page: 'home' });
       touch();
+      void import('../sync').then((m) => m.startSyncWorker()).catch(() => {});
       return null;
     },
     [dbReady, persist, persistNav, touch],
   );
 
   const logout = useCallback(() => {
+    void import('../sync').then((m) => m.stopSyncWorker()).catch(() => {});
     setUser(null);
     persist(null);
     setLocked(false);

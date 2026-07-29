@@ -25,6 +25,8 @@ export interface DesktopBootstrapConfig {
   hiddenAdminPassword: string;
   syncAuto: boolean;
   allowModeOverrideInUi: boolean;
+  /** Show migrate / legacy pull (dev, flag, or hidden super). */
+  showAdvancedTools: boolean;
   /** Derived helpers */
   queueOutbox: boolean;
   cloudSyncEnabled: boolean;
@@ -42,7 +44,7 @@ function boolEnv(key: string, fallback: boolean): boolean {
 }
 
 export function loadDesktopBootstrapConfig(): DesktopBootstrapConfig {
-  const deployMode = parseDeployMode(env('VITE_OJOR_DEPLOY_MODE'), 'cloud_pending');
+  const deployMode = parseDeployMode(env('VITE_OJOR_DEPLOY_MODE'), 'standalone');
   const allowModeOverrideInUi = allowsUiModeOverride(
     boolEnv('VITE_OJOR_ALLOW_MODE_OVERRIDE_IN_UI', true),
   );
@@ -58,10 +60,22 @@ export function loadDesktopBootstrapConfig(): DesktopBootstrapConfig {
     hiddenAdminPassword: (env('VITE_OJOR_HIDDEN_ADMIN_PASSWORD') ?? '').trim(),
     syncAuto: boolEnv('VITE_OJOR_SYNC_AUTO', false),
     allowModeOverrideInUi,
+    showAdvancedTools: boolEnv('VITE_OJOR_SHOW_ADVANCED_TOOLS', false),
     queueOutbox: shouldQueueOutbox(deployMode),
     cloudSyncEnabled: isCloudSyncEnabled(deployMode),
   };
 }
 
-/** Singleton for UI / sync feature until app_settings overlay is wired. */
+/** Singleton bootstrap from Vite env. Prefer `resolveRuntimeSyncConfig()` for sync. */
 export const desktopBootstrap = loadDesktopBootstrapConfig();
+
+/**
+ * Advanced admin tools (field migrate, legacy SQL pull).
+ * Visible in Vite DEV, when `VITE_OJOR_SHOW_ADVANCED_TOOLS=true`, or for hidden super username.
+ */
+export function showAdvancedAdminTools(username?: string | null): boolean {
+  if (import.meta.env.DEV) return true;
+  if (desktopBootstrap.showAdvancedTools) return true;
+  const hidden = desktopBootstrap.hiddenAdminUsername;
+  return Boolean(username && hidden && username === hidden);
+}

@@ -37,7 +37,18 @@ Login: compact dialog — **no gradients**.
 
 ## Shared components
 
-`apps/desktop/src/components/ui/` — Button, TextField (typed), Select, Checkbox, CommandBar, TabStrip, DataGrid, Dialog, PageFrame, SplitPane, MenuBar
+`apps/desktop/src/components/ui/` — Button, TextField (typed), Select, Checkbox, CommandBar, TabStrip, DataGrid, Dialog, ReportOptionsDialog, PageFrame, SplitPane, MenuBar, ToolbarMenu, FlashProvider
+
+## Dual entry: print / export / reports
+
+When adding a payroll (or later rendement) report action:
+
+1. **Register** it once in `features/payroll/payrollReports.ts` (`kind` + `fields` preset).
+2. **Runner** in `runPayrollReport.ts` (load run by month → filter → print/export).
+3. **Two UI entry points** that both call `openPayrollReport(kind)`:
+   - **MenuBar → Paie** (header dropdown) — works from any page
+   - **Payroll CommandBar** `ToolbarMenu` Print ▾ / Export ▾ — prefills current month + list filters
+4. Options UI is always `ReportOptionsDialog` (flexible fields: month, payment channel, worker scope, locale, bordereau, …). Do **not** invent a second popup or hardcode `window.prompt`.
 
 ## Forbidden
 
@@ -46,6 +57,7 @@ Gradients, `rounded-2xl` marketing cards, pill clusters, left sidebar nav, mixed
 ## Checklist
 
 - [ ] Menu bar navigation (no sidebar)
+- [ ] Print/export: MenuBar **and** CommandBar → same `ReportOptionsDialog`
 - [ ] Strings via i18n
 - [ ] Typed inputs + light validation
 - [ ] RBAC unchanged

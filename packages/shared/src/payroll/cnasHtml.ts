@@ -4,6 +4,11 @@
 import type { CnasDocument } from './cnas';
 import { cnasLabels } from './cnasFr3';
 import type { DocumentLocale } from './decompteHtml';
+import {
+  AMOUNT_WORDS_CSS,
+  amountWordsLineHtml,
+  normalizeAmountWordsLabel,
+} from './amountWordsLine';
 
 function esc(s: string): string {
   return s
@@ -72,10 +77,10 @@ function docPageHtml(doc: CnasDocument, locale: DocumentLocale, pageBreak: boole
     <div class="box sh"></div>
   </div>
 
-  <div class="ded-line">
+  <div class="ded-line" dir="${fr ? 'ltr' : 'rtl'}">
     <span>${esc(L.deductionLine)}</span>
     <span class="gap"></span>
-    <span>${esc(L.amountEstimate)}</span>
+    <span class="est">${esc(normalizeAmountWordsLabel(L.amountEstimate, fr ? 'fr' : 'ar'))}</span>
     <span class="amt">${esc(fmtDa(doc.total))}</span>
   </div>
 
@@ -84,7 +89,7 @@ function docPageHtml(doc: CnasDocument, locale: DocumentLocale, pageBreak: boole
     <div class="row"><span>${esc(L.ssAmount)}</span><strong>${esc(fmtDa(doc.ss))}</strong></div>
     <div class="row"><span>${esc(L.employerShare)}</span><strong>${esc(fmtDa(doc.patronal))}</strong></div>
     <div class="row tot"><span>${esc(L.total)}</span><strong>${esc(fmtDa(doc.total))}</strong></div>
-    <div class="words"><span>${esc(L.amountInWordsPrefix)}</span> <strong>${esc(words)}</strong></div>
+    ${amountWordsLineHtml(L.amountInWordsPrefix, words, fr ? 'fr' : 'ar', esc)}
   </div>
 
   <footer class="foot">
@@ -96,7 +101,7 @@ function docPageHtml(doc: CnasDocument, locale: DocumentLocale, pageBreak: boole
 }
 
 const CSS = `
-@page { size: A4; margin: 10mm; }
+@page { size: A4 portrait; margin: 10mm; }
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -173,6 +178,7 @@ body {
   font-size: 10pt;
 }
 .ded-line .gap { flex: 1; min-width: 40px; border-bottom: 1px dotted #000; }
+.ded-line .est { flex-shrink: 0; white-space: nowrap; }
 .ded-line .amt { min-width: 90px; text-align: center; }
 .amounts {
   border: 1px solid #000;
@@ -188,9 +194,9 @@ body {
   font-size: 12pt;
 }
 .amounts .row.tot { margin-top: 18px; }
+${AMOUNT_WORDS_CSS}
 .amounts .words {
   margin-top: 28px;
-  font-weight: 700;
   font-size: 12pt;
 }
 .foot {

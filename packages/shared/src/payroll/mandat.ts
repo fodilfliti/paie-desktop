@@ -56,8 +56,8 @@ export interface MandatBankRow {
 
 export interface MandatDocument {
   channel: MandatChannel;
-  /** 'paie' = mandat_paie; 'pri' = mandat_pri (rendement). */
-  variant: 'paie' | 'pri';
+  /** 'paie' = mandat_paie; 'pri' = mandat_pri; 'dec' = settlement décomptes. */
+  variant: 'paie' | 'pri' | 'dec';
   year: number;
   month: number;
   /** Set for PRI (1–4). */
@@ -174,7 +174,7 @@ function buildOneFromAmounts(
     year: number;
     month: number;
     quarter?: number;
-    variant: 'paie' | 'pri';
+    variant: 'paie' | 'pri' | 'dec';
     org: OrgHeader;
     printDate: string;
     ordonnateurCode: string;
@@ -202,6 +202,13 @@ function buildOneFromAmounts(
   const mix = employeeMix(slips);
   const mode = paymentModeFor(channel);
 
+  const legacyFr3 =
+    opts.variant === 'pri'
+      ? 'mandat_pri.fr3'
+      : opts.variant === 'dec'
+        ? 'QReport0411_Decomptes'
+        : 'mandat_paie.fr3';
+
   return {
     channel,
     variant: opts.variant,
@@ -228,7 +235,7 @@ function buildOneFromAmounts(
     amountInWords_ar: amountInWords(mandatTotal, 'ar'),
     amountInWords_fr: amountInWords(mandatTotal, 'fr'),
     headcount: slips.length,
-    legacyFr3: opts.variant === 'pri' ? 'mandat_pri.fr3' : 'mandat_paie.fr3',
+    legacyFr3,
   };
 }
 
@@ -336,6 +343,49 @@ export function buildMandatPriDocuments(opts: {
       month: opts.quarter,
       quarter: opts.quarter,
       variant: 'pri',
+      org,
+      printDate,
+      ordonnateurCode,
+    });
+    if (doc) out.push(doc);
+  }
+  return out;
+}
+
+/**
+ * حوالة التسوية (Décomptes) — same layout as mandat_paie; amounts from settlement lines.
+ * brut ≈ montant (legacy base for employer SS share on footer).
+ */
+export function buildMandatDecDocuments(opts: {
+  slips: MandatAmountSlipInput[];
+  year: number;
+  month: number;
+  org?: Partial<OrgHeader>;
+  printDate?: string;
+  ordonnateurCode?: string;
+}): MandatDocument[] {
+  const org: OrgHeader = { ...DEFAULT_ORG_HEADER, ...opts.org };
+  const printDate =
+    opts.printDate ??
+    new Date().toISOString().slice(0, 10).replace(/-/g, '/');
+  const ordonnateurCode = opts.ordonnateurCode ?? MANDAT_AR.defaultOrdonnateurCode;
+  const withNet = opts.slips.filter((s) => round2(s.net) > 0);
+
+  const by: Record<MandatChannel, MandatAmountSlipInput[]> = {
+    CCP: [],
+    TRESOR: [],
+    BANKS: [],
+  };
+  for (const s of withNet) {
+    by[channelOf(s.paymentMethodCode)].push(s);
+  }
+
+  const out: MandatDocument[] = [];
+  for (const ch of ['CCP', 'TRESOR', 'BANKS'] as MandatChannel[]) {
+    const doc = buildOneFromAmounts(ch, by[ch], {
+      year: opts.year,
+      month: opts.month,
+      variant: 'dec',
       org,
       printDate,
       ordonnateurCode,

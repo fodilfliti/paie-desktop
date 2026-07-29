@@ -1,17 +1,38 @@
-# @paie/server — Sync API (placeholder)
+# @paie/server — Sync API
 
-Express + TypeScript for cPanel. Not implemented yet.
+Express + TypeScript + PostgreSQL. Stores **ciphertext envelopes only** — never the client E2EE master key.
 
-Shares types/constants via `@paie/shared`.
-Follow repo `.cursor/rules/backend.mdc`.
+## Setup
 
-## Env
+```bash
+cd paie-desktop
+copy apps\server\.env.example apps\server\.env
+# Edit DATABASE_URL + OJOR_HMAC_APP_SECRET (must match desktop HMAC secret)
+npm install
+npm run migrate -w @paie/server
+npm run dev -w @paie/server
+```
 
-Copy `.env.example` → `.env`. Important vars:
+Health: `GET http://127.0.0.1:8787/health` (no HMAC).
 
-- `OJOR_DEPLOY_MODE` — usually `cloud_active` on the host
-- `OJOR_HMAC_APP_SECRET` — must match desktop HMAC secret
-- `DATABASE_URL` — PostgreSQL
-- `OJOR_HIDDEN_ADMIN_*` — optional server-side bootstrap
+Signed routes require headers matching desktop `apiClient.ts`:
+- `X-Paie-Client: paie-desktop` (preferred; WebView2 cannot set `User-Agent`)
+- or `User-Agent: PaieDesktop/1.0 (Tauri; Local-First)`
+- `X-Paie-Timestamp`, `X-Paie-Signature`
 
-The server **never** stores the client E2EE master key.
+## Endpoints
+
+| Method | Path | Role |
+|--------|------|------|
+| POST | `/api/sync/push` | Upload encrypted outbox batch (LWW) |
+| GET | `/api/sync/pull?since=&institutionId=` | Changes since cursor |
+| POST | `/api/sync/upload-media` | Encrypted media blob |
+| GET | `/api/sync/download-media/:fileId` | Download media ciphertext |
+| POST | `/api/admin/rehydrate` | Full institution dump for second PC |
+
+## Security
+
+- HMAC-SHA256 + ±skew
+- Rate limit ≤30/min/IP
+- No payroll calculation
+- No E2EE key on server

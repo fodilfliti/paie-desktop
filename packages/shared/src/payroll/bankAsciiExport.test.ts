@@ -5,14 +5,20 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   buildBankAsciiFile,
+  buildBankExcelFile,
+  buildBankExportFile,
   buildDetailLine,
   buildHeaderLine,
+  buildPriAsciiFile,
+  buildPriExportFile,
   formatAmountCents13,
   matchesBankAsciiChannel,
   moisAnnee,
+  padAccount12,
   padAccount20,
   padBordereau6,
   padName27,
+  priQuarterEndMonth,
 } from './bankAsciiExport';
 
 describe('bankAsciiExport helpers', () => {
@@ -160,5 +166,109 @@ describe('bankAsciiExport W13 TRESOR golden', () => {
     assert.equal(result.included, 1);
     assert.equal(result.skipped, 2);
     assert.equal(result.lines.length, 2);
+  });
+});
+
+describe('bankAsciiExport PRI (rendement)', () => {
+  it('quarter end month and filename PRI tag', () => {
+    assert.equal(priQuarterEndMonth(1), 3);
+    assert.equal(priQuarterEndMonth(2), 6);
+    assert.equal(priQuarterEndMonth(4), 12);
+  });
+
+  it('PRI CCP uses 12-pad account (Button10 quirk)', () => {
+    assert.equal(padAccount12('1403597093'), '001403597093');
+    const result = buildPriAsciiFile({
+      channel: 'CCP',
+      year: 2026,
+      quarter: 2,
+      bordereau: '10',
+      rows: [
+        { account: '1403597093', net: 5000.5, fullName: 'TEST NOM' },
+        { account: '', net: 100, fullName: 'SKIP' },
+      ],
+    });
+    assert.equal(result.included, 1);
+    assert.equal(result.filename, '107413_10_2026_PRI.txt');
+    assert.ok(result.lines[0]!.includes('062026')); // Q2 → month 06
+    assert.equal(result.lines[1], `*001403597093${formatAmountCents13(5000.5)}${padName27('TEST NOM')}1`);
+  });
+
+  it('PRI TRESOR/BANKS use 20-pad like monthly', () => {
+    const tresor = buildPriAsciiFile({
+      channel: 'TRESOR',
+      year: 2026,
+      quarter: 1,
+      bordereau: '44',
+      rows: [{ account: '00813001313000022479', net: 31411.51, fullName: 'BAKHTI SAMIRA' }],
+    });
+    assert.equal(tresor.lines[1]!.length, 62);
+    assert.ok(tresor.lines[0]!.startsWith('*00813001681111300104'));
+    assert.ok(tresor.lines[0]!.includes('032026'));
+
+    const banks = buildPriAsciiFile({
+      channel: 'BANKS',
+      year: 2026,
+      quarter: 3,
+      bordereau: '1',
+      rows: [{ account: '12345678901234567890', net: 100, fullName: 'BANK USER' }],
+    });
+    assert.equal(banks.lines[1]!.length, 62);
+    assert.ok(banks.lines[0]!.includes('092026'));
+  });
+});
+
+describe('bankAsciiExport Excel review', () => {
+  it('buildBankExcelFile produces .xls SpreadsheetML with same row filter', () => {
+    const result = buildBankExcelFile({
+      channel: 'CCP',
+      year: 2026,
+      month: 5,
+      bordereau: '46',
+      rows: [
+        { account: '00799999001403597093', net: 32153.73, fullName: 'ABBASE KAMEL' },
+        { account: '', net: 100, fullName: 'SKIP' },
+      ],
+    });
+    assert.equal(result.included, 1);
+    assert.equal(result.skipped, 1);
+    assert.equal(result.filename, '107413_46_2026.xls');
+    assert.ok(result.text.includes('Excel.Sheet'));
+    assert.ok(result.text.includes('00799999001403597093'));
+    assert.ok(result.text.includes('32153.73'));
+  });
+
+  it('buildBankExportFile / buildPriExportFile switch format', () => {
+    const rows = [
+      { account: '00799999001403597093', net: 100, fullName: 'A' },
+    ];
+    const txt = buildBankExportFile({
+      channel: 'CCP',
+      year: 2026,
+      month: 5,
+      bordereau: '1',
+      rows,
+      format: 'txt',
+    });
+    const xls = buildBankExportFile({
+      channel: 'CCP',
+      year: 2026,
+      month: 5,
+      bordereau: '1',
+      rows,
+      format: 'excel',
+    });
+    assert.equal(txt.filename.endsWith('.txt'), true);
+    assert.equal(xls.filename.endsWith('.xls'), true);
+
+    const priXls = buildPriExportFile({
+      channel: 'CCP',
+      year: 2026,
+      quarter: 2,
+      bordereau: '10',
+      rows,
+      format: 'excel',
+    });
+    assert.equal(priXls.filename, '107413_10_2026_PRI.xls');
   });
 });

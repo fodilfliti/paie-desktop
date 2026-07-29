@@ -3,9 +3,12 @@ import { AuthProvider } from './features/auth/AuthProvider';
 import { LockOverlay, LoginPage } from './features/auth/LoginPage';
 import { useAuth } from './features/auth/types';
 import { AppShell } from './features/shell/AppShell';
+import { FlashProvider } from './components/ui';
 import { HomePage } from './features/home/HomePage';
 import { PersonnelDetailPage, PersonnelListPage } from './features/personnel/PersonnelPages';
 import { PayrollPage, PayslipDetailPage } from './features/payroll/PayrollPages';
+import { PayrollReportProvider } from './features/payroll/PayrollReportProvider';
+import { DecomptesPage } from './features/payroll/DecomptesPage';
 import { RendementPage } from './features/payroll/RendementPage';
 import { ReferencesPage } from './features/references/ReferencesPage';
 import { ReportsPage } from './features/reports/ReportsPage';
@@ -36,6 +39,9 @@ function Router() {
       break;
     case 'payroll-rendement':
       page = <RendementPage />;
+      break;
+    case 'payroll-decomptes':
+      page = <DecomptesPage />;
       break;
     case 'references':
       page = <ReferencesPage />;
@@ -69,7 +75,11 @@ export default function App() {
   return (
     <div className="h-full">
       <AuthProvider>
-        <Router />
+        <FlashProvider>
+          <PayrollReportProvider>
+            <Router />
+          </PayrollReportProvider>
+        </FlashProvider>
       </AuthProvider>
     </div>
   );

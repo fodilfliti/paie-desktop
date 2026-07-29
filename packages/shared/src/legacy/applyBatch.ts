@@ -100,7 +100,7 @@ export async function applyLegacyBundle(
 
   for (const row of bundle.personnel) {
     try {
-      const result = mapEmployee(row, ctx);
+      const result = await mapEmployee(row, ctx);
       await runOps(result.ops);
       if (result.action === 'insert') stats.employeesInserted++;
       else if (result.action === 'update') stats.employeesUpdated++;
@@ -125,7 +125,7 @@ export async function applyLegacyBundle(
   for (const row of bundle.paie) {
     try {
       const beforeRuns = [...map.keys()].filter((k) => k.startsWith('payroll_run:')).length;
-      const result = mapPayslip(row, ctx);
+      const result = await mapPayslip(row, ctx);
       await runOps(result.ops);
       const afterRuns = [...map.keys()].filter((k) => k.startsWith('payroll_run:')).length;
       if (afterRuns > beforeRuns) stats.runsInserted += afterRuns - beforeRuns;
@@ -147,7 +147,7 @@ export async function applyLegacyBundle(
   return stats;
 }
 
-/** Dev/demo encoding: reversible marker until CryptoService keyring is wired. */
+/** Dev/demo encoding: reversible marker (legacy import / browser fallback). Prefer v1 AES in app. */
 export function encodeDevField(plain: string): string {
   if (typeof Buffer !== 'undefined') {
     return `dev:${Buffer.from(plain, 'utf8').toString('base64')}`;
@@ -156,4 +156,18 @@ export function encodeDevField(plain: string): string {
   let bin = '';
   for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
   return `dev:${btoa(bin)}`;
+}
+
+/** Decode `dev:` marker or return as-is (does not decrypt `v1.`). */
+export function decodeDevField(enc: string | null | undefined): string {
+  if (enc == null || enc === '') return '';
+  if (!enc.startsWith('dev:')) return enc;
+  try {
+    if (typeof Buffer !== 'undefined') {
+      return Buffer.from(enc.slice(4), 'base64').toString('utf8');
+    }
+    return atob(enc.slice(4));
+  } catch {
+    return enc;
+  }
 }

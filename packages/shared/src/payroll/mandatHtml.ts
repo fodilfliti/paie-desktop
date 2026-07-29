@@ -4,6 +4,7 @@
 import type { MandatDocument } from './mandat';
 import { MANDAT_AR, mandatLabels } from './mandatFr3';
 import type { DocumentLocale } from './decompteHtml';
+import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 
 function esc(s: string): string {
   return s
@@ -36,10 +37,13 @@ function docPageHtml(doc: MandatDocument, locale: DocumentLocale, pageBreak: boo
   const mode = fr ? doc.paymentMode_fr : doc.paymentMode_ar;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
   const isPri = doc.variant === 'pri';
+  const isDec = doc.variant === 'dec';
   const q = doc.quarter ?? doc.month;
   const refsLabel = isPri
     ? `${L.salaryQuarter} ${q}/${doc.year}`
-    : `${L.salaryMonth} ${doc.month}/${doc.year}`;
+    : isDec
+      ? `${L.salaryDec} ${doc.month}/${doc.year}`
+      : `${L.salaryMonth} ${doc.month}/${doc.year}`;
   const chapterValue =
     isPri || doc.channel === 'BANKS' ? L.chapitreMultiple : '';
 
@@ -155,13 +159,13 @@ function docPageHtml(doc: MandatDocument, locale: DocumentLocale, pageBreak: boo
       </table>
     </div>
   </footer>
-  <div class="words">${esc(L.amountInWordsPrefix)} <strong>${esc(words)}</strong></div>
+  ${amountWordsLineHtml(L.amountInWordsPrefix, words, fr ? 'fr' : 'ar', esc)}
   ${treasurer}
 </section>`;
 }
 
 const CSS = `
-@page { size: landscape; margin: 8mm; }
+@page { size: A4 landscape; margin: 10mm; }
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -285,15 +289,13 @@ tr.tot td { font-weight: 700; border-top: 1px solid #000; }
   text-align: center;
   font-weight: 700;
 }
+${AMOUNT_WORDS_CSS}
 .words {
   margin-top: 8px;
-  font-weight: 700;
   font-size: 10pt;
-  text-align: right;
   border-top: 1px solid #000;
   padding-top: 6px;
 }
-.lang-fr .words { text-align: left; }
 .treasurer {
   margin-top: 10px;
   border: 1px solid #000;

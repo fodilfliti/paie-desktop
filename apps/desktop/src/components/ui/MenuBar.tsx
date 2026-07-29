@@ -6,6 +6,8 @@ export interface MenuAction {
   hint?: string;
   disabled?: boolean;
   separator?: boolean;
+  /** Current choice (e.g. active language). */
+  selected?: boolean;
   onClick?: () => void;
 }
 
@@ -42,6 +44,8 @@ export function MenuBar({ menus }: { menus: MenuGroup[] }) {
     >
       {menus.map((m) => {
         const open = openId === m.id;
+        /** Checkmarks only for choice menus (e.g. language) — not every dropdown. */
+        const showChecks = m.items.some((item) => item.selected);
         return (
           <div key={m.id} className="relative">
             <button
@@ -73,14 +77,29 @@ export function MenuBar({ menus }: { menus: MenuGroup[] }) {
                       type="button"
                       role="menuitem"
                       disabled={item.disabled}
-                      className="flex w-full items-center justify-between gap-4 px-3 py-1.5 text-start text-ink hover:bg-navy hover:text-ink-on disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink"
+                      aria-checked={item.selected || undefined}
+                      className={`flex w-full items-center justify-between gap-4 px-3 py-1.5 text-start hover:bg-navy hover:text-ink-on disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink ${
+                        item.selected
+                          ? 'bg-navy-softBg font-semibold text-navy'
+                          : 'text-ink'
+                      }`}
                       onClick={() => {
                         if (item.disabled) return;
                         item.onClick?.();
                         setOpenId(null);
                       }}
                     >
-                      <span>{item.label}</span>
+                      <span className="inline-flex items-center gap-2">
+                        {showChecks &&
+                          (item.selected ? (
+                            <span className="text-[10px] text-navy" aria-hidden>
+                              ✓
+                            </span>
+                          ) : (
+                            <span className="inline-block w-2.5" aria-hidden />
+                          ))}
+                        {item.label}
+                      </span>
                       {item.hint && (
                         <span className="text-[10px] opacity-70">{item.hint}</span>
                       )}

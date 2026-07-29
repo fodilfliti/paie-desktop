@@ -112,8 +112,8 @@ export interface MapContext {
   resolveServiceId: (serviceLabel: string | null | undefined) => string | null;
   resolveBankId: (typeCompte: string | null | undefined) => string | null;
   resolvePaymentMethodId: (typeCompte: string | null | undefined) => string | null;
-  /** encode sensitive amount/account for storage (sync) */
-  encodeField: (plain: string) => string;
+  /** encode sensitive amount/account for storage (sync or async AES) */
+  encodeField: (plain: string) => string | Promise<string>;
   nowIso: () => string;
   anonymize?: boolean;
 }

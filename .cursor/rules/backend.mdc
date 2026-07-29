@@ -12,4 +12,5 @@ alwaysApply: false
 - Endpoints: push/pull/media/rehydrate only.
 - No payroll calculation on server.
 - No E2EE master key on server.
-- Field-level LWW; soft deletes.
+- Record-level LWW on `updated_at` (encrypted sync envelope per row); soft deletes.
+- Client encrypts full-row JSON before push; server stores `payload_enc` opaque (no E2EE key).

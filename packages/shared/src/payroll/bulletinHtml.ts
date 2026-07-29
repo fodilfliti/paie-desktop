@@ -120,7 +120,7 @@ function docPageHtml(doc: BulletinDocument, locale: DocumentLocale, pageBreak: b
 }
 
 const PRINT_CSS = `
-@page { size: A4 portrait; margin: 8mm; }
+@page { size: A4 portrait; margin: 10mm; }
 * { box-sizing: border-box; }
 html, body {
   margin: 0; padding: 0; color: #000; background: #fff;

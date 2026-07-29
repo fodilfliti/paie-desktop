@@ -1,10 +1,10 @@
 /**
- * Resolve secrets: OS keyring (Tauri) → env bootstrap → generate.
- * E2EE key is hex (64 chars); CryptoService expects base64url raw key.
+ * Resolve secrets: OS keyring (Tauri) → env bootstrap.
+ * E2EE key is 64 hex chars (32 bytes).
  */
 import { invoke } from '@tauri-apps/api/core';
+import { importAesKeyFromHex, type AesRawKey } from '@paie/shared';
 import { desktopBootstrap } from '../config/env';
-import { importAesKeyFromBase64Url, type AesRawKey } from '../crypto/CryptoService';
 
 export interface KeyringStatusDto {
   available: boolean;
@@ -19,18 +19,15 @@ function isTauri(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-function hexToBase64Url(hex: string): string {
-  const clean = hex.trim().replace(/^0x/i, '');
-  if (clean.length !== 64 || !/^[0-9a-fA-F]+$/.test(clean)) {
-    throw new Error('E2EE key must be 64 hex chars (32 bytes)');
-  }
-  const bytes = new Uint8Array(32);
-  for (let i = 0; i < 32; i++) {
-    bytes[i] = parseInt(clean.slice(i * 2, i * 2 + 2), 16);
-  }
-  let bin = '';
-  for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]!);
-  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+function normalizeHex(hex: string | null | undefined): string {
+  return (hex ?? '').trim().replace(/^0x/i, '');
+}
+
+/** Env bootstrap hex when valid (64 hex chars). */
+export function envE2eeMasterKeyHex(): string | null {
+  const clean = normalizeHex(desktopBootstrap.e2eeMasterKeyHex);
+  if (clean.length === 64 && /^[0-9a-fA-F]+$/.test(clean)) return clean.toLowerCase();
+  return null;
 }
 
 /** Load keyring status (Tauri only). */
@@ -51,21 +48,62 @@ export async function loadKeyringStatus(): Promise<KeyringStatusDto | null> {
 }
 
 /**
- * Resolve AES key for field encryption.
- * Prefer OS keyring; fall back to VITE_OJOR_E2EE_MASTER_KEY_HEX in browser/dev.
+ * Primary AES key for field encryption.
+ * Tauri: OS keyring (first create seeded from VITE_OJOR_E2EE_MASTER_KEY_HEX when set).
+ * Browser: env hex only.
  */
 export async function resolveE2eeAesKey(): Promise<AesRawKey | null> {
   try {
     let hex = '';
     if (isTauri()) {
-      hex = await invoke<string>('keyring_get_or_create_e2ee_key');
+      const preferred = envE2eeMasterKeyHex();
+      hex = await invoke<string>('keyring_get_or_create_e2ee_key', {
+        preferredHex: preferred,
+      });
     } else {
-      hex = desktopBootstrap.e2eeMasterKeyHex;
+      hex = envE2eeMasterKeyHex() ?? '';
     }
-    if (!hex?.trim()) return null;
-    return importAesKeyFromBase64Url(hexToBase64Url(hex));
+    const clean = normalizeHex(hex);
+    if (!clean) return null;
+    return importAesKeyFromHex(clean);
   } catch (e) {
     console.warn('[OjorDesk] E2EE key unavailable', e);
     return null;
   }
+}
+
+/**
+ * Ordered decrypt candidates: keyring/primary first, then env hex if different.
+ * Used when ciphertext may have been written under either source.
+ */
+export async function resolveE2eeAesKeyCandidates(): Promise<AesRawKey[]> {
+  const out: AesRawKey[] = [];
+  const seen = new Set<string>();
+
+  const pushHex = async (hex: string | null) => {
+    if (!hex || seen.has(hex)) return;
+    seen.add(hex);
+    try {
+      out.push(await importAesKeyFromHex(hex));
+    } catch (e) {
+      console.warn('[OjorDesk] skip invalid E2EE hex', e);
+    }
+  };
+
+  try {
+    if (isTauri()) {
+      const preferred = envE2eeMasterKeyHex();
+      const hex = normalizeHex(
+        await invoke<string>('keyring_get_or_create_e2ee_key', {
+          preferredHex: preferred,
+        }),
+      );
+      await pushHex(hex || null);
+    }
+  } catch (e) {
+    console.warn('[OjorDesk] keyring E2EE unavailable', e);
+  }
+
+  await pushHex(envE2eeMasterKeyHex());
+  return out;
 }

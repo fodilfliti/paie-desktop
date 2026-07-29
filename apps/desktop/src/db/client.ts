@@ -9,6 +9,11 @@ import migration008 from '../../../../packages/shared/db/migrations/008_family_d
 import migration009 from '../../../../packages/shared/db/migrations/009_org_header_settings.sql?raw';
 import migration010 from '../../../../packages/shared/db/migrations/010_fix_service_ar_names.sql?raw';
 import migration011 from '../../../../packages/shared/db/migrations/011_bank_ascii_export_settings.sql?raw';
+import migration012 from '../../../../packages/shared/db/migrations/012_decomptes.sql?raw';
+import migration013 from '../../../../packages/shared/db/migrations/013_attestation_seq.sql?raw';
+import migration014 from '../../../../packages/shared/db/migrations/014_hr_leaves_career.sql?raw';
+import migration015 from '../../../../packages/shared/db/migrations/015_sick_leaves.sql?raw';
+import migration016 from '../../../../packages/shared/db/migrations/016_sync_outbox_envelope.sql?raw';
 import { runMigrations, type MigrationFile, type SqlExecutor } from '@paie/shared';
 import initSqlJs, { type Database as SqlJsDatabase, type SqlJsStatic } from 'sql.js';
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
@@ -25,6 +30,11 @@ export const BUNDLED_MIGRATIONS: MigrationFile[] = [
   { version: 9, name: '009_org_header_settings', sql: migration009 },
   { version: 10, name: '010_fix_service_ar_names', sql: migration010 },
   { version: 11, name: '011_bank_ascii_export_settings', sql: migration011 },
+  { version: 12, name: '012_decomptes', sql: migration012 },
+  { version: 13, name: '013_attestation_seq', sql: migration013 },
+  { version: 14, name: '014_hr_leaves_career', sql: migration014 },
+  { version: 15, name: '015_sick_leaves', sql: migration015 },
+  { version: 16, name: '016_sync_outbox_envelope', sql: migration016 },
 ];
 
 export type DbBackend = 'tauri-sqlite' | 'sqljs';
@@ -40,6 +50,7 @@ interface DbAdapter {
 }
 
 let adapter: DbAdapter | null = null;
+let openPromise: Promise<DbAdapter> | null = null;
 let sqlJsModule: SqlJsStatic | null = null;
 let sqlJsDb: SqlJsDatabase | null = null;
 
@@ -118,6 +129,7 @@ async function createTauriAdapter(): Promise<DbAdapter> {
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           if (/duplicate column/i.test(msg)) continue;
+          if (/already exists/i.test(msg)) continue;
           throw e;
         }
       }
@@ -151,6 +163,7 @@ async function createSqlJsAdapter(): Promise<DbAdapter> {
         } catch (e) {
           const msg = e instanceof Error ? e.message : String(e);
           if (/duplicate column/i.test(msg)) continue;
+          if (/already exists/i.test(msg)) continue;
           throw e;
         }
       }
@@ -201,11 +214,19 @@ function createExecutor(db: DbAdapter): SqlExecutor {
  */
 export async function openLocalDb(): Promise<DbAdapter> {
   if (adapter) return adapter;
+  if (openPromise) return openPromise;
 
-  adapter = isTauri() ? await createTauriAdapter() : await createSqlJsAdapter();
-  const result = await runMigrations(createExecutor(adapter), BUNDLED_MIGRATIONS);
-  console.info(`[OjorDesk] backend=${adapter.backend}; migrations applied:`, result.applied);
-  return adapter;
+  openPromise = (async () => {
+    const db = isTauri() ? await createTauriAdapter() : await createSqlJsAdapter();
+    const result = await runMigrations(createExecutor(db), BUNDLED_MIGRATIONS);
+    console.info(`[OjorDesk] backend=${db.backend}; migrations applied:`, result.applied);
+    adapter = db;
+    return db;
+  })().finally(() => {
+    openPromise = null;
+  });
+
+  return openPromise;
 }
 
 export function getDbBackend(): DbBackend | null {

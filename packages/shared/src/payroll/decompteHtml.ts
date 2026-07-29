@@ -4,6 +4,7 @@
  */
 import type { DecompteDocument } from './decompte';
 import { FR3_ADM, fr3CatalogForVariant } from './decompteFr3';
+import { normalizeAmountWordsLabel } from './amountWordsLine';
 
 export type DocumentLocale = 'ar' | 'fr';
 
@@ -169,8 +170,8 @@ function docPageHtml(doc: DecompteDocument, locale: DocumentLocale, pageBreak: b
     <tbody>${bodyRows}</tbody>
   </table>
 
-  <div class="stopped">
-    <span class="st-lab">${esc(stoppedAt)}</span>
+  <div class="stopped" dir="${fr ? 'ltr' : 'rtl'}">
+    <span class="st-lab">${esc(normalizeAmountWordsLabel(stoppedAt, fr ? 'fr' : 'ar'))}</span>
     <span class="somme">${esc(fmtDa(doc.net) || '—')}</span>
   </div>
   <footer class="foot">
@@ -181,7 +182,7 @@ function docPageHtml(doc: DecompteDocument, locale: DocumentLocale, pageBreak: b
 }
 
 const PRINT_CSS = `
-@page { size: A4 portrait; margin: 7mm; }
+@page { size: A4 portrait; margin: 10mm; }
 * { box-sizing: border-box; }
 html, body {
   margin: 0;
@@ -303,6 +304,7 @@ html[dir="ltr"] td.num { text-align: right; }
 
 .stopped {
   display: flex;
+  flex-direction: row;
   align-items: flex-end;
   gap: 2.5mm;
   margin-top: 2.5mm;
@@ -311,17 +313,15 @@ html[dir="ltr"] td.num { text-align: right; }
   border: 1px solid #000;
   padding: 1.4mm 2mm;
 }
-html[dir="rtl"] .stopped { flex-direction: row; }
-.st-lab { white-space: nowrap; }
+.st-lab { flex-shrink: 0; white-space: nowrap; }
 .somme {
   flex: 1;
   border-bottom: 1px solid #333;
   min-height: 4mm;
-  text-align: right;
+  text-align: start;
   padding: 0 1.2mm;
   font-size: 9.5pt;
 }
-html[dir="ltr"] .somme { text-align: left; }
 
 .foot {
   margin-top: 5mm;

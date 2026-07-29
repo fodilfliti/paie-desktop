@@ -21,7 +21,7 @@ function adjFromLegacy(raw: LegacyPaieRow): {
   };
 }
 
-export function mapPayslip(raw: LegacyPaieRow, ctx: MapContext): MapResult {
+export async function mapPayslip(raw: LegacyPaieRow, ctx: MapContext): Promise<MapResult> {
   const pk = legacyPk(raw.id);
   const empLegacy = legacyPk(raw.id_employe);
   const year = parseIntSafe(raw.annee);
@@ -101,7 +101,7 @@ export function mapPayslip(raw: LegacyPaieRow, ctx: MapContext): MapResult {
     if (amount === 0 && col.code !== 'NET' && col.code !== 'GROSS' && col.code !== 'BASE') {
       continue;
     }
-    const enc = ctx.encodeField(String(amount));
+    const enc = await ctx.encodeField(String(amount));
     if (col.headerField) headers[col.headerField] = enc;
     if (col.code === 'GROSS' || col.code === 'TAXABLE' || col.code === 'NET') {
       // header-only aggregates (avoid double-counting in lines UI optional)

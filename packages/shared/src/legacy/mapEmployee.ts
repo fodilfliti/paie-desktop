@@ -36,7 +36,7 @@ export function personnelHashFields(row: LegacyPersonnelRow): Record<string, unk
   };
 }
 
-export function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): MapResult {
+export async function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): Promise<MapResult> {
   const source = ctx.anonymize ? anonymizePersonnel(raw) : raw;
   const pk = legacyPk(source.id);
   if (!pk) return { ops: [], action: 'skip' };
@@ -55,7 +55,7 @@ export function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): MapResult
   const bankId = ctx.resolveBankId(source.type_compte);
   const paymentMethodId = ctx.resolvePaymentMethodId(source.type_compte);
   const accountPlain = source.num_compte ? String(source.num_compte) : '';
-  const accountEnc = accountPlain ? ctx.encodeField(accountPlain) : null;
+  const accountEnc = accountPlain ? await ctx.encodeField(accountPlain) : null;
   const categoryNo = parseIntSafe(source.cat_emp);
   const echelon = parseIntSafe(source.echelon_emp);
   const psPoints = parseIntSafe(source.point_ps);

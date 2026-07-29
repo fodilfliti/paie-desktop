@@ -25,11 +25,18 @@ import {
   ToolbarField,
   ToolbarSelect,
 } from '../../components/ui';
-import { desktopBootstrap } from '../../config/env';
+import { desktopBootstrap, showAdvancedAdminTools } from '../../config/env';
 import { queryAll, runSql } from '../../db/client';
 import { LegacyImportPanel } from '../admin/legacy-import/LegacyImportPanel';
 import { hashPassword } from '../auth/password';
 import { useAuth } from '../auth/types';
+import {
+  bootstrapFirstConnect,
+  countPendingOutbox,
+  rehydrateFromServer,
+  runSyncCycle,
+  scheduleAfterMutation,
+} from '../sync';
 
 const ORG_FIELD_PAIRS: {
   ar: OrgSettingKey;
@@ -68,7 +75,8 @@ type RolePick = keyof typeof ROLE_IDS;
 
 export function AdminHomePage() {
   const { t } = useTranslation();
-  const { go } = useAuth();
+  const { go, user } = useAuth();
+  const showAdvanced = showAdvancedAdminTools(user?.username);
   return (
     <PageFrame
       title={t('admin.title')}
@@ -85,7 +93,11 @@ export function AdminHomePage() {
       }
     >
       <div className="min-h-0 flex-1 overflow-auto">
-        <LegacyImportPanel />
+        {showAdvanced ? (
+          <LegacyImportPanel />
+        ) : (
+          <p className="p-3 text-xs text-ink-muted">{t('admin.advancedToolsHidden')}</p>
+        )}
       </div>
     </PageFrame>
   );
@@ -309,7 +321,7 @@ export function AdminUsersPage() {
 
 export function AdminSettingsPage() {
   const { t } = useTranslation();
-  const { go } = useAuth();
+  const { go, user } = useAuth();
   const [mode, setMode] = useState<DeployMode>(desktopBootstrap.deployMode);
   const [syncUrl, setSyncUrl] = useState(desktopBootstrap.syncBaseUrl);
   const [keyringInfo, setKeyringInfo] = useState<string>('');
@@ -319,6 +331,16 @@ export function AdminSettingsPage() {
   const [loadedUrl, setLoadedUrl] = useState(desktopBootstrap.syncBaseUrl);
   const [orgDraft, setOrgDraft] = useState<Record<OrgSettingKey, string>>(orgHeaderDefaultsAsMap);
   const [loadedOrg, setLoadedOrg] = useState<Record<OrgSettingKey, string>>(orgHeaderDefaultsAsMap);
+  const [backupBusy, setBackupBusy] = useState(false);
+  const [restoreOpen, setRestoreOpen] = useState(false);
+  const [migrateBusy, setMigrateBusy] = useState(false);
+  const [e2eeTestBusy, setE2eeTestBusy] = useState(false);
+  const [syncBusy, setSyncBusy] = useState(false);
+  const [lastSyncInfo, setLastSyncInfo] = useState('');
+  const [pendingOutbox, setPendingOutbox] = useState(0);
+  const showSyncUrl = mode !== 'standalone';
+  const showAdvanced = showAdvancedAdminTools(user?.username);
+  const showCloudSync = mode === 'cloud_pending' || mode === 'cloud_active';
 
   useEffect(() => {
     void (async () => {
@@ -347,6 +369,17 @@ export function AdminSettingsPage() {
       setOrgDraft(orgMap);
       setLoadedOrg(orgMap);
 
+      const lastAt = rows.find((r) => r.key === APP_SETTING_KEYS.lastSyncAt)?.value_plain;
+      const lastErr = rows.find((r) => r.key === APP_SETTING_KEYS.lastSyncError)?.value_plain;
+      if (lastAt || lastErr) {
+        setLastSyncInfo([lastAt, lastErr].filter(Boolean).join(' · '));
+      }
+      try {
+        setPendingOutbox(await countPendingOutbox());
+      } catch {
+        setPendingOutbox(0);
+      }
+
       const { loadKeyringStatus } = await import('../../secrets/keyring');
       const st = await loadKeyringStatus();
       if (!st) {
@@ -369,18 +402,22 @@ export function AdminSettingsPage() {
       [key],
     );
     const now = new Date().toISOString();
+    let settingId: string;
     if (existing[0]) {
+      settingId = existing[0].id;
       await runSql(
         `UPDATE app_settings SET value_plain=?, updated_at=?, is_synced=0 WHERE id=?`,
-        [value, now, existing[0].id],
+        [value, now, settingId],
       );
     } else {
+      settingId = crypto.randomUUID();
       await runSql(
         `INSERT INTO app_settings (id, key, value_plain, created_at, updated_at, is_deleted, is_synced)
          VALUES (?, ?, ?, ?, ?, 0, 0)`,
-        [crypto.randomUUID(), key, value, now, now],
+        [settingId, key, value, now, now],
       );
     }
+    scheduleAfterMutation('app_settings', settingId);
   }
 
   async function save() {
@@ -411,6 +448,163 @@ export function AdminSettingsPage() {
 
   function setOrgField(key: OrgSettingKey, value: string) {
     setOrgDraft((prev) => ({ ...prev, [key]: value }));
+  }
+
+  async function onBackup() {
+    setBackupBusy(true);
+    try {
+      const { backupAvailable, backupDatabaseToFile } = await import('./dbBackup');
+      if (!backupAvailable()) {
+        setMsg(t('admin.backupBrowserOnly'));
+        setMsgTone('error');
+        return;
+      }
+      const path = await backupDatabaseToFile();
+      if (!path) {
+        setMsg(t('common.cancel'));
+        setMsgTone('ok');
+        return;
+      }
+      setMsg(t('admin.backupOk', { path }));
+      setMsgTone('ok');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function onRestoreConfirm() {
+    setRestoreOpen(false);
+    setBackupBusy(true);
+    try {
+      const { backupAvailable, restoreDatabaseFromFile } = await import('./dbBackup');
+      if (!backupAvailable()) {
+        setMsg(t('admin.backupBrowserOnly'));
+        setMsgTone('error');
+        return;
+      }
+      const ok = await restoreDatabaseFromFile();
+      if (!ok) {
+        setMsg(t('common.cancel'));
+        setMsgTone('ok');
+        return;
+      }
+      setMsg(t('admin.restoreOk'));
+      setMsgTone('ok');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setBackupBusy(false);
+    }
+  }
+
+  async function onMigrateFields() {
+    setMigrateBusy(true);
+    try {
+      const { migrateDevFieldsToV1 } = await import('../../crypto/migrateFieldCrypto');
+      const n = await migrateDevFieldsToV1();
+      setMsg(t('admin.migrateE2eeOk', { count: n }));
+      setMsgTone('ok');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setMigrateBusy(false);
+    }
+  }
+
+  async function onE2eeSelfTest() {
+    setE2eeTestBusy(true);
+    try {
+      const { testE2eeRoundTrip } = await import('../../crypto/fieldCrypto');
+      const result = await testE2eeRoundTrip();
+      if (result.ok) {
+        setMsg(t('admin.e2eeTestOk'));
+        setMsgTone('ok');
+      } else {
+        setMsg(t('admin.e2eeTestFail', { detail: result.message }));
+        setMsgTone('error');
+      }
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setE2eeTestBusy(false);
+    }
+  }
+
+  async function refreshSyncMeta() {
+    try {
+      setPendingOutbox(await countPendingOutbox());
+      const rows = await queryAll<{ key: string; value_plain: string | null }>(
+        `SELECT key, value_plain FROM app_settings WHERE key IN (?, ?) AND is_deleted=0`,
+        [APP_SETTING_KEYS.lastSyncAt, APP_SETTING_KEYS.lastSyncError],
+      );
+      const map = Object.fromEntries(rows.map((r) => [r.key, r.value_plain]));
+      setLastSyncInfo(
+        [map[APP_SETTING_KEYS.lastSyncAt], map[APP_SETTING_KEYS.lastSyncError]]
+          .filter(Boolean)
+          .join(' · '),
+      );
+    } catch {
+      /* ignore */
+    }
+  }
+
+  async function onSyncNow() {
+    setSyncBusy(true);
+    try {
+      const result = await runSyncCycle();
+      setMsg(result.ok ? t('admin.syncOk', { detail: result.message }) : t('admin.syncFail', { detail: result.message }));
+      setMsgTone(result.ok ? 'ok' : 'error');
+      await refreshSyncMeta();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function onBootstrapConnect() {
+    setSyncBusy(true);
+    try {
+      const result = await bootstrapFirstConnect();
+      setMsg(
+        result.ok
+          ? t('admin.syncBootstrapOk', { detail: result.message })
+          : t('admin.syncFail', { detail: result.message }),
+      );
+      setMsgTone(result.ok ? 'ok' : 'error');
+      await refreshSyncMeta();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setSyncBusy(false);
+    }
+  }
+
+  async function onRehydrate() {
+    setSyncBusy(true);
+    try {
+      const result = await rehydrateFromServer();
+      setMsg(
+        result.ok
+          ? t('admin.syncRehydrateOk', { detail: result.message })
+          : t('admin.syncFail', { detail: result.message }),
+      );
+      setMsgTone(result.ok ? 'ok' : 'error');
+      await refreshSyncMeta();
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setSyncBusy(false);
+    }
   }
 
   return (
@@ -447,21 +641,119 @@ export function AdminSettingsPage() {
                 </option>
               ))}
             </Select>
-            <TextField
-              label={t('admin.syncUrl')}
-              type="url"
-              value={syncUrl}
-              onChange={(e) => setSyncUrl(e.target.value)}
-              placeholder="https://…"
-            />
+            {showSyncUrl ? (
+              <TextField
+                label={t('admin.syncUrl')}
+                type="url"
+                value={syncUrl}
+                onChange={(e) => setSyncUrl(e.target.value)}
+                placeholder="https://…"
+              />
+            ) : (
+              <p className="text-[11px] text-ink-muted">{t('admin.syncUrlHiddenStandalone')}</p>
+            )}
+            {showCloudSync ? (
+              <div className="border border-dashed border-desk p-2">
+                <h2 className="mb-1 font-semibold">{t('admin.syncTitle')}</h2>
+                <p className="mb-2 text-[11px] text-ink-secondary">
+                  {t('admin.syncHint', { pending: pendingOutbox })}
+                </p>
+                {lastSyncInfo ? (
+                  <p className="mb-2 text-[11px] text-ink-muted">{lastSyncInfo}</p>
+                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant="secondary"
+                    disabled={syncBusy || mode !== 'cloud_active'}
+                    onClick={() => void onSyncNow()}
+                  >
+                    {t('admin.syncNow')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={syncBusy}
+                    onClick={() => void onBootstrapConnect()}
+                  >
+                    {t('admin.syncBootstrap')}
+                  </Button>
+                  <Button
+                    variant="ghost"
+                    disabled={syncBusy || mode !== 'cloud_active'}
+                    onClick={() => void onRehydrate()}
+                  >
+                    {t('admin.syncRehydrate')}
+                  </Button>
+                </div>
+              </div>
+            ) : null}
+            <div className="border border-dashed border-desk p-2">
+              <h2 className="mb-1 font-semibold">{t('admin.backupTitle')}</h2>
+              <p className="mb-2 text-[11px] text-ink-secondary">{t('admin.backupHint')}</p>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  disabled={backupBusy}
+                  onClick={() => void onBackup()}
+                >
+                  {t('admin.backupExport')}
+                </Button>
+                <Button
+                  variant="ghost"
+                  disabled={backupBusy}
+                  onClick={() => setRestoreOpen(true)}
+                >
+                  {t('admin.backupRestore')}
+                </Button>
+              </div>
+            </div>
             <div className="border border-dashed border-desk p-2">
               <h2 className="mb-1 font-semibold">{t('admin.sqlcipherTitle')}</h2>
               <p className="text-[11px] text-ink-secondary">{t('admin.sqlcipherHint')}</p>
               {keyringInfo && (
                 <p className="mt-1 text-[11px] font-medium text-admin-600">{keyringInfo}</p>
               )}
+              <div className="mt-2 flex flex-wrap gap-2">
+                <Button
+                  variant="secondary"
+                  disabled={e2eeTestBusy}
+                  onClick={() => void onE2eeSelfTest()}
+                >
+                  {t('admin.e2eeTest')}
+                </Button>
+              </div>
+              <p className="mt-1 text-[11px] text-ink-muted">{t('admin.e2eeDecryptHint')}</p>
+              {showAdvanced && (
+                <div className="mt-2">
+                  <Button
+                    variant="secondary"
+                    disabled={migrateBusy}
+                    onClick={() => void onMigrateFields()}
+                  >
+                    {t('admin.migrateE2ee')}
+                  </Button>
+                  <p className="mt-1 text-[11px] text-ink-muted">{t('admin.migrateE2eeHint')}</p>
+                </div>
+              )}
             </div>
           </div>
+
+          <Dialog
+            open={restoreOpen}
+            title={t('admin.restoreConfirmTitle')}
+            onClose={() => setRestoreOpen(false)}
+            footer={
+              <>
+                <Button variant="secondary" onClick={() => setRestoreOpen(false)}>
+                  {t('common.cancel')}
+                </Button>
+                <Button variant="primary" onClick={() => void onRestoreConfirm()}>
+                  {t('admin.backupRestore')}
+                </Button>
+              </>
+            }
+          >
+            <p className="text-xs text-ink-secondary">{t('admin.restoreConfirmBody')}</p>
+          </Dialog>
 
           <section className="border border-desk p-3">
             <h2 className="mb-0.5 text-sm font-semibold text-ink">{t('admin.orgHeaderTitle')}</h2>

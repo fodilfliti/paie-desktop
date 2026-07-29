@@ -10,9 +10,9 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import {
   applyLegacyBundle,
-  encodeDevField,
   type IdMapEntry,
 } from '../../packages/shared/src/legacy/index.ts';
+import { createCliEncodeField } from './encodeFieldForCli.ts';
 import { fetchLegacyViaSqlcmd } from './fetchSqlcmd.ts';
 import initSqlJs from 'sql.js';
 
@@ -154,7 +154,7 @@ async function main() {
           t ? (bankByCode.get(String(t).trim().toUpperCase())?.bankId ?? null) : null,
         resolvePaymentMethodId: (t) =>
           t ? (bankByCode.get(String(t).trim().toUpperCase())?.pmId ?? null) : null,
-        encodeField: encodeDevField,
+        encodeField: await createCliEncodeField(),
         anonymize: true,
       },
     },

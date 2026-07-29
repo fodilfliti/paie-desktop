@@ -16,8 +16,9 @@
     "tauri:build": "tauri build",
     "legacy:pull": "tsx scripts/legacy-import/pull.ts",
     "legacy:seed-anonymized": "tsx scripts/legacy-import/seed-anonymized.ts",
-    "test": "npm run test -w @paie/shared",
-    "test:shared": "npm run test -w @paie/shared"
+    "test": "npm run test -w @paie/shared && npm run test -w @paie/server",
+    "test:shared": "npm run test -w @paie/shared",
+    "test:server": "npm run test -w @paie/server"
   },
   "devDependencies": {
     "@tauri-apps/cli": "^2.11.4",

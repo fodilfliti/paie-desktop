@@ -1,0 +1,13 @@
+---
+description: Prefer codebase-memory-mcp for exploration (token savings)
+alwaysApply: true
+---
+
+# Codebase Memory (paie-desktop)
+
+Same contract as workspace rule `.cursor/rules/codebase-memory.mdc` at repo root `paie/`.
+
+Before large Grep/Glob across payroll/print/sync: use MCP `search_graph` / `trace_path` / `get_architecture` on the indexed project, then read only the returned files.
+
+Index path for desktop-focused work: `c:\Users\lemsa\Documents\wilaya\paie\paie-desktop`.  
+Full stack (legacy + desktop): `c:\Users\lemsa\Documents\wilaya\paie`.

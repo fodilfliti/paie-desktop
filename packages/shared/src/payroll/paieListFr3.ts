@@ -1,0 +1,106 @@
+/**
+ * Labels from paie_new r_paie_tresor.fr3 / r_paie_global.fr3
+ * (قائمة تسديدات و مخلفات الأجور — A3 landscape).
+ */
+export const PAIE_LIST_AR = {
+  title:
+    'قائمــــة تسديـــدات و مخلفـــات الأجـــور\nو المرتبـــات الشهريـــة المدرجـــة\nبميزانيــــة الدولــــة',
+  preambuleNo: 'رقم المقدمة',
+  mandatNo: 'رقم الحوالة',
+  date: 'التاريخ',
+  fiscalYear: 'السنة المالية',
+  ordonnateur: 'الأمر بالصرف',
+  branch: 'الفرع',
+  employeesSection: 'قسم المستخدمين',
+  paymentMode: 'طريقة التسديد',
+  bankInstitution: 'المؤسسة البنكية',
+  month: 'الشهر',
+  matrix: 'المصفوفة',
+  subject: 'الموضوع',
+  lineNo: 'الرقم',
+  designation: 'تعيين المستخدمين',
+  statut: 'ح ع',
+  interest: 'الفائدة',
+  article: 'المقال',
+  accountNo: 'رقم الحساب',
+  net: 'المبلغ الصافي',
+  indexNo: 'الرقم الإستدلالي',
+  deductions: 'الإقتطاعات',
+  ss: 'ض.إ',
+  mutuelle: 'تعاضدية',
+  otherDed: 'إقتطاعات خصم أو ع.م',
+  irg: 'ض.د.إ',
+  oeuvreSocial: 'خ.إ',
+  insertion: 'الإدراج',
+  accountantDed: 'إقتطاعات المحاسب',
+  gross: 'المبلغ الخام للأجر الشهري',
+  chapter: 'الباب/ف',
+  chapter3111: '31.11',
+  chapter3112: '31.12',
+  absencePresence: 'غياب حضور',
+  controller: 'م.مراقب',
+  total: 'المجموع',
+  employerShare: '(25%) قسمات صاحب العمل',
+  amountInWordsPrefix: ': حدد مبلغ هذه القائمة ب ',
+  ordonnateurSign: 'الآمر بالصرف',
+  subjectPrefix: ' مرتب شهر ',
+  employeesTitulaire: 'مرسميــــــن',
+  employeesContractuel: 'متعاقديـــــن',
+  defaultOrdonnateurCode: '107413',
+} as const;
+
+export const PAIE_LIST_FR = {
+  title:
+    'Liste des paiements et arriérés de salaires\net traitements mensuels inscrits\nau budget de l’État',
+  preambuleNo: 'N° préambule',
+  mandatNo: 'N° mandat',
+  date: 'Date',
+  fiscalYear: 'Année',
+  ordonnateur: 'Ordonnateur',
+  branch: 'Article',
+  employeesSection: 'Personnel',
+  paymentMode: 'Mode de paiement',
+  bankInstitution: 'Banque',
+  month: 'Mois',
+  matrix: 'Matrice',
+  subject: 'Objet',
+  lineNo: 'N°',
+  designation: 'Désignation',
+  statut: 'Statut',
+  interest: 'Intérêt',
+  article: 'Article',
+  accountNo: 'N° compte',
+  net: 'Montant net',
+  indexNo: 'Indice',
+  deductions: 'Retenues',
+  ss: 'SS',
+  mutuelle: 'Mutuelle',
+  otherDed: 'Autres retenues',
+  irg: 'IRG',
+  oeuvreSocial: 'Œuvre sociale',
+  insertion: 'Imputation',
+  accountantDed: 'Retenue comptable',
+  gross: 'Brut mensuel',
+  chapter: 'Chap.',
+  chapter3111: '31.11',
+  chapter3112: '31.12',
+  absencePresence: 'Absence',
+  controller: 'Contrôle',
+  total: 'Total',
+  employerShare: 'Part patronale (25%)',
+  amountInWordsPrefix: 'Arrêté la présente liste à : ',
+  ordonnateurSign: 'Ordonnateur',
+  subjectPrefix: 'Salaire mois ',
+  employeesTitulaire: 'Titulaires',
+  employeesContractuel: 'Contractuels',
+  defaultOrdonnateurCode: '107413',
+} as const;
+
+export type PaieListLabels = typeof PAIE_LIST_AR | typeof PAIE_LIST_FR;
+
+export function paieListLabels(locale: 'ar' | 'fr'): PaieListLabels {
+  return locale === 'fr' ? PAIE_LIST_FR : PAIE_LIST_AR;
+}
+
+/** Employer CNAS share on list footer (s_brut × 0.25). */
+export const PAIE_LIST_SS_EMPLOYER_RATE = 0.25;

@@ -94,6 +94,8 @@ export function buildBulletinDocument(opts: {
   year: number;
   month: number;
   org?: Partial<OrgHeader>;
+  /** Default paie_print.fr3; batch month uses r_paie_mensuelle.fr3 */
+  legacyFr3?: string;
 }): BulletinDocument {
   const c = opts.calc;
   const lines: BulletinLine[] = [];
@@ -265,6 +267,31 @@ export function buildBulletinDocument(opts: {
     net: round2(c.net),
     totalGross,
     totalDed,
-    legacyFr3: 'paie_print.fr3',
+    legacyFr3: opts.legacyFr3 ?? 'paie_print.fr3',
   };
+}
+
+/** Multi-page month bulletins (legacy fiche_paie → r_paie_mensuelle / r_paie_all). */
+export function buildBulletinDocuments(
+  items: Array<{
+    calc: PayslipCalcResult;
+    employee: BulletinEmployeeInfo;
+  }>,
+  opts: {
+    year: number;
+    month: number;
+    org?: Partial<OrgHeader>;
+    /** Default r_paie_mensuelle.fr3; use r_paie_all.fr3 for unfiltered “all slips”. */
+    legacyFr3?: string;
+  },
+): BulletinDocument[] {
+  return items.map((item) =>
+    buildBulletinDocument({
+      ...item,
+      year: opts.year,
+      month: opts.month,
+      org: opts.org,
+      legacyFr3: opts.legacyFr3 ?? 'r_paie_mensuelle.fr3',
+    }),
+  );
 }

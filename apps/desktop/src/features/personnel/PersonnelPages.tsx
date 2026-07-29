@@ -16,6 +16,7 @@ import {
   TabStrip,
   TextField,
   ToolbarField,
+  ToolbarMenu,
   ToolbarSelect,
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
@@ -26,11 +27,18 @@ import {
   pickArFr,
 } from '../../lib/labels';
 import { useAuth } from '../auth/types';
+import { scheduleAfterMutation } from '../sync';
 import {
   countChildrenForAf,
   countChildrenForMajoration,
   isMarriedForAllowances,
 } from '@paie/shared';
+import { usePayrollReport } from '../payroll/PayrollReportProvider';
+import type { PersonnelReportKind } from './personnelReports';
+import {
+  personnelReportsForListPage,
+  personnelReportsForWorkerPage,
+} from './personnelReports';
 
 export interface WorkerRow {
   id: string;
@@ -41,6 +49,8 @@ export interface WorkerRow {
   first_name_fr: string | null;
   employment_type: string | null;
   status_code: string | null;
+  career_state: string | null;
+  separation_date: string | null;
   filiere_code: string | null;
   phone: string | null;
   nin: string | null;
@@ -76,11 +86,50 @@ interface DepRow {
   is_unemployed: number | null;
 }
 
+interface AbsenceRow {
+  id: string;
+  type_code: string | null;
+  date_from: string | null;
+  date_to: string | null;
+  days: number | null;
+  reason: string | null;
+  year: number | null;
+  month: number | null;
+}
+
+interface SickRow {
+  id: string;
+  date_from: string | null;
+  date_to: string | null;
+  days: number | null;
+  nature: string | null;
+  code: string | null;
+  details: string | null;
+  year: number | null;
+  month: number | null;
+}
+
+interface LeaveRow {
+  id: string;
+  leave_type: string | null;
+  nature: string | null;
+  interim: string | null;
+  date_from: string | null;
+  date_to: string | null;
+  days_taken: number | null;
+  days_remaining: number | null;
+  total_days: number | null;
+  debt_years: number | null;
+  address_abroad: string | null;
+  leave_year: number | null;
+}
+
 export function PersonnelListPage() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const { go, hasRole, nav } = useAuth();
   const canEdit = hasRole('admin', 'personnel');
+  const { openPersonnelReport } = usePayrollReport();
   const [rows, setRows] = useState<WorkerRow[]>([]);
   const [services, setServices] = useState<{ id: string; name_ar: string; name_fr: string | null }[]>(
     [],
@@ -206,6 +255,14 @@ export function PersonnelListPage() {
           >
             {t('personnel.openFile')}
           </Button>
+          <ToolbarMenu
+            label={t('personnel.printMenu')}
+            items={personnelReportsForListPage().map((r) => ({
+              id: r.kind,
+              label: t(r.labelKey),
+              onClick: () => openPersonnelReport(r.kind),
+            }))}
+          />
         </CommandBar>
       }
     >
@@ -319,16 +376,44 @@ export function PersonnelDetailPage() {
   const { t } = useTranslation();
   const { nav, go, hasRole } = useAuth();
   const canEdit = hasRole('admin', 'personnel');
-  const id = nav.workerId;
-  const [tab, setTab] = useState<'identity' | 'career' | 'dependents'>('identity');
+  const { openPersonnelReport, setPersonnelPagePrefill, personnelReports } =
+    usePayrollReport();
+  const workerPrintReports = useMemo(
+    () =>
+      personnelReports.filter((r) =>
+        personnelReportsForWorkerPage().some((w) => w.kind === r.kind),
+      ),
+    [personnelReports],
+  );  const id = nav.workerId;
+  const [tab, setTab] = useState<
+    'identity' | 'career' | 'dependents' | 'absences' | 'leaves' | 'sick'
+  >('identity');
   const [worker, setWorker] = useState<WorkerRow | null>(null);
   const [career, setCareer] = useState<CareerRow[]>([]);
   const [deps, setDeps] = useState<DepRow[]>([]);
+  const [absences, setAbsences] = useState<AbsenceRow[]>([]);
+  const [leaves, setLeaves] = useState<LeaveRow[]>([]);
+  const [sickLeaves, setSickLeaves] = useState<SickRow[]>([]);
   const [categories, setCategories] = useState<{ category_no: number; base_index: number }[]>([]);
   const [msg, setMsg] = useState('');
   const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
   const [confirmDep, setConfirmDep] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (id) {
+      setPersonnelPagePrefill({ workerId: id });
+    } else {
+      setPersonnelPagePrefill(null);
+    }
+    return () => setPersonnelPagePrefill(null);
+  }, [id, setPersonnelPagePrefill]);
+
+  function openReport(kind: PersonnelReportKind) {
+    openPersonnelReport(kind, {
+      initial: id ? { workerId: id } : undefined,
+    });
+  }
 
   function flash(text: string, tone: 'ok' | 'error' = 'ok') {
     setMsg(text);
@@ -339,7 +424,7 @@ export function PersonnelDetailPage() {
     if (!id) return;
     const rows = await queryAll<WorkerRow>(
       `SELECT id, matricule, last_name_ar, first_name_ar, last_name_fr, first_name_fr,
-              employment_type, status_code, filiere_code, phone, nin, hire_date,
+              employment_type, status_code, career_state, separation_date, filiere_code, phone, nin, hire_date,
               marital_status, spouse_unemployed,
               children_count, children_over_10, gender, address, cnas_number, service_id
        FROM employees WHERE id=? AND is_deleted=0`,
@@ -365,6 +450,31 @@ export function PersonnelDetailPage() {
         `SELECT id, full_name, birth_date, gender, in_school, relation_type, is_unemployed
          FROM employee_dependents WHERE employee_id=? AND is_deleted=0
          ORDER BY CASE relation_type WHEN 'spouse' THEN 0 ELSE 1 END, full_name`,
+        [id],
+      ),
+    );
+    setAbsences(
+      await queryAll<AbsenceRow>(
+        `SELECT id, type_code, date_from, date_to, days, reason, year, month
+         FROM employee_absences WHERE employee_id=? AND is_deleted=0
+         ORDER BY date_from DESC`,
+        [id],
+      ),
+    );
+    setLeaves(
+      await queryAll<LeaveRow>(
+        `SELECT id, leave_type, nature, interim, date_from, date_to,
+                days_taken, days_remaining, total_days, debt_years, address_abroad, leave_year
+         FROM employee_leaves WHERE employee_id=? AND is_deleted=0
+         ORDER BY date_from DESC`,
+        [id],
+      ),
+    );
+    setSickLeaves(
+      await queryAll<SickRow>(
+        `SELECT id, date_from, date_to, days, nature, code, details, year, month
+         FROM employee_sick_leaves WHERE employee_id=? AND is_deleted=0
+         ORDER BY date_from DESC`,
         [id],
       ),
     );
@@ -396,6 +506,11 @@ export function PersonnelDetailPage() {
       flash(t('personnel.validationPhone'), 'error');
       return;
     }
+    const career = worker.career_state || 'employé';
+    if (career !== 'employé' && !worker.separation_date) {
+      flash(t('personnel.careerNeedSeparation'), 'error');
+      return;
+    }
     setPhoneError(null);
     const married = isMarriedForAllowances(worker.marital_status);
     const spouseFlag = married ? (worker.spouse_unemployed ?? 0) : 0;
@@ -408,7 +523,8 @@ export function PersonnelDetailPage() {
       `UPDATE employees SET matricule=?, last_name_ar=?, first_name_ar=?, last_name_fr=?,
         first_name_fr=?, employment_type=?, filiere_code=?, phone=?, nin=?, hire_date=?,
         address=?, cnas_number=?, marital_status=?, spouse_unemployed=?,
-        children_count=?, children_over_10=?, gender=?, updated_at=?
+        children_count=?, children_over_10=?, gender=?, career_state=?, separation_date=?,
+        updated_at=?, is_synced=0
        WHERE id=?`,
       [
         worker.matricule,
@@ -430,10 +546,13 @@ export function PersonnelDetailPage() {
         worker.children_count ?? 0,
         worker.children_over_10 ?? 0,
         worker.gender,
+        worker.career_state || 'employé',
+        worker.separation_date,
         now,
         worker.id,
       ],
     );
+    scheduleAfterMutation('employees', worker.id);
     flash(warnSpouse ? t('personnel.warnSpouseNotMarried') : t('personnel.saved'), warnSpouse ? 'error' : 'ok');
   }
 
@@ -579,6 +698,290 @@ export function PersonnelDetailPage() {
     await syncFamilyCountsFromDeps(remaining);
   }
 
+  function daysBetween(from: string | null, to: string | null): number {
+    if (!from || !to) return 0;
+    const a = new Date(from);
+    const b = new Date(to);
+    if (Number.isNaN(a.getTime()) || Number.isNaN(b.getTime())) return 0;
+    return Math.max(0, Math.round((b.getTime() - a.getTime()) / 86400000) + 1);
+  }
+
+  function yearMonthFromDate(iso: string | null | undefined): { year: number; month: number } {
+    const now = new Date();
+    if (!iso || iso.length < 7) {
+      return { year: now.getFullYear(), month: now.getMonth() + 1 };
+    }
+    return {
+      year: Number(iso.slice(0, 4)) || now.getFullYear(),
+      month: Number(iso.slice(5, 7)) || now.getMonth() + 1,
+    };
+  }
+
+  function patchAbsence(
+    row: AbsenceRow,
+    patch: Partial<AbsenceRow>,
+  ): AbsenceRow {
+    const next = { ...row, ...patch };
+    const from = next.date_from;
+    const to = next.date_to;
+    if (patch.date_from !== undefined || patch.date_to !== undefined) {
+      if (from && to && to < from) next.date_to = from;
+      next.days = daysBetween(next.date_from, next.date_to);
+      const ym = yearMonthFromDate(next.date_from);
+      next.year = ym.year;
+      next.month = ym.month;
+    }
+    return next;
+  }
+
+  function patchSick(row: SickRow, patch: Partial<SickRow>): SickRow {
+    const next = { ...row, ...patch };
+    const from = next.date_from;
+    const to = next.date_to;
+    if (patch.date_from !== undefined || patch.date_to !== undefined) {
+      if (from && to && to < from) next.date_to = from;
+      next.days = daysBetween(next.date_from, next.date_to);
+      const ym = yearMonthFromDate(next.date_from);
+      next.year = ym.year;
+      next.month = ym.month;
+    }
+    return next;
+  }
+
+  function patchLeave(row: LeaveRow, patch: Partial<LeaveRow>): LeaveRow {
+    const next = { ...row, ...patch };
+    if (patch.date_from !== undefined || patch.date_to !== undefined) {
+      if (next.date_from && next.date_to && next.date_to < next.date_from) {
+        next.date_to = next.date_from;
+      }
+      const taken = daysBetween(next.date_from, next.date_to);
+      next.days_taken = taken;
+      if (next.date_from && next.date_from.length >= 4) {
+        next.leave_year = Number(next.date_from.slice(0, 4)) || next.leave_year;
+      }
+    }
+    if (
+      patch.date_from !== undefined ||
+      patch.date_to !== undefined ||
+      patch.days_taken !== undefined ||
+      patch.total_days !== undefined
+    ) {
+      const total = Number(next.total_days ?? 30);
+      const taken = Number(next.days_taken ?? 0);
+      next.days_remaining = Math.max(0, total - taken);
+    }
+    return next;
+  }
+
+  async function addAbsence() {
+    if (!canEdit || !id) return;
+    const now = new Date();
+    const iso = now.toISOString();
+    const y = now.getFullYear();
+    const m = now.getMonth() + 1;
+    const rowId = crypto.randomUUID();
+    await runSql(
+      `INSERT INTO employee_absences (
+         id, employee_id, type_code, date_from, date_to, days, reason, year, month,
+         created_at, updated_at, is_deleted, is_synced
+       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,0)`,
+      [rowId, id, '', iso.slice(0, 10), iso.slice(0, 10), 1, '', y, m, iso, iso],
+    );
+    await reloadExtras();
+  }
+
+  async function saveAbsence(row: AbsenceRow) {
+    if (!canEdit) return;
+    if (!row.date_from || !row.date_to) {
+      flash(t('personnel.absenceNeedDates'), 'error');
+      return;
+    }
+    if (row.date_to < row.date_from) {
+      flash(t('personnel.dateRangeInvalid'), 'error');
+      return;
+    }
+    const days = row.days ?? daysBetween(row.date_from, row.date_to);
+    const ym = yearMonthFromDate(row.date_from);
+    const y = row.year ?? ym.year;
+    const m = row.month ?? ym.month;
+    await runSql(
+      `UPDATE employee_absences SET type_code=?, date_from=?, date_to=?, days=?, reason=?,
+        year=?, month=?, updated_at=? WHERE id=?`,
+      [
+        row.type_code,
+        row.date_from,
+        row.date_to,
+        days,
+        row.reason,
+        y,
+        m,
+        new Date().toISOString(),
+        row.id,
+      ],
+    );
+    await reloadExtras();
+    flash(t('personnel.saved'));
+  }
+
+  async function softDeleteAbsence(absenceId: string) {
+    if (!canEdit) return;
+    await runSql(`UPDATE employee_absences SET is_deleted=1, updated_at=? WHERE id=?`, [
+      new Date().toISOString(),
+      absenceId,
+    ]);
+    await reloadExtras();
+  }
+
+  async function addLeave() {
+    if (!canEdit || !id) return;
+    const now = new Date();
+    const iso = now.toISOString();
+    const y = now.getFullYear();
+    const prev = leaves[0];
+    const remaining = prev?.days_remaining ?? 30;
+    const rowId = crypto.randomUUID();
+    await runSql(
+      `INSERT INTO employee_leaves (
+         id, employee_id, leave_type, nature, interim, date_from, date_to,
+         days_taken, days_remaining, total_days, debt_years, address_abroad, leave_year,
+         created_at, updated_at, is_deleted, is_synced
+       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0)`,
+      [
+        rowId,
+        id,
+        'سنوية',
+        'داخل الوطن',
+        '',
+        iso.slice(0, 10),
+        iso.slice(0, 10),
+        0,
+        remaining,
+        remaining,
+        0,
+        '',
+        y,
+        iso,
+        iso,
+      ],
+    );
+    await reloadExtras();
+  }
+
+  async function saveLeave(row: LeaveRow) {
+    if (!canEdit) return;
+    if (!row.date_from || !row.date_to) {
+      flash(t('personnel.leaveNeedDates'), 'error');
+      return;
+    }
+    if (row.date_to < row.date_from) {
+      flash(t('personnel.dateRangeInvalid'), 'error');
+      return;
+    }
+    if (!row.leave_year) {
+      flash(t('personnel.leaveNeedYear'), 'error');
+      return;
+    }
+    const taken = Number(row.days_taken ?? daysBetween(row.date_from, row.date_to));
+    const total = Number(row.total_days ?? 30);
+    if (taken < 0 || total < 0) {
+      flash(t('personnel.leaveDaysInvalid'), 'error');
+      return;
+    }
+    const remaining =
+      row.days_remaining != null ? Number(row.days_remaining) : Math.max(0, total - taken);
+    await runSql(
+      `UPDATE employee_leaves SET leave_type=?, nature=?, interim=?, date_from=?, date_to=?,
+        days_taken=?, days_remaining=?, total_days=?, debt_years=?, address_abroad=?,
+        leave_year=?, updated_at=? WHERE id=?`,
+      [
+        row.leave_type,
+        row.nature,
+        row.interim,
+        row.date_from,
+        row.date_to,
+        taken,
+        remaining,
+        total,
+        row.debt_years ?? 0,
+        row.address_abroad,
+        row.leave_year,
+        new Date().toISOString(),
+        row.id,
+      ],
+    );
+    await reloadExtras();
+    flash(t('personnel.saved'));
+  }
+
+  async function softDeleteLeave(leaveId: string) {
+    if (!canEdit) return;
+    await runSql(`UPDATE employee_leaves SET is_deleted=1, updated_at=? WHERE id=?`, [
+      new Date().toISOString(),
+      leaveId,
+    ]);
+    await reloadExtras();
+  }
+
+  async function addSick() {
+    if (!canEdit || !id) return;
+    const now = new Date();
+    const iso = now.toISOString();
+    const y = now.getFullYear();
+    const m = now.getMonth() + 1;
+    const rowId = crypto.randomUUID();
+    await runSql(
+      `INSERT INTO employee_sick_leaves (
+         id, employee_id, date_from, date_to, days, nature, code, details, year, month,
+         is_closed, created_at, updated_at, is_deleted, is_synced
+       ) VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,0,0)`,
+      [rowId, id, iso.slice(0, 10), iso.slice(0, 10), 1, '', '', '', y, m, iso, iso],
+    );
+    await reloadExtras();
+  }
+
+  async function saveSick(row: SickRow) {
+    if (!canEdit) return;
+    if (!row.date_from || !row.date_to) {
+      flash(t('personnel.sickNeedDates'), 'error');
+      return;
+    }
+    if (row.date_to < row.date_from) {
+      flash(t('personnel.dateRangeInvalid'), 'error');
+      return;
+    }
+    const days = row.days ?? daysBetween(row.date_from, row.date_to);
+    const ym = yearMonthFromDate(row.date_from);
+    const y = row.year ?? ym.year;
+    const m = row.month ?? ym.month;
+    await runSql(
+      `UPDATE employee_sick_leaves SET date_from=?, date_to=?, days=?, nature=?, code=?, details=?,
+        year=?, month=?, updated_at=? WHERE id=?`,
+      [
+        row.date_from,
+        row.date_to,
+        days,
+        row.nature,
+        row.code,
+        row.details,
+        y,
+        m,
+        new Date().toISOString(),
+        row.id,
+      ],
+    );
+    await reloadExtras();
+    flash(t('personnel.saved'));
+  }
+
+  async function softDeleteSick(sickId: string) {
+    if (!canEdit) return;
+    await runSql(`UPDATE employee_sick_leaves SET is_deleted=1, updated_at=? WHERE id=?`, [
+      new Date().toISOString(),
+      sickId,
+    ]);
+    await reloadExtras();
+  }
+
   const spouseDeps = deps.filter((d) => d.relation_type === 'spouse');
   const childDeps = deps.filter((d) => (d.relation_type ?? 'child') !== 'spouse');
   const isMarried = isMarriedForAllowances(worker?.marital_status);
@@ -628,6 +1031,16 @@ export function PersonnelDetailPage() {
               {t('personnel.goPayroll')}
             </Button>
           )}
+          {id && (
+            <ToolbarMenu
+              label={`${t('common.print')} ▾`}
+              items={workerPrintReports.map((r) => ({
+                id: r.kind,
+                label: t(r.labelKey),
+                onClick: () => openReport(r.kind),
+              }))}
+            />
+          )}
           <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
       }
@@ -639,6 +1052,9 @@ export function PersonnelDetailPage() {
           { id: 'identity', label: t('personnel.tabIdentity') },
           { id: 'career', label: t('personnel.tabCareer') },
           { id: 'dependents', label: t('personnel.tabFamily') },
+          { id: 'absences', label: t('personnel.tabAbsences') },
+          { id: 'leaves', label: t('personnel.tabLeaves') },
+          { id: 'sick', label: t('personnel.tabSick') },
         ]}
       />
       <div className="min-h-0 flex-1 overflow-auto p-2">
@@ -685,6 +1101,27 @@ export function PersonnelDetailPage() {
               <option value="titulaire">{t('personnel.typeTitulaire')}</option>
               <option value="contractuel">{t('personnel.typeContractuel')}</option>
             </Select>
+            <Select
+              label={t('personnel.careerState')}
+              disabled={!canEdit}
+              value={worker.career_state || 'employé'}
+              onChange={(e) => setWorker({ ...worker, career_state: e.target.value })}
+            >
+              <option value="employé">{t('personnel.careerEmploye')}</option>
+              <option value="retraité">{t('personnel.careerRetraite')}</option>
+              <option value="transféré">{t('personnel.careerTransfere')}</option>
+              <option value="mise_dispo">{t('personnel.careerMiseDispo')}</option>
+              <option value="détaché">{t('personnel.careerDetache')}</option>
+              <option value="démissioné">{t('personnel.careerDemissione')}</option>
+            </Select>
+            <TextField
+              label={t('personnel.separationDate')}
+              type="date"
+              disabled={!canEdit || (worker.career_state || 'employé') === 'employé'}
+              value={(worker.separation_date || '').replace(/\//g, '-').slice(0, 10)}
+              onChange={(e) => setWorker({ ...worker, separation_date: e.target.value || null })}
+            />
+            <p className="sm:col-span-2 text-[11px] text-ink-muted">{t('personnel.careerStateHint')}</p>
             <Select
               label={t('personnel.filiere')}
               disabled={!canEdit}
@@ -1068,6 +1505,371 @@ export function PersonnelDetailPage() {
                 <p className="text-xs text-admin-400">{t('personnel.noChildren')}</p>
               )}
             </section>
+          </div>
+        )}
+        {tab === 'absences' && (
+          <div className="space-y-2">
+            {canEdit && (
+              <Button variant="primary" onClick={() => void addAbsence()}>
+                {t('personnel.addAbsence')}
+              </Button>
+            )}
+            <p className="text-[11px] text-ink-muted">{t('personnel.ymFromDatesHint')}</p>
+            {absences.length === 0 && (
+              <div className="space-y-1">
+                <p className="text-xs text-admin-400">{t('personnel.noAbsences')}</p>
+                <p className="text-[11px] text-ink-muted">{t('personnel.noAbsencesHint')}</p>
+              </div>
+            )}
+            {absences.map((a) => (
+              <div key={a.id} className="grid gap-1.5 border border-desk bg-desk-raised p-2 sm:grid-cols-3">
+                <TextField
+                  label={t('personnel.absenceFrom')}
+                  type="date"
+                  disabled={!canEdit}
+                  value={(a.date_from || '').slice(0, 10)}
+                  onChange={(e) =>
+                    setAbsences((prev) =>
+                      prev.map((x) =>
+                        x.id === a.id ? patchAbsence(x, { date_from: e.target.value }) : x,
+                      ),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.absenceTo')}
+                  type="date"
+                  disabled={!canEdit}
+                  value={(a.date_to || '').slice(0, 10)}
+                  onChange={(e) =>
+                    setAbsences((prev) =>
+                      prev.map((x) =>
+                        x.id === a.id ? patchAbsence(x, { date_to: e.target.value }) : x,
+                      ),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.absenceDays')}
+                  type="number"
+                  disabled={!canEdit}
+                  value={String(a.days ?? '')}
+                  onChange={(e) =>
+                    setAbsences((prev) =>
+                      prev.map((x) =>
+                        x.id === a.id ? { ...x, days: Number(e.target.value) || 0 } : x,
+                      ),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.absenceYear')}
+                  type="number"
+                  disabled
+                  value={String(a.year ?? '')}
+                />
+                <TextField
+                  label={t('personnel.absenceMonth')}
+                  type="number"
+                  disabled
+                  value={String(a.month ?? '')}
+                />
+                <TextField
+                  label={t('personnel.absenceReason')}
+                  disabled={!canEdit}
+                  value={a.reason ?? ''}
+                  onChange={(e) =>
+                    setAbsences((prev) =>
+                      prev.map((x) => (x.id === a.id ? { ...x, reason: e.target.value } : x)),
+                    )
+                  }
+                />
+                {canEdit && (
+                  <div className="flex items-end justify-end gap-1.5 sm:col-span-3">
+                    <Button variant="secondary" onClick={() => void saveAbsence(a)}>
+                      {t('personnel.saveAbsence')}
+                    </Button>
+                    <Button variant="danger" onClick={() => void softDeleteAbsence(a.id)}>
+                      {t('personnel.deleteAbsence')}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {tab === 'leaves' && (
+          <div className="space-y-2">
+            {canEdit && (
+              <Button variant="primary" onClick={() => void addLeave()}>
+                {t('personnel.addLeave')}
+              </Button>
+            )}
+            <p className="text-[11px] text-ink-muted">{t('personnel.leaveAutoHint')}</p>
+            {leaves.length === 0 && (
+              <div className="space-y-1">
+                <p className="text-xs text-admin-400">{t('personnel.noLeaves')}</p>
+                <p className="text-[11px] text-ink-muted">{t('personnel.noLeavesHint')}</p>
+              </div>
+            )}
+            {leaves.map((lv) => (
+              <div key={lv.id} className="grid gap-1.5 border border-desk bg-desk-raised p-2 sm:grid-cols-3">
+                <TextField
+                  label={t('personnel.leaveType')}
+                  disabled={!canEdit}
+                  value={lv.leave_type ?? ''}
+                  onChange={(e) =>
+                    setLeaves((prev) =>
+                      prev.map((x) => (x.id === lv.id ? { ...x, leave_type: e.target.value } : x)),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.leaveNature')}
+                  disabled={!canEdit}
+                  value={lv.nature ?? ''}
+                  onChange={(e) =>
+                    setLeaves((prev) =>
+                      prev.map((x) => (x.id === lv.id ? { ...x, nature: e.target.value } : x)),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.leaveInterim')}
+                  disabled={!canEdit}
+                  value={lv.interim ?? ''}
+                  onChange={(e) =>
+                    setLeaves((prev) =>
+                      prev.map((x) => (x.id === lv.id ? { ...x, interim: e.target.value } : x)),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.absenceFrom')}
+                  type="date"
+                  disabled={!canEdit}
+                  value={(lv.date_from || '').slice(0, 10)}
+                  onChange={(e) =>
+                    setLeaves((prev) =>
+                      prev.map((x) =>
+                        x.id === lv.id ? patchLeave(x, { date_from: e.target.value }) : x,
+                      ),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.absenceTo')}
+                  type="date"
+                  disabled={!canEdit}
+                  value={(lv.date_to || '').slice(0, 10)}
+                  onChange={(e) =>
+                    setLeaves((prev) =>
+                      prev.map((x) =>
+                        x.id === lv.id ? patchLeave(x, { date_to: e.target.value }) : x,
+                      ),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.leaveYear')}
+                  type="number"
+                  disabled={!canEdit}
+                  value={String(lv.leave_year ?? '')}
+                  onChange={(e) =>
+                    setLeaves((prev) =>
+                      prev.map((x) =>
+                        x.id === lv.id
+                          ? patchLeave(x, { leave_year: Number(e.target.value) || null })
+                          : x,
+                      ),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.leaveTaken')}
+                  type="number"
+                  disabled={!canEdit}
+                  value={String(lv.days_taken ?? '')}
+                  onChange={(e) =>
+                    setLeaves((prev) =>
+                      prev.map((x) =>
+                        x.id === lv.id
+                          ? patchLeave(x, { days_taken: Number(e.target.value) || 0 })
+                          : x,
+                      ),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.leaveRemaining')}
+                  type="number"
+                  disabled
+                  value={String(lv.days_remaining ?? '')}
+                />
+                <TextField
+                  label={t('personnel.leaveTotal')}
+                  type="number"
+                  disabled={!canEdit}
+                  value={String(lv.total_days ?? '')}
+                  onChange={(e) =>
+                    setLeaves((prev) =>
+                      prev.map((x) =>
+                        x.id === lv.id
+                          ? patchLeave(x, { total_days: Number(e.target.value) || 0 })
+                          : x,
+                      ),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.leaveDebt')}
+                  type="number"
+                  disabled={!canEdit}
+                  value={String(lv.debt_years ?? '')}
+                  onChange={(e) =>
+                    setLeaves((prev) =>
+                      prev.map((x) =>
+                        x.id === lv.id ? { ...x, debt_years: Number(e.target.value) || 0 } : x,
+                      ),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.leaveAddress')}
+                  className="sm:col-span-2"
+                  disabled={!canEdit}
+                  value={lv.address_abroad ?? ''}
+                  onChange={(e) =>
+                    setLeaves((prev) =>
+                      prev.map((x) =>
+                        x.id === lv.id ? { ...x, address_abroad: e.target.value } : x,
+                      ),
+                    )
+                  }
+                />
+                {canEdit && (
+                  <div className="flex items-end justify-end gap-1.5 sm:col-span-3">
+                    <Button variant="secondary" onClick={() => void saveLeave(lv)}>
+                      {t('personnel.saveLeave')}
+                    </Button>
+                    <Button variant="danger" onClick={() => void softDeleteLeave(lv.id)}>
+                      {t('personnel.deleteLeave')}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+        {tab === 'sick' && (
+          <div className="space-y-2">
+            {canEdit && (
+              <Button variant="primary" onClick={() => void addSick()}>
+                {t('personnel.addSick')}
+              </Button>
+            )}
+            <p className="text-[11px] text-ink-muted">{t('personnel.ymFromDatesHint')}</p>
+            {sickLeaves.length === 0 && (
+              <div className="space-y-1">
+                <p className="text-xs text-admin-400">{t('personnel.noSick')}</p>
+                <p className="text-[11px] text-ink-muted">{t('personnel.noSickHint')}</p>
+              </div>
+            )}
+            {sickLeaves.map((s) => (
+              <div key={s.id} className="grid gap-1.5 border border-desk bg-desk-raised p-2 sm:grid-cols-3">
+                <TextField
+                  label={t('personnel.absenceFrom')}
+                  type="date"
+                  disabled={!canEdit}
+                  value={(s.date_from || '').slice(0, 10)}
+                  onChange={(e) =>
+                    setSickLeaves((prev) =>
+                      prev.map((x) =>
+                        x.id === s.id ? patchSick(x, { date_from: e.target.value }) : x,
+                      ),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.absenceTo')}
+                  type="date"
+                  disabled={!canEdit}
+                  value={(s.date_to || '').slice(0, 10)}
+                  onChange={(e) =>
+                    setSickLeaves((prev) =>
+                      prev.map((x) =>
+                        x.id === s.id ? patchSick(x, { date_to: e.target.value }) : x,
+                      ),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.absenceDays')}
+                  type="number"
+                  disabled={!canEdit}
+                  value={String(s.days ?? '')}
+                  onChange={(e) =>
+                    setSickLeaves((prev) =>
+                      prev.map((x) =>
+                        x.id === s.id ? { ...x, days: Number(e.target.value) || 0 } : x,
+                      ),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.absenceYear')}
+                  type="number"
+                  disabled
+                  value={String(s.year ?? '')}
+                />
+                <TextField
+                  label={t('personnel.absenceMonth')}
+                  type="number"
+                  disabled
+                  value={String(s.month ?? '')}
+                />
+                <TextField
+                  label={t('personnel.sickNature')}
+                  disabled={!canEdit}
+                  value={s.nature ?? ''}
+                  onChange={(e) =>
+                    setSickLeaves((prev) =>
+                      prev.map((x) => (x.id === s.id ? { ...x, nature: e.target.value } : x)),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.sickCode')}
+                  disabled={!canEdit}
+                  value={s.code ?? ''}
+                  onChange={(e) =>
+                    setSickLeaves((prev) =>
+                      prev.map((x) => (x.id === s.id ? { ...x, code: e.target.value } : x)),
+                    )
+                  }
+                />
+                <TextField
+                  label={t('personnel.sickDetails')}
+                  disabled={!canEdit}
+                  value={s.details ?? ''}
+                  onChange={(e) =>
+                    setSickLeaves((prev) =>
+                      prev.map((x) => (x.id === s.id ? { ...x, details: e.target.value } : x)),
+                    )
+                  }
+                />
+                {canEdit && (
+                  <div className="flex items-end justify-end gap-1.5 sm:col-span-3">
+                    <Button variant="secondary" onClick={() => void saveSick(s)}>
+                      {t('personnel.saveSick')}
+                    </Button>
+                    <Button variant="danger" onClick={() => void softDeleteSick(s.id)}>
+                      {t('personnel.deleteSick')}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            ))}
           </div>
         )}
       </div>

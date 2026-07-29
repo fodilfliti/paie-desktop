@@ -1,12 +1,21 @@
 /**
- * CCP / Trésor fixed-width ASCII virement files.
- * Ground truth: Paie_old etat10_pas.pas Button9/16 + W13_*_TXT samples.
- * Monthly paie only (PRI / Decomptes deferred).
+ * CCP / Trésor / Banques exports:
+ * - `.txt` — fixed-width ASCII virement wire (banks / CCP / Trésor ingest this).
+ * - `.xls` — SpreadsheetML workbook for human review (Excel); not a wire format.
+ * No PDF for these channels.
+ *
+ * Ground truth for TXT: Paie_old etat10_pas.pas (Button9/14/16 paie; Button10/26/28 PRI)
+ * + W13_*_TXT samples (Filetype=Fixed, Char,62). Same 62-byte layout for monthly
+ * paie and PRI (net source differs). paie_new u_cd.pas also writes `.txt` but its
+ * headers diverge from W13 — this module follows Paie_old, not paie_new.
  */
 
 import { paymentChannelOf, type PaymentChannel } from './paymentChannel';
 
 export type BankAsciiChannel = PaymentChannel;
+
+/** TXT = payment wire; Excel = review workbook (.xls SpreadsheetML). */
+export type BankExportFormat = 'txt' | 'excel';
 
 /** Legacy Paie_old debit accounts (20 chars). */
 export const DEFAULT_CCP_DEBIT = '00799999000030001239';
@@ -50,6 +59,10 @@ export interface BuildBankAsciiInput {
   /** 1–6 digit bordereau; padded to 6 (legacy Edit2). */
   bordereau: string;
   config?: Partial<BankAsciiExportConfig>;
+  /** 20 = monthly + PRI BANQUE/TRESOR; 12 = legacy PRI CCP (Button10). */
+  accountWidth?: 12 | 20;
+  /** Optional filename tag e.g. "PRI". */
+  filenameSuffix?: string;
 }
 
 export interface BuildBankAsciiResult {
@@ -111,6 +124,15 @@ export function padAccount20(account: string): string {
   return cleaned.padStart(20, '0');
 }
 
+/**
+ * Legacy PRI CCP detail pads to 12 only (Button10); if already ≥12, left as-is.
+ */
+export function padAccount12(account: string): string {
+  const cleaned = stripAccountSpaces(account);
+  if (cleaned.length >= 12) return cleaned;
+  return cleaned.padStart(12, '0');
+}
+
 /** Pad/trunc to 27 (legacy NOM PRENOM — preserve internal spacing). */
 export function padName27(fullName: string): string {
   let name = String(fullName ?? '').trimEnd();
@@ -133,6 +155,12 @@ export function moisAnnee(year: number, month: number): string {
   return `${String(m).padStart(2, '0')}${y}`;
 }
 
+/** Calendar month used in PRI ASCII header (end of trimestre). */
+export function priQuarterEndMonth(quarter: number): number {
+  const q = Math.min(4, Math.max(1, Math.trunc(quarter)));
+  return q * 3;
+}
+
 export function buildHeaderLine(opts: {
   debitAccount: string;
   totalNet: number;
@@ -151,8 +179,12 @@ export function buildHeaderLine(opts: {
   return `*${debit}${amount}${count}${period}${org}${bord}0`;
 }
 
-export function buildDetailLine(row: BankAsciiRow): string {
-  const account = padAccount20(row.account);
+export function buildDetailLine(
+  row: BankAsciiRow,
+  opts?: { accountWidth?: 12 | 20 },
+): string {
+  const width = opts?.accountWidth ?? 20;
+  const account = width === 12 ? padAccount12(row.account) : padAccount20(row.account);
   const amount = formatAmountCents13(row.net);
   const name = padName27(row.fullName);
   return `*${account}${amount}${name}1`;
@@ -162,51 +194,96 @@ export function bankAsciiFilename(
   ordonnateurCode: string,
   bordereau: string,
   year: number,
+  suffix = '',
+): string {
+  return bankExportFilename(ordonnateurCode, bordereau, year, suffix, 'txt');
+}
+
+export function bankExportFilename(
+  ordonnateurCode: string,
+  bordereau: string,
+  year: number,
+  suffix = '',
+  format: BankExportFormat = 'txt',
 ): string {
   const org = normalizeOrdonnateur(ordonnateurCode);
   const bordInt = parseInt(padBordereau6(bordereau), 10) || 0;
-  return `${org}_${bordInt}_${Math.trunc(year)}.txt`;
+  const mid = suffix ? `_${suffix}` : '';
+  const ext = format === 'excel' ? 'xls' : 'txt';
+  return `${org}_${bordInt}_${Math.trunc(year)}${mid}.${ext}`;
 }
 
-/**
- * Build CCP or Trésor ASCII file. Skips net≤0 or empty account;
- * header totals match included rows only.
- */
-export function buildBankAsciiFile(input: BuildBankAsciiInput): BuildBankAsciiResult {
-  const cfg: BankAsciiExportConfig = {
+function resolveExportConfig(
+  partial?: Partial<BankAsciiExportConfig>,
+): BankAsciiExportConfig {
+  return {
     ...DEFAULT_BANK_ASCII_CONFIG,
-    ...input.config,
-    ccpDebit: padAccount20(input.config?.ccpDebit ?? DEFAULT_CCP_DEBIT),
-    tresorDebit: padAccount20(input.config?.tresorDebit ?? DEFAULT_TRESOR_DEBIT),
+    ...partial,
+    ccpDebit: padAccount20(partial?.ccpDebit ?? DEFAULT_CCP_DEBIT),
+    tresorDebit: padAccount20(partial?.tresorDebit ?? DEFAULT_TRESOR_DEBIT),
     ordonnateurCode: normalizeOrdonnateur(
-      input.config?.ordonnateurCode ?? DEFAULT_ORDONNATEUR_CODE,
+      partial?.ordonnateurCode ?? DEFAULT_ORDONNATEUR_CODE,
     ),
   };
-  const debit =
-    input.channel === 'CCP'
-      ? cfg.ccpDebit
-      : input.channel === 'TRESOR'
-        ? cfg.tresorDebit
-        : padAccount20(input.config?.tresorDebit ?? DEFAULT_BANKS_DEBIT);
-  const bordereau = padBordereau6(input.bordereau);
+}
 
+function debitForChannel(
+  channel: BankAsciiChannel,
+  cfg: BankAsciiExportConfig,
+): string {
+  if (channel === 'CCP') return cfg.ccpDebit;
+  if (channel === 'TRESOR') return cfg.tresorDebit;
+  return padAccount20(cfg.tresorDebit || DEFAULT_BANKS_DEBIT);
+}
+
+function selectIncludedRows(rows: BankAsciiRow[]): {
+  includedRows: BankAsciiRow[];
+  skipped: number;
+  totalNet: number;
+} {
   const includedRows: BankAsciiRow[] = [];
   let skipped = 0;
-  for (const row of input.rows) {
+  for (const row of rows) {
     const account = stripAccountSpaces(row.account);
     const net = Number(row.net);
     if (!account || !Number.isFinite(net) || net <= 0) {
       skipped += 1;
       continue;
     }
-    includedRows.push({
-      account,
-      net,
-      fullName: row.fullName,
-    });
+    includedRows.push({ account, net, fullName: row.fullName });
   }
-
   const totalNet = includedRows.reduce((s, r) => s + r.net, 0);
+  return { includedRows, skipped, totalNet };
+}
+
+function xmlEscape(value: string): string {
+  return String(value ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function excelStringCell(value: string): string {
+  return `<Cell><Data ss:Type="String">${xmlEscape(value)}</Data></Cell>`;
+}
+
+function excelNumberCell(value: number): string {
+  const n = Number.isFinite(value) ? value : 0;
+  return `<Cell><Data ss:Type="Number">${n}</Data></Cell>`;
+}
+
+/**
+ * Build CCP / Trésor / Banques ASCII file. Skips net≤0 or empty account;
+ * header totals match included rows only.
+ */
+export function buildBankAsciiFile(input: BuildBankAsciiInput): BuildBankAsciiResult {
+  const cfg = resolveExportConfig(input.config);
+  const debit = debitForChannel(input.channel, cfg);
+  const bordereau = padBordereau6(input.bordereau);
+  const accountWidth = input.accountWidth ?? 20;
+  const { includedRows, skipped, totalNet } = selectIncludedRows(input.rows);
+
   const header = buildHeaderLine({
     debitAccount: debit,
     totalNet,
@@ -216,16 +293,212 @@ export function buildBankAsciiFile(input: BuildBankAsciiInput): BuildBankAsciiRe
     ordonnateurCode: cfg.ordonnateurCode,
     bordereau,
   });
-  const details = includedRows.map(buildDetailLine);
+  const details = includedRows.map((r) => buildDetailLine(r, { accountWidth }));
   const lines = [header, ...details];
   const text = `${lines.join('\r\n')}\r\n`;
 
   return {
     text,
-    filename: bankAsciiFilename(cfg.ordonnateurCode, bordereau, input.year),
+    filename: bankExportFilename(
+      cfg.ordonnateurCode,
+      bordereau,
+      input.year,
+      input.filenameSuffix ?? '',
+      'txt',
+    ),
     included: includedRows.length,
     skipped,
     totalNet,
     lines,
   };
+}
+
+/**
+ * Human-readable Excel workbook (SpreadsheetML `.xls`) — same row filter as TXT.
+ * Not accepted by payment systems; use TXT for virement upload.
+ */
+export function buildBankExcelFile(input: BuildBankAsciiInput): BuildBankAsciiResult {
+  const cfg = resolveExportConfig(input.config);
+  const debit = debitForChannel(input.channel, cfg);
+  const bordereau = padBordereau6(input.bordereau);
+  const accountWidth = input.accountWidth ?? 20;
+  const { includedRows, skipped, totalNet } = selectIncludedRows(input.rows);
+  const period = moisAnnee(input.year, input.month);
+
+  const metaRows: string[] = [
+    `<Row>${excelStringCell('Canal')}${excelStringCell(input.channel)}</Row>`,
+    `<Row>${excelStringCell('Compte debit')}${excelStringCell(debit)}</Row>`,
+    `<Row>${excelStringCell('Periode MMYYYY')}${excelStringCell(period)}</Row>`,
+    `<Row>${excelStringCell('Ordonnateur')}${excelStringCell(cfg.ordonnateurCode)}</Row>`,
+    `<Row>${excelStringCell('Bordereau')}${excelStringCell(bordereau)}</Row>`,
+    `<Row>${excelStringCell('Total')}${excelNumberCell(totalNet)}</Row>`,
+    `<Row>${excelStringCell('Lignes')}${excelNumberCell(includedRows.length)}</Row>`,
+    `<Row></Row>`,
+    `<Row>${excelStringCell('Compte')}${excelStringCell('Nom')}${excelStringCell('Montant')}</Row>`,
+  ];
+
+  const detailRows = includedRows.map((r) => {
+    const account =
+      accountWidth === 12 ? padAccount12(r.account) : padAccount20(r.account);
+    return `<Row>${excelStringCell(account)}${excelStringCell(r.fullName.trim())}${excelNumberCell(r.net)}</Row>`;
+  });
+
+  const sheetName = xmlEscape(
+    input.filenameSuffix ? `${input.channel}_${input.filenameSuffix}` : input.channel,
+  );
+  const text = `<?xml version="1.0"?>
+<?mso-application progid="Excel.Sheet"?>
+<Workbook xmlns="urn:schemas-microsoft-com:office:spreadsheet"
+ xmlns:ss="urn:schemas-microsoft-com:office:spreadsheet">
+ <Worksheet ss:Name="${sheetName}">
+  <Table>
+${[...metaRows, ...detailRows].map((r) => `   ${r}`).join('\n')}
+  </Table>
+ </Worksheet>
+</Workbook>
+`;
+
+  return {
+    text,
+    filename: bankExportFilename(
+      cfg.ordonnateurCode,
+      bordereau,
+      input.year,
+      input.filenameSuffix ?? '',
+      'excel',
+    ),
+    included: includedRows.length,
+    skipped,
+    totalNet,
+    lines: [],
+  };
+}
+
+/** Build monthly export as TXT (wire) or Excel (review). */
+export function buildBankExportFile(
+  input: BuildBankAsciiInput & { format: BankExportFormat },
+): BuildBankAsciiResult {
+  return input.format === 'excel' ? buildBankExcelFile(input) : buildBankAsciiFile(input);
+}
+
+/**
+ * PRI / rendement ASCII — same W13 wire as monthly; amounts are net_pri (rendement net).
+ * Header period = end month of trimestre (Q1→03 … Q4→12).
+ * CCP detail uses legacy 12-pad (Button10); TRESOR/BANKS use 20 (Button28/26).
+ */
+export function buildPriAsciiFile(input: {
+  channel: BankAsciiChannel;
+  rows: BankAsciiRow[];
+  year: number;
+  quarter: number;
+  bordereau: string;
+  config?: Partial<BankAsciiExportConfig>;
+}): BuildBankAsciiResult {
+  return buildBankAsciiFile({
+    channel: input.channel,
+    rows: input.rows,
+    year: input.year,
+    month: priQuarterEndMonth(input.quarter),
+    bordereau: input.bordereau,
+    config: input.config,
+    accountWidth: input.channel === 'CCP' ? 12 : 20,
+    filenameSuffix: 'PRI',
+  });
+}
+
+export function buildPriExcelFile(input: {
+  channel: BankAsciiChannel;
+  rows: BankAsciiRow[];
+  year: number;
+  quarter: number;
+  bordereau: string;
+  config?: Partial<BankAsciiExportConfig>;
+}): BuildBankAsciiResult {
+  return buildBankExcelFile({
+    channel: input.channel,
+    rows: input.rows,
+    year: input.year,
+    month: priQuarterEndMonth(input.quarter),
+    bordereau: input.bordereau,
+    config: input.config,
+    accountWidth: input.channel === 'CCP' ? 12 : 20,
+    filenameSuffix: 'PRI',
+  });
+}
+
+/** Build PRI export as TXT (wire) or Excel (review). */
+export function buildPriExportFile(
+  input: {
+    channel: BankAsciiChannel;
+    rows: BankAsciiRow[];
+    year: number;
+    quarter: number;
+    bordereau: string;
+    config?: Partial<BankAsciiExportConfig>;
+    format: BankExportFormat;
+  },
+): BuildBankAsciiResult {
+  return input.format === 'excel'
+    ? buildPriExcelFile(input)
+    : buildPriAsciiFile(input);
+}
+
+/**
+ * Settlement Décomptes ASCII — same W13 as monthly; amounts = stored decompte net.
+ * CCP pad-12 (Button11); TRESOR/BANKS pad-20 (Button29/27). Filename tag DEC.
+ */
+export function buildSettlementDecompteAsciiFile(input: {
+  channel: BankAsciiChannel;
+  rows: BankAsciiRow[];
+  year: number;
+  month: number;
+  bordereau: string;
+  config?: Partial<BankAsciiExportConfig>;
+}): BuildBankAsciiResult {
+  return buildBankAsciiFile({
+    channel: input.channel,
+    rows: input.rows,
+    year: input.year,
+    month: input.month,
+    bordereau: input.bordereau,
+    config: input.config,
+    accountWidth: input.channel === 'CCP' ? 12 : 20,
+    filenameSuffix: 'DEC',
+  });
+}
+
+export function buildSettlementDecompteExcelFile(input: {
+  channel: BankAsciiChannel;
+  rows: BankAsciiRow[];
+  year: number;
+  month: number;
+  bordereau: string;
+  config?: Partial<BankAsciiExportConfig>;
+}): BuildBankAsciiResult {
+  return buildBankExcelFile({
+    channel: input.channel,
+    rows: input.rows,
+    year: input.year,
+    month: input.month,
+    bordereau: input.bordereau,
+    config: input.config,
+    accountWidth: input.channel === 'CCP' ? 12 : 20,
+    filenameSuffix: 'DEC',
+  });
+}
+
+export function buildSettlementDecompteExportFile(
+  input: {
+    channel: BankAsciiChannel;
+    rows: BankAsciiRow[];
+    year: number;
+    month: number;
+    bordereau: string;
+    config?: Partial<BankAsciiExportConfig>;
+    format: BankExportFormat;
+  },
+): BuildBankAsciiResult {
+  return input.format === 'excel'
+    ? buildSettlementDecompteExcelFile(input)
+    : buildSettlementDecompteAsciiFile(input);
 }

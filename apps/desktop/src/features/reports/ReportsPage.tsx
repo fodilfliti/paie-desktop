@@ -1,16 +1,75 @@
 import { useTranslation } from 'react-i18next';
 import { PageFrame } from '../../components/ui';
 import { useAuth } from '../auth/types';
+import { usePayrollReport } from '../payroll/PayrollReportProvider';
+import type { PayrollReportKind } from '../payroll/payrollReports';
+import type { PersonnelReportKind } from '../personnel/personnelReports';
 import { REPORT_CATALOG } from './catalog';
 
 export { REPORT_CATALOG } from './catalog';
 export type { ReportItem } from './catalog';
 
+const CATALOG_TO_KIND: Partial<Record<string, PayrollReportKind>> = {
+  paie_mensuelle: 'print-bulletin',
+  paie_all: 'print-bulletin-all',
+  paie_global: 'print-paie-global',
+  paie_tresor: 'print-paie-list',
+  cnas: 'print-cnas',
+  mandat: 'print-mandat',
+  decompte_adm: 'print-decompte',
+  decompte_tec: 'print-decompte',
+  decompte_cont: 'print-decompte',
+  payslip: 'print-bulletin',
+  bank_list: 'print-compte-emp',
+  af: 'print-allocation',
+  prelev: 'print-prelevements',
+};
+
+const CATALOG_TO_PERSONNEL: Partial<Record<string, PersonnelReportKind>> = {
+  attestation: 'print-attestation',
+  experience: 'print-experience',
+  list_tit: 'print-list-tit',
+  list_cont: 'print-list-cont',
+  employe: 'print-fiche-employe',
+  absence: 'print-list-absence',
+  conge: 'print-conge',
+  maladie: 'print-liste-maladie',
+  retraite: 'print-liste-retraite',
+  service: 'print-list-service',
+  grade: 'print-list-grade',
+  ps: 'print-list-ps',
+};
+
 export function ReportsPage() {
   const { t, i18n } = useTranslation();
-  const { go } = useAuth();
+  const { go, canAccess } = useAuth();
+  const { openPayrollReport, openRendementReport, openPersonnelReport } =
+    usePayrollReport();
   const groups = [...new Set(REPORT_CATALOG.map((r) => r.group))];
   const ar = i18n.language === 'ar';
+
+  function openCatalog(id: string) {
+    if (id === 'mandat_pri') {
+      openRendementReport('print-mandat-pri');
+      return;
+    }
+    if (id === 'rendement') {
+      openRendementReport('print-rendement-list');
+      return;
+    }
+    const personnelKind = CATALOG_TO_PERSONNEL[id];
+    if (personnelKind) {
+      openPersonnelReport(personnelKind);
+      return;
+    }
+    const kind = CATALOG_TO_KIND[id];
+    if (kind) {
+      openPayrollReport(kind);
+      return;
+    }
+    if (canAccess('payroll')) go({ page: 'payroll' });
+  }
+
   return (
     <PageFrame title={t('reports.title')} subtitle={t('reports.subtitle')}>
       <div className="min-h-0 flex-1 overflow-auto rounded-sm border border-strong bg-desk-raised text-xs shadow-sm">
@@ -31,17 +90,21 @@ export function ReportsPage() {
                   <tr key={r.id} className="border-b border-desk desk-row hover:bg-row-hover">
                     <td className="px-2 py-0.5 text-ink">
                       {ar ? r.name_ar : r.name_fr}
-                      <div className="text-[10px] text-ink-muted">{r.legacyFr3}</div>
+                      {i18n.exists(`reports.hint_${r.id}`) ? (
+                        <div className="mt-0.5 text-[10px] font-normal text-ink-muted">
+                          {t(`reports.hint_${r.id}`)}
+                        </div>
+                      ) : null}
                     </td>
                     <td className="w-36 px-2 text-end text-ink-muted">
                       {r.status === 'ready' ? (
                         <button
                           type="button"
                           className="text-navy underline hover:no-underline"
-                          onClick={() => go({ page: 'payroll' })}
-                          title={t('reports.readyFromSlip')}
+                          onClick={() => openCatalog(r.id)}
+                          title={t('payroll.runReport')}
                         >
-                          {t('reports.readyFromSlip')}
+                          {t('payroll.runReport')}
                         </button>
                       ) : (
                         t('reports.soon')

@@ -10,6 +10,11 @@ export const MIGRATIONS = [
   { version: 9, name: '009_org_header_settings', file: '009_org_header_settings.sql' },
   { version: 10, name: '010_fix_service_ar_names', file: '010_fix_service_ar_names.sql' },
   { version: 11, name: '011_bank_ascii_export_settings', file: '011_bank_ascii_export_settings.sql' },
+  { version: 12, name: '012_decomptes', file: '012_decomptes.sql' },
+  { version: 13, name: '013_attestation_seq', file: '013_attestation_seq.sql' },
+  { version: 14, name: '014_hr_leaves_career', file: '014_hr_leaves_career.sql' },
+  { version: 15, name: '015_sick_leaves', file: '015_sick_leaves.sql' },
+  { version: 16, name: '016_sync_outbox_envelope', file: '016_sync_outbox_envelope.sql' },
 ] as const;
 
 export type MigrationMeta = (typeof MIGRATIONS)[number];

@@ -15,7 +15,7 @@ Use this file at the start of **any new chat** (especially small tasks). Read it
 | Shell | Tauri v2 (Rust) |
 | UI | React + TypeScript + Tailwind |
 | Local DB | SQLite + SQLCipher |
-| Sync | Node Express + PostgreSQL (cPanel) — `apps/server` not built yet |
+| Sync | Node Express + PostgreSQL — `apps/server` (ciphertext envelopes + HMAC) |
 | Crypto | AES-256-GCM client-side; OS keyring for master key |
 | Local DB (Tauri) | rusqlite bundled (+ optional SQLCipher feature); keyring holds DB key |
 | PKs | UUID v4 + `created_at`, `updated_at`, `is_deleted`, `is_synced` |
@@ -35,7 +35,7 @@ paie-desktop/
 1. UI CRUD → **SQLite first** (never block UI on network).
 2. **Do not copy** legacy `paie_new` / `Paie_old` schemas — modern 3NF only.
 3. Legacy apps = **formulas + seeds + print benchmarks**, not schema templates.
-4. Encrypt money/bank fields + avatars **before** outbox/HTTP.
+4. Encrypt **full-row sync envelopes** (AES-GCM) before outbox/HTTP; local money/bank `*_enc` fields remain for local at-rest.
 5. Sync API must use **HMAC-SHA256** + timestamp.
 6. Default language **Arabic RTL**; French LTR supported.
 7. Roles: `admin` | `accountant` | `personnel` (+ hidden super admin).
@@ -47,15 +47,14 @@ paie-desktop/
 
 | Mode | Meaning |
 |------|---------|
-| `standalone` | No cloud; local / USB backup only |
+| `standalone` | No cloud; local backup (USB `.db` + same E2EE/keyring keys on each PC) |
 | `cloud_pending` | Local + outbox; sync off until server ready |
 | `cloud_active` | Push/pull to Express+PG |
 | `lan_hub` | Deferred |
 
-Switch via `VITE_OJOR_DEPLOY_MODE` in `apps/desktop/.env` (server: `OJOR_DEPLOY_MODE`).  
+Switch via `VITE_OJOR_DEPLOY_MODE` in `apps/desktop/.env` (default **`standalone`**; server: `OJOR_DEPLOY_MODE`).  
 Runtime override: hidden admin → `app_settings`. Precedence: admin → keyring → env → defaults.  
-Templates: `paie-desktop/.env.example`, `apps/desktop/.env.example`, `apps/server/.env.example`.  
-Reader: `apps/desktop/src/config/env.ts` + `packages/shared/src/config/deployment.ts`.
+Backup: Admin → deployment settings (Tauri). Field crypto: AES-GCM `v1.` when keyring available. USB restore on another PC needs the same E2EE key (keyring does not travel with `.db`).
 
 ## Domain facts already decided
 
@@ -65,6 +64,7 @@ Reader: `apps/desktop/src/config/env.ts` + `packages/shared/src/config/deploymen
 - AF = 300 DA/child; SU = 5.50 / 800; majoration = 11.25 × min(n,3).
 - Payment methods seeded: CCP, BEA, BDL, BNA, CNEP, ORDER, TRESOR…  
 - **List filters:** 3 channels only — CCP | TRESOR (incl. ORDER) | BANKS (all other banks).
+- **CCP / Trésor / Banques export** — user picks **TXT** (payment wire, 62-byte W13) or **Excel** (`.xls` SpreadsheetML review). No PDF. Desktop TXT matches Paie_old; Excel is for accountants, not bank upload. Print `.fr3` lists are separate.
 - Schema/seeds: `packages/shared/db/migrations/`.
 - Never wipe PC DB when server appears — bootstrap upload outbox.
 
@@ -74,11 +74,15 @@ Reader: `apps/desktop/src/config/env.ts` + `packages/shared/src/config/deploymen
 - **UI:** Login dialog + RBAC + idle lock + NavigationView + CommandBar + StatusBar + shared `components/ui`. See [`DESIGN.md`](./DESIGN.md) and skill `.cursor/skills/windows-desktop-ui/`.
 - **Modules:** Home, Personnel (master–detail), Payroll, References, Reports catalog, Admin.
 - **DB:** Tauri → `%APPDATA%\dz.wilaya.ojordesk\ojordesk.db`. Browser → sql.js WASM.
-- **Next:** BANQUE/PRI ASCII; remaining print reports / calibration; field E2EE replace `encodeDev`.
+- **Next (if requested):** optional sync of `users`/RBAC, `lan_hub`, conflict UI, NSIS installer.
+- **Cloud sync P5:** encrypt-all sync envelope; `features/sync/` + `apps/server` Express/PG; Admin sync controls when not standalone.
 - Payroll slip detail + accountant adjustments (jours / mutuelle / OS / الحسم) shipped — migration `006`.
 - **Print:** تفصيل الحساب (adm/tec/cont) from payslip — `decompte.ts` + print button.
-- **Export:** CCP / Trésor monthly ASCII (P8) — `bankAsciiExport.ts` + payroll Export buttons.
-- **DB:** Tauri SQLCipher + OS keyring (`rusqlite`); browser sql.js unencrypted.
+- **Export:** CCP / Trésor / Banques ASCII `.txt` or Excel `.xls` (monthly + PRI) — format picker in export dialog / rendement menu.
+- **Print/export dual entry:** MenuBar **Paie** + Payroll **Print/Export ▾** both open `ReportOptionsDialog` (month, channel, locale, bordereau per report). Rendement same pattern with **quarter** fields (`rendementReports.ts`). See `payrollReports.ts` + `PayrollReportProvider`.
+- **Personnel dual entry:** MenuBar **Personnel** + worker detail **Print ▾** + catalog HR → `openPersonnelReport` (Phase A+B: attestation / expérience / lists / fiche / absences / congé).
+- **A3 paie list:** screen page box 400×277mm; print `@page` A3 landscape + 10mm (FR3); on-screen A3 hint.
+- **DB:** Tauri SQLCipher + OS keyring (`rusqlite`); browser sql.js unencrypted. Migrations through **014**.
 - Run: `npm run tauri:dev` (or `npm run dev`). Demo: `personnel` / `CHANGE_ME_personnel`.
 
 ## Where to look (by task)
@@ -99,7 +103,9 @@ Reader: `apps/desktop/src/config/env.ts` + `packages/shared/src/config/deploymen
 | Run / verify UI | `npm run dev` in `paie-desktop` |
 | Schema change | `packages/shared/db/migrations/` |
 | Payroll formulas | `packages/shared/src/payroll/engine.ts` |
-| CCP/Trésor ASCII | `packages/shared/src/payroll/bankAsciiExport.ts` |
+| CCP/Trésor/Banques ASCII `.txt` | `packages/shared/src/payroll/bankAsciiExport.ts` + `apps/desktop/src/features/export/saveTextFile.ts` |
+| Payroll print/export (MenuBar + toolbar) | `features/payroll/payrollReports.ts`, `runPayrollReport.ts`, `PayrollReportProvider.tsx`, `components/ui/ReportOptionsDialog.tsx` |
+| Personnel / HR prints | `features/personnel/personnelReports.ts`, `runPersonnelReport.ts`, `packages/shared/src/personnel/` |
 | Local DB open | `apps/desktop/src/db/client.ts` |
 | UI feature | `apps/desktop/src/features/{auth,shell,home,personnel,payroll,references,reports,admin}/` |
 | UI design / Windows look | `DESIGN.md` + `.cursor/skills/windows-desktop-ui/SKILL.md` |

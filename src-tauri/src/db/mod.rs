@@ -50,11 +50,31 @@ fn generate_hex_key_32() -> Result<String, String> {
 
 /// Get existing password or create a new 32-byte hex secret in the OS keyring.
 fn get_or_create_secret(account: &str) -> Result<(String, bool), String> {
+    get_or_create_secret_with_preferred(account, None)
+}
+
+fn validate_hex_key_32(hex: &str) -> Option<String> {
+    let clean = hex.trim().trim_start_matches("0x").trim_start_matches("0X");
+    if clean.len() == 64 && clean.chars().all(|c| c.is_ascii_hexdigit()) {
+        Some(clean.to_ascii_lowercase())
+    } else {
+        None
+    }
+}
+
+/// Get existing secret or create one (optionally seeded from preferred 64-char hex).
+fn get_or_create_secret_with_preferred(
+    account: &str,
+    preferred_hex: Option<&str>,
+) -> Result<(String, bool), String> {
     let e = entry(account)?;
     match e.get_password() {
-        Ok(p) if !p.trim().is_empty() => Ok((p, false)),
+        Ok(p) if !p.trim().is_empty() => Ok((p.trim().to_string(), false)),
         _ => {
-            let key = generate_hex_key_32()?;
+            let key = match preferred_hex.and_then(validate_hex_key_32) {
+                Some(k) => k,
+                None => generate_hex_key_32()?,
+            };
             e.set_password(&key)
                 .map_err(|e| format!("keyring set ({account}): {e}"))?;
             Ok((key, true))
@@ -174,9 +194,12 @@ pub fn keyring_status(app: AppHandle, state: State<'_, DbState>) -> KeyringStatu
     }
 }
 
+/// Return E2EE master key hex. On first create, optional `preferredHex` (64 hex chars)
+/// seeds the keyring so desktop matches `VITE_OJOR_E2EE_MASTER_KEY_HEX`.
 #[tauri::command]
-pub fn keyring_get_or_create_e2ee_key() -> Result<String, String> {
-    let (key, _) = get_or_create_secret(E2EE_KEY_ACCOUNT)?;
+pub fn keyring_get_or_create_e2ee_key(preferred_hex: Option<String>) -> Result<String, String> {
+    let preferred = preferred_hex.as_deref();
+    let (key, _) = get_or_create_secret_with_preferred(E2EE_KEY_ACCOUNT, preferred)?;
     Ok(key)
 }
 
@@ -237,4 +260,80 @@ pub fn db_select(
         }
         Ok(out)
     })
+}
+
+/// Consistent snapshot via `VACUUM INTO` (safe while DB is open).
+#[tauri::command]
+pub fn db_backup(
+    app: AppHandle,
+    state: State<'_, DbState>,
+    dest_path: String,
+) -> Result<(), String> {
+    let dest = dest_path.trim();
+    if dest.is_empty() {
+        return Err("dest_path empty".into());
+    }
+    if let Some(parent) = std::path::Path::new(dest).parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent).map_err(|e| format!("create dest dir: {e}"))?;
+        }
+    }
+    // Remove existing target so VACUUM INTO does not fail on overwrite.
+    if std::path::Path::new(dest).exists() {
+        std::fs::remove_file(dest).map_err(|e| format!("remove existing backup: {e}"))?;
+    }
+    let escaped = dest.replace('\'', "''");
+    with_conn(&state, &app, |conn| {
+        conn.execute_batch(&format!("VACUUM INTO '{escaped}';"))
+            .map_err(|e| format!("VACUUM INTO: {e}"))?;
+        Ok(())
+    })
+}
+
+/// Replace live DB with a backup file. Closes the connection; next query reopens.
+#[tauri::command]
+pub fn db_restore(app: AppHandle, state: State<'_, DbState>, source_path: String) -> Result<(), String> {
+    let source = source_path.trim();
+    if source.is_empty() {
+        return Err("source_path empty".into());
+    }
+    if !std::path::Path::new(source).is_file() {
+        return Err(format!("backup file not found: {source}"));
+    }
+    let dest = db_path(&app)?;
+
+    {
+        let mut guard = state
+            .conn
+            .lock()
+            .map_err(|_| "DB lock poisoned".to_string())?;
+        *guard = None; // drop live connection before overwrite
+    }
+
+    let stamp = chrono_like_stamp();
+    if dest.exists() {
+        let safety = dest.with_extension(format!("pre-restore-{stamp}.db"));
+        std::fs::copy(&dest, &safety).map_err(|e| format!("safety copy: {e}"))?;
+    }
+
+    std::fs::copy(source, &dest).map_err(|e| format!("restore copy: {e}"))?;
+
+    // Verify the restored file opens.
+    let (key, _) = get_or_create_secret(DB_KEY_ACCOUNT)?;
+    let conn = open_connection(&dest, &key)?;
+    let mut guard = state
+        .conn
+        .lock()
+        .map_err(|_| "DB lock poisoned".to_string())?;
+    *guard = Some(conn);
+    Ok(())
+}
+
+fn chrono_like_stamp() -> String {
+    use std::time::{SystemTime, UNIX_EPOCH};
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
+    format!("{secs}")
 }

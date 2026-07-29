@@ -10,10 +10,10 @@ import crypto from 'node:crypto';
 import initSqlJs, { type Database } from 'sql.js';
 import {
   applyLegacyBundle,
-  encodeDevField,
   type IdMapEntry,
   type ImportMode,
 } from '../../packages/shared/src/legacy/index.ts';
+import { createCliEncodeField } from './encodeFieldForCli.ts';
 import { fetchLegacyViaSqlcmd } from './fetchSqlcmd.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -218,7 +218,7 @@ export async function runPull(opts: {
       loadMap: () => loadMap(db),
       ctxExtras: {
         ...resolvers,
-        encodeField: encodeDevField,
+        encodeField: await createCliEncodeField(),
         anonymize: opts.anonymize,
       },
     },

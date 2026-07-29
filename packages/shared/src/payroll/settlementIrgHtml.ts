@@ -1,0 +1,106 @@
+/**
+ * HTML for settlement IRG recap (QRIRG_Decomptes) — A4 portrait.
+ */
+import type { SettlementIrgDocument } from './settlementIrg';
+import { settlementIrgLabels } from './settlementIrg';
+import type { DocumentLocale } from './decompteHtml';
+import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
+
+function esc(s: string): string {
+  return s
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+}
+
+function fmtDa(n: number): string {
+  if (!Number.isFinite(n)) return '';
+  return n.toLocaleString('fr-DZ', {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
+}
+
+function docPageHtml(
+  doc: SettlementIrgDocument,
+  locale: DocumentLocale,
+  pageBreak: boolean,
+): string {
+  const fr = locale === 'fr';
+  const L = settlementIrgLabels(locale);
+  const republic = fr ? doc.org.republic_fr : doc.org.republic_ar;
+  const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
+  const office = fr ? doc.org.office_fr : doc.org.office_ar;
+  const place = fr ? doc.org.place_fr : doc.org.place_ar;
+  const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
+  const mode = fr ? doc.paymentMode_fr : doc.paymentMode_ar;
+  const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
+  const period = `${String(doc.month).padStart(2, '0')}/${doc.year}`;
+
+  return `<section class="page${pageBreak ? ' break' : ''}">
+  <header class="hdr">
+    <div>${esc(republic)}</div>
+    <div>${esc(ministry)}</div>
+    <div>${esc(office)}</div>
+    <div class="wilaya">${esc(place)}</div>
+  </header>
+  <h1>${esc(L.title)}</h1>
+  <div class="sub">${esc(L.subtitle)}</div>
+  <div class="meta">
+    <div><strong>${esc(employees)}</strong></div>
+    <div><strong>${esc(mode)}</strong></div>
+    <div><span class="lab">${esc(L.period)}</span> <strong>${esc(period)}</strong></div>
+    <div><strong>${esc(doc.ordonnateurCode)}</strong></div>
+    <div>${esc(doc.printDate)}</div>
+  </div>
+  <div class="amounts">
+    <div class="row"><span>${esc(L.headcount)}</span><strong>${doc.headcount}</strong></div>
+    <div class="row tot"><span>${esc(L.irgAmount)}</span><strong>${esc(fmtDa(doc.totalIrg))}</strong></div>
+    ${amountWordsLineHtml(L.amountInWordsPrefix, words, fr ? 'fr' : 'ar', esc)}
+  </div>
+  <footer>${esc(L.ordonnateurSign)}</footer>
+  <div class="ch">${esc(doc.channel)}</div>
+</section>`;
+}
+
+export function buildSettlementIrgHtml(
+  docs: SettlementIrgDocument | SettlementIrgDocument[],
+  locale: DocumentLocale = 'ar',
+): string {
+  const list = Array.isArray(docs) ? docs : [docs];
+  const dir = locale === 'ar' ? 'rtl' : 'ltr';
+  const pages = list.map((d, i) => docPageHtml(d, locale, i > 0)).join('\n');
+  return `<!DOCTYPE html>
+<html lang="${locale}" dir="${dir}">
+<head>
+<meta charset="utf-8"/>
+<title>${locale === 'fr' ? 'IRG décomptes' : 'Recape IRG — تسوية'}</title>
+<style>
+@page { size: A4 portrait; margin: 10mm; }
+* { box-sizing: border-box; }
+body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size: 11pt; color: #000; }
+.page { max-width: 190mm; margin: 0 auto; padding: 4mm; min-height: 240mm; }
+.page.break { page-break-before: always; }
+.hdr { margin-bottom: 4mm; line-height: 1.35; }
+.wilaya { font-weight: 700; margin-top: 2mm; }
+h1 { margin: 0; font-size: 16pt; text-align: center; }
+.sub { text-align: center; margin-bottom: 4mm; color: #333; }
+.meta {
+  display: flex; flex-wrap: wrap; gap: 3mm 8mm;
+  border: 1px solid #222; padding: 2mm 3mm; margin-bottom: 6mm;
+}
+.meta .lab { color: #444; margin-inline-end: 2mm; }
+.amounts { border: 1px solid #222; padding: 4mm; }
+.row { display: flex; justify-content: space-between; margin: 2mm 0; }
+.row.tot { font-size: 12pt; font-weight: 700; border-top: 1px solid #222; padding-top: 2mm; margin-top: 3mm; }
+footer { margin-top: 12mm; text-align: end; }
+.ch { margin-top: 8mm; font-size: 9pt; color: #666; }
+${AMOUNT_WORDS_CSS}
+</style>
+</head>
+<body>
+${pages}
+</body>
+</html>`;
+}
