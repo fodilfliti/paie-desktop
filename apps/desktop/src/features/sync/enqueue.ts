@@ -118,24 +118,36 @@ export function scheduleAfterMutation(table: string, entityId: string, op?: Sync
 
 /**
  * Scan SYNC_TABLES for is_synced=0 and enqueue (bootstrap / before push).
- * Never wipes local data.
+ * When `untilEmpty` is true, repeats until no unsynced rows remain (capped rounds).
  */
-export async function bootstrapOutboxFromUnsynced(limitPerTable = 500): Promise<number> {
+export async function bootstrapOutboxFromUnsynced(
+  limitPerTable = 500,
+  untilEmpty = false,
+): Promise<number> {
   const cfg = await resolveRuntimeSyncConfig();
   if (!cfg.queueOutbox) return 0;
 
-  let count = 0;
-  for (const table of SYNC_TABLES) {
-    const rows = await queryAll<{ id: string }>(
-      `SELECT id FROM ${table} WHERE is_synced=0 LIMIT ?`,
-      [limitPerTable],
-    );
-    for (const r of rows) {
-      const ok = await enqueueEntity(table, r.id);
-      if (ok) count += 1;
+  let total = 0;
+  let rounds = 0;
+  const maxRounds = untilEmpty ? 40 : 1;
+  do {
+    let count = 0;
+    for (const table of SYNC_TABLES) {
+      const rows = await queryAll<{ id: string }>(
+        `SELECT id FROM ${table} WHERE is_synced=0 LIMIT ?`,
+        [limitPerTable],
+      );
+      for (const r of rows) {
+        const ok = await enqueueEntity(table, r.id);
+        if (ok) count += 1;
+      }
     }
-  }
-  return count;
+    total += count;
+    rounds += 1;
+    if (!untilEmpty || count === 0) break;
+  } while (rounds < maxRounds);
+
+  return total;
 }
 
 export async function countPendingOutbox(): Promise<number> {

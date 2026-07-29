@@ -163,6 +163,20 @@ Admin → App logins / Deploy settings / Legacy pull. Reports nav lists `.fr3` c
 
 ---
 
+## Cloud sync (first time + auto)
+
+1. Optional: import workers via Admin legacy pull / `npm run legacy:pull`.
+2. Run sync API (`npm run migrate -w @paie/server` then `npm run dev:server`). Health: `http://127.0.0.1:8787/health`.
+3. Desktop: `VITE_OJOR_DEPLOY_MODE=cloud_active` and `VITE_OJOR_SYNC_BASE_URL=http://127.0.0.1:8787` (or set in Admin).
+4. Login as **admin** → النشر والإعدادات → **أول اتصال (رفع محلي)** — watches progress until outbox drains (batches of 50).
+5. Enable **مزامنة تلقائية** — background drain for **all** roles (accountant/personnel do not need Admin sync buttons).
+6. **Change sync URL** → Save → app probes `GET /api/sync/status`: empty → do First upload; has data → automatic LWW merge (pull then push). Never wipes local DB.
+7. Second PC: **استعادة من الخادم** (rehydrate) then enable sync auto.
+
+HMAC secrets must match; E2EE master key stays on clients only.
+
+---
+
 ## Production checklist (when you go live)
 
 1. **Do not** ship example HMAC / E2EE keys from `.env.example`

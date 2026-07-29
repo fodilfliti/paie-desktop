@@ -24,6 +24,7 @@ Signed routes require headers matching desktop `apiClient.ts`:
 
 | Method | Path | Role |
 |--------|------|------|
+| GET | `/api/sync/status?institutionId=` | Probe empty vs already-synced (metadata only) |
 | POST | `/api/sync/push` | Upload encrypted outbox batch (LWW) |
 | GET | `/api/sync/pull?since=&institutionId=` | Changes since cursor |
 | POST | `/api/sync/upload-media` | Encrypted media blob |

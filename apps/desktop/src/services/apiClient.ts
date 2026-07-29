@@ -136,6 +136,14 @@ export class ApiClient {
   rehydrate(payload: unknown) {
     return this.request({ method: 'POST', path: '/api/admin/rehydrate', body: payload });
   }
+
+  status(institutionId: string) {
+    return this.request({
+      method: 'GET',
+      path: '/api/sync/status',
+      query: { institutionId },
+    });
+  }
 }
 
 /** Factory — wire getBaseUrl/getAppSecret from encrypted SQLite settings later. */

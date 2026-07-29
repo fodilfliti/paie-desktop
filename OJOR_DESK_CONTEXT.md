@@ -74,8 +74,9 @@ Backup: Admin → deployment settings (Tauri). Field crypto: AES-GCM `v1.` when 
 - **UI:** Login dialog + RBAC + idle lock + NavigationView + CommandBar + StatusBar + shared `components/ui`. See [`DESIGN.md`](./DESIGN.md) and skill `.cursor/skills/windows-desktop-ui/`.
 - **Modules:** Home, Personnel (master–detail), Payroll, References, Reports catalog, Admin.
 - **DB:** Tauri → `%APPDATA%\dz.wilaya.ojordesk\ojordesk.db`. Browser → sql.js WASM.
-- **Next (if requested):** optional sync of `users`/RBAC, `lan_hub`, conflict UI, NSIS installer.
+- **Next (pick one):** see [`../_analysis/MEMORY.md`](../_analysis/MEMORY.md) **LEFT** — **R** [`TASK_RELEASE_SHIP`](../_analysis/TASK_RELEASE_SHIP.md), **S1** [`TASK_SYNC_CONFLICTS`](../_analysis/TASK_SYNC_CONFLICTS.md), **S2** [`TASK_SYNC_USERS`](../_analysis/TASK_SYNC_USERS.md), **D** [`TASK_DECOMPTES_ETAT07_G`](../_analysis/TASK_DECOMPTES_ETAT07_G.md); **L**/**F** deferred ([`TASK_LAN_HUB`](../_analysis/TASK_LAN_HUB.md), [`TASK_FR3_OVERLAY`](../_analysis/TASK_FR3_OVERLAY.md)).
 - **Cloud sync P5:** encrypt-all sync envelope; `features/sync/` + `apps/server` Express/PG; Admin sync controls when not standalone.
+- **Sync drain + auto:** First upload / Sync now drain outbox with progress; `sync_auto` for all roles; Save URL probes `/api/sync/status` (empty vs LWW merge).
 - Payroll slip detail + accountant adjustments (jours / mutuelle / OS / الحسم) shipped — migration `006`.
 - **Print:** تفصيل الحساب (adm/tec/cont) from payslip — `decompte.ts` + print button.
 - **Export:** CCP / Trésor / Banques ASCII `.txt` or Excel `.xls` (monthly + PRI) — format picker in export dialog / rendement menu.
@@ -91,7 +92,7 @@ Backup: Admin → deployment settings (Tauri). Field crypto: AES-GCM `v1.` when 
 |------|------|
 | Any / small fix | **This file** + `AGENTS.md` + **`README.md`** (commands/env/prod) |
 | Run / install / cutover / env | **`README.md`** |
-| Status / what’s next | `../_analysis/MEMORY.md` |
+| Status / what’s next | `../_analysis/MEMORY.md` (**LEFT** epics R–F + TASK_*.md) |
 | Architecture / roadmap | `../_analysis/STRATEGY.md` |
 | Sync modes / env | `../_analysis/STRATEGY.md` §8 + `../_analysis/ARCHITECTURE_NOTES.md` |
 | Stack decisions | `../_analysis/ARCHITECTURE_NOTES.md` |

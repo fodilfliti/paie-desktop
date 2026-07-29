@@ -108,3 +108,13 @@ export interface MediaUploadBody {
   updatedAt: string;
   deviceId?: string;
 }
+
+/** Cleartext probe: empty vs already-synced institution store. */
+export interface SyncServerStatus {
+  institutionId: string;
+  recordCount: number;
+  syncedBefore: boolean;
+  oldestUpdatedAt: string | null;
+  newestUpdatedAt: string | null;
+  serverTime: string;
+}

@@ -14,6 +14,7 @@ import {
 } from '@paie/shared';
 import {
   Button,
+  Checkbox,
   CommandBar,
   CommandSep,
   DataGrid,
@@ -33,9 +34,18 @@ import { useAuth } from '../auth/types';
 import {
   bootstrapFirstConnect,
   countPendingOutbox,
+  getSyncProgress,
+  isSyncRunning,
+  mergeWithServer,
+  probeSyncServer,
   rehydrateFromServer,
+  requestCancelSyncDrain,
+  resetStaleSyncProgress,
   runSyncCycle,
   scheduleAfterMutation,
+  setSyncAutoEnabled,
+  subscribeSyncProgress,
+  type SyncProgress,
 } from '../sync';
 
 const ORG_FIELD_PAIRS: {
@@ -338,12 +348,38 @@ export function AdminSettingsPage() {
   const [syncBusy, setSyncBusy] = useState(false);
   const [lastSyncInfo, setLastSyncInfo] = useState('');
   const [pendingOutbox, setPendingOutbox] = useState(0);
+  const [syncAuto, setSyncAuto] = useState(false);
+  const [syncProgress, setSyncProgress] = useState<SyncProgress>(() => getSyncProgress());
+  const [serverProbe, setServerProbe] = useState('');
+  const [serverProbeTone, setServerProbeTone] = useState<'ok' | 'error' | 'info'>('info');
+  const [firstUploadDone, setFirstUploadDone] = useState(false);
   const showSyncUrl = mode !== 'standalone';
   const showAdvanced = showAdvancedAdminTools(user?.username);
   const showCloudSync = mode === 'cloud_pending' || mode === 'cloud_active';
+  const syncActive =
+    syncProgress.running ||
+    isSyncRunning() ||
+    syncProgress.phase === 'push' ||
+    syncProgress.phase === 'pull' ||
+    syncProgress.phase === 'enqueue';
+
+  useEffect(() => {
+    const unsub = subscribeSyncProgress(setSyncProgress);
+    // Remount while drain runs: re-read lock + progress so buttons stay correct
+    const tick = window.setInterval(() => {
+      if (isSyncRunning()) setSyncProgress(getSyncProgress());
+    }, 400);
+    return () => {
+      unsub();
+      window.clearInterval(tick);
+    };
+  }, []);
 
   useEffect(() => {
     void (async () => {
+      resetStaleSyncProgress();
+      setSyncProgress(getSyncProgress());
+
       const rows = await queryAll<{ key: string; value_plain: string | null }>(
         `SELECT key, value_plain FROM app_settings WHERE is_deleted=0`,
       );
@@ -356,6 +392,9 @@ export function AdminSettingsPage() {
         }
         if (r.key === APP_SETTING_KEYS.syncBaseUrl && r.value_plain != null) {
           u = r.value_plain;
+        }
+        if (r.key === APP_SETTING_KEYS.syncAuto && r.value_plain != null) {
+          setSyncAuto(['1', 'true', 'yes', 'on'].includes(r.value_plain.trim().toLowerCase()));
         }
         if (ORG_SETTING_KEY_LIST.includes(r.key as OrgSettingKey)) {
           map[r.key] = r.value_plain;
@@ -373,11 +412,36 @@ export function AdminSettingsPage() {
       const lastErr = rows.find((r) => r.key === APP_SETTING_KEYS.lastSyncError)?.value_plain;
       if (lastAt || lastErr) {
         setLastSyncInfo([lastAt, lastErr].filter(Boolean).join(' · '));
+        if (lastAt) setFirstUploadDone(true);
       }
       try {
         setPendingOutbox(await countPendingOutbox());
       } catch {
         setPendingOutbox(0);
+      }
+
+      // Probe server status only (must not reset drain progress UI)
+      if (m === 'cloud_active' && u.trim()) {
+        setServerProbe(t('admin.syncProbeChecking'));
+        setServerProbeTone('info');
+        const probe = await probeSyncServer(u.trim());
+        if (!probe.ok) {
+          setServerProbe(t('admin.syncProbeFail', { detail: probe.message }));
+          setServerProbeTone('error');
+        } else if (probe.status?.syncedBefore) {
+          setServerProbe(
+            t('admin.syncProbeHasData', { count: probe.status.recordCount }),
+          );
+          setServerProbeTone('ok');
+        } else {
+          setServerProbe(t('admin.syncProbeEmpty'));
+          setServerProbeTone('info');
+        }
+        // Re-attach live drain progress after async probe (page remount)
+        setSyncProgress(getSyncProgress());
+      } else {
+        setServerProbe('');
+        setServerProbeTone('info');
       }
 
       const { loadKeyringStatus } = await import('../../secrets/keyring');
@@ -422,6 +486,57 @@ export function AdminSettingsPage() {
 
   async function save() {
     try {
+      const urlChanged = syncUrl.trim() !== loadedUrl.trim();
+      const modeBecameActive = mode === 'cloud_active';
+
+      if (modeBecameActive && syncUrl.trim() && (urlChanged || mode !== loadedMode)) {
+        const probe = await probeSyncServer(syncUrl.trim());
+        if (!probe.ok) {
+          setServerProbe(t('admin.syncProbeFail', { detail: probe.message }));
+          setServerProbeTone('error');
+          setMsg(t('admin.syncProbeFail', { detail: probe.message }));
+          setMsgTone('error');
+          return;
+        }
+
+        await upsertSetting(APP_SETTING_KEYS.deployMode, mode);
+        await upsertSetting(APP_SETTING_KEYS.syncBaseUrl, syncUrl);
+        for (const key of ORG_SETTING_KEY_LIST) {
+          await upsertSetting(key, orgDraft[key] ?? '');
+        }
+        setLoadedMode(mode);
+        setLoadedUrl(syncUrl);
+        setLoadedOrg({ ...orgDraft });
+
+        if (probe.status?.syncedBefore) {
+          setServerProbe(
+            t('admin.syncProbeHasData', { count: probe.status.recordCount }),
+          );
+          setServerProbeTone('ok');
+          setMsg(t('admin.syncMergeStart'));
+          setMsgTone('ok');
+          setSyncBusy(true);
+          try {
+            const merge = await mergeWithServer();
+            setMsg(
+              merge.ok
+                ? t('admin.syncMergeOk', { detail: merge.message })
+                : t('admin.syncFail', { detail: merge.message }),
+            );
+            setMsgTone(merge.ok ? 'ok' : 'error');
+            await refreshSyncMeta();
+          } finally {
+            setSyncBusy(false);
+          }
+        } else {
+          setServerProbe(t('admin.syncProbeEmpty'));
+          setServerProbeTone('info');
+          setMsg(t('admin.syncProbeEmptyHint'));
+          setMsgTone('ok');
+        }
+        return;
+      }
+
       await upsertSetting(APP_SETTING_KEYS.deployMode, mode);
       await upsertSetting(APP_SETTING_KEYS.syncBaseUrl, syncUrl);
       for (const key of ORG_SETTING_KEY_LIST) {
@@ -430,6 +545,8 @@ export function AdminSettingsPage() {
       setLoadedMode(mode);
       setLoadedUrl(syncUrl);
       setLoadedOrg({ ...orgDraft });
+      setServerProbe('');
+      setServerProbeTone('info');
       setMsg(t('admin.saved'));
       setMsgTone('ok');
     } catch (e) {
@@ -579,12 +696,26 @@ export function AdminSettingsPage() {
           : t('admin.syncFail', { detail: result.message }),
       );
       setMsgTone(result.ok ? 'ok' : 'error');
+      if (result.ok) setFirstUploadDone(true);
       await refreshSyncMeta();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
       setMsgTone('error');
     } finally {
       setSyncBusy(false);
+    }
+  }
+
+  async function onToggleSyncAuto(next: boolean) {
+    setSyncAuto(next);
+    try {
+      await setSyncAutoEnabled(next);
+      setMsg(next ? t('admin.syncAutoOn') : t('admin.syncAutoOff'));
+      setMsgTone('ok');
+    } catch (e) {
+      setSyncAuto(!next);
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
     }
   }
 
@@ -656,29 +787,184 @@ export function AdminSettingsPage() {
               <div className="border border-dashed border-desk p-2">
                 <h2 className="mb-1 font-semibold">{t('admin.syncTitle')}</h2>
                 <p className="mb-2 text-[11px] text-ink-secondary">
-                  {t('admin.syncHint', { pending: pendingOutbox })}
+                  {t('admin.syncHint', {
+                    pending: syncProgress.pending || pendingOutbox,
+                  })}
                 </p>
+
+                <div
+                  className={`mb-2 rounded border px-2 py-1.5 text-[11px] ${
+                    serverProbeTone === 'error'
+                      ? 'border-danger/40 bg-danger/5 text-danger'
+                      : serverProbeTone === 'ok'
+                        ? 'border-success/40 bg-success/5 text-ink-secondary'
+                        : 'border-desk bg-surface text-ink-secondary'
+                  }`}
+                >
+                  <span className="font-semibold text-ink">{t('admin.syncServerStatus')}: </span>
+                  {serverProbe || t('admin.syncProbeIdle')}
+                </div>
+
+                {(() => {
+                  const pending = syncProgress.pending || pendingOutbox;
+                  const sent = syncProgress.sent;
+                  const rejected = syncProgress.rejected;
+                  const pulled = syncProgress.pulled;
+                  const total = Math.max(syncProgress.totalHint, sent + pending, 1);
+                  const barPct = syncActive
+                    ? Math.min(99, Math.round((sent / total) * 100))
+                    : syncProgress.phase === 'done' && pending === 0
+                      ? 100
+                      : syncProgress.phase === 'error'
+                        ? Math.min(100, Math.round((sent / total) * 100))
+                        : sent > 0
+                          ? Math.min(100, Math.round((sent / total) * 100))
+                          : 0;
+                  const phaseKey =
+                    (
+                      {
+                        idle: 'admin.syncPhase_idle',
+                        enqueue: 'admin.syncPhase_enqueue',
+                        push: 'admin.syncPhase_push',
+                        pull: 'admin.syncPhase_pull',
+                        probe: 'admin.syncPhase_probe',
+                        done: 'admin.syncPhase_done',
+                        error: 'admin.syncPhase_error',
+                      } as const
+                    )[syncProgress.phase] ?? 'admin.syncPhase_idle';
+                  const stats: {
+                    label: string;
+                    value: number;
+                    box: string;
+                    valueCls: string;
+                  }[] = [
+                    {
+                      label: t('admin.syncStatPending'),
+                      value: pending,
+                      box: 'border-amber-600/40 bg-amber-50',
+                      valueCls: 'text-amber-800',
+                    },
+                    {
+                      label: t('admin.syncStatSent'),
+                      value: sent,
+                      box: 'border-emerald-700/35 bg-emerald-50',
+                      valueCls: 'text-emerald-800',
+                    },
+                    {
+                      label: t('admin.syncStatRejected'),
+                      value: rejected,
+                      box: 'border-rose-600/40 bg-rose-50',
+                      valueCls: 'text-rose-800',
+                    },
+                    {
+                      label: t('admin.syncStatPulled'),
+                      value: pulled,
+                      box: 'border-sky-700/35 bg-sky-50',
+                      valueCls: 'text-sky-900',
+                    },
+                  ];
+                  return (
+                    <div className="mb-3 space-y-2 rounded border border-strong bg-surface p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="text-sm font-bold text-ink">
+                          {t('admin.syncProgressTitle')}
+                        </span>
+                        <span
+                          className={`rounded px-2 py-1 text-xs font-bold ${
+                            syncActive
+                              ? 'bg-navy text-white'
+                              : syncProgress.phase === 'error'
+                                ? 'bg-danger text-white'
+                                : syncProgress.phase === 'done'
+                                  ? 'bg-success text-white'
+                                  : 'bg-desk text-ink'
+                          }`}
+                        >
+                          {t(phaseKey)}
+                          {syncActive || barPct > 0 ? ` · ${barPct}%` : ''}
+                        </span>
+                      </div>
+                      <div className="h-3 overflow-hidden rounded border border-desk bg-desk">
+                        <div
+                          className={`h-full transition-[width] duration-300 ${
+                            syncProgress.phase === 'error' ? 'bg-danger' : 'bg-navy'
+                          }`}
+                          style={{
+                            width: `${barPct || (syncActive ? 6 : 0)}%`,
+                          }}
+                        />
+                      </div>
+                      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                        {stats.map((s) => (
+                          <div
+                            key={s.label}
+                            className={`rounded border px-2 py-2 text-center ${s.box}`}
+                          >
+                            <div className="text-[11px] font-semibold text-ink-secondary">
+                              {s.label}
+                            </div>
+                            <div className={`mt-0.5 text-xl font-bold tabular-nums ${s.valueCls}`}>
+                              {s.value}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                      {syncActive ? (
+                        <p className="text-xs font-medium text-navy">
+                          {t('admin.syncRunningHint')}
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })()}
+
                 {lastSyncInfo ? (
                   <p className="mb-2 text-[11px] text-ink-muted">{lastSyncInfo}</p>
                 ) : null}
+                <div className="mb-2">
+                  <Checkbox
+                    checked={syncAuto}
+                    disabled={mode !== 'cloud_active'}
+                    onChange={(e) => void onToggleSyncAuto(e.target.checked)}
+                    label={
+                      firstUploadDone
+                        ? t('admin.syncAutoLabel')
+                        : t('admin.syncAutoLabelAfterFirst')
+                    }
+                  />
+                  <p className="mt-1 text-[11px] text-ink-secondary">{t('admin.syncAutoHint')}</p>
+                </div>
                 <div className="flex flex-wrap gap-2">
-                  <Button
-                    variant="secondary"
-                    disabled={syncBusy || mode !== 'cloud_active'}
-                    onClick={() => void onSyncNow()}
-                  >
-                    {t('admin.syncNow')}
-                  </Button>
+                  {syncActive ? (
+                    <Button
+                      variant="secondary"
+                      onClick={() => {
+                        requestCancelSyncDrain();
+                        setMsg(t('admin.syncCancelRequested'));
+                        setMsgTone('ok');
+                      }}
+                    >
+                      {t('admin.syncStop')}
+                    </Button>
+                  ) : (
+                    <Button
+                      variant="secondary"
+                      disabled={syncBusy || mode !== 'cloud_active'}
+                      onClick={() => void onSyncNow()}
+                    >
+                      {t('admin.syncNow')}
+                    </Button>
+                  )}
                   <Button
                     variant="ghost"
-                    disabled={syncBusy}
+                    disabled={syncBusy || syncActive}
                     onClick={() => void onBootstrapConnect()}
                   >
                     {t('admin.syncBootstrap')}
                   </Button>
                   <Button
                     variant="ghost"
-                    disabled={syncBusy || mode !== 'cloud_active'}
+                    disabled={syncBusy || syncActive || mode !== 'cloud_active'}
                     onClick={() => void onRehydrate()}
                   >
                     {t('admin.syncRehydrate')}

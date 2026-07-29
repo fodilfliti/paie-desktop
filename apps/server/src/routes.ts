@@ -21,6 +21,43 @@ export function createSyncRouter(env: ServerEnv): Router {
   const router = Router();
   const pool = getPool(env);
 
+  router.get('/api/sync/status', async (req: Request, res: Response) => {
+    try {
+      const institutionId = String(req.query.institutionId ?? '').trim();
+      if (!institutionId) {
+        res.status(400).json({ error: 'institutionId-required' });
+        return;
+      }
+      if (!institutionAllowed(env, institutionId)) {
+        res.status(403).json({ error: 'institution-not-allowed' });
+        return;
+      }
+      const q = await pool.query<{
+        cnt: string;
+        oldest: Date | null;
+        newest: Date | null;
+      }>(
+        `SELECT COUNT(*)::text AS cnt,
+                MIN(updated_at) AS oldest,
+                MAX(updated_at) AS newest
+         FROM sync_records WHERE institution_id=$1`,
+        [institutionId],
+      );
+      const row = q.rows[0];
+      const recordCount = Number(row?.cnt ?? 0);
+      res.json({
+        institutionId,
+        recordCount,
+        syncedBefore: recordCount > 0,
+        oldestUpdatedAt: row?.oldest ? row.oldest.toISOString() : null,
+        newestUpdatedAt: row?.newest ? row.newest.toISOString() : null,
+        serverTime: new Date().toISOString(),
+      });
+    } catch (e) {
+      res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
   router.post('/api/sync/push', async (req: Request, res: Response) => {
     try {
       const batch = req.body as PushBatch;
