@@ -1,10 +1,14 @@
 /**
  * Settlement Décomptes (Paie_old decomptes.db) — NOT تفصيل الحساب prints.
  */
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   buildMandatDecDocuments,
+  buildSettlement0711NvDocuments,
+  buildSettlement0711NvvDocuments,
+  buildSettlementAffSBancaireDocuments,
+  buildSettlementAffSChequeDocuments,
   buildSettlementAffSDocuments,
   buildSettlementDecompteExportFile,
   buildSettlementIrgDocuments,
@@ -12,6 +16,7 @@ import {
   buildSettlementSsDocuments,
   DEFAULT_PAYROLL_SCOPE,
   filterByPayrollScope,
+  isActiveForPayroll,
   matchesBankAsciiChannel,
   matchesWorkerScope,
   normalizeSettlementAmounts,
@@ -21,15 +26,20 @@ import {
   type BankExportFormat,
   type PaymentChannelFilter,
   type PayrollListScope,
+  type Settlement0711IfrMotif,
   type SettlementDecompteAmounts,
   type WorkerScope,
 } from '@paie/shared';
 import {
   Button,
+  Checkbox,
   CommandBar,
   CommandSep,
+  ConfirmDialog,
   DataGrid,
+  Dialog,
   PageFrame,
+  TextField,
   ToolbarField,
   ToolbarMenu,
   ToolbarSelect,
@@ -37,12 +47,18 @@ import {
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { useAuth } from '../auth/types';
+import { scheduleAfterMutation } from '../sync';
 import { loadBankAsciiConfig } from '../export/loadBankAsciiConfig';
+import { PaieWorkspaceTabs } from './PaieWorkspaceTabs';
+import { matchesWorkerSearch } from '../../lib/workerSearch';
 import { saveBankExportFile } from '../export/saveTextFile';
 import { loadOrgHeader } from '../print/loadOrgHeader';
 import {
   loadPrintLocale,
   openMandatDecPrint,
+  openSettlement0711Print,
+  openSettlementAffSBancairePrint,
+  openSettlementAffSChequePrint,
   openSettlementAffSPrint,
   openSettlementIrgPrint,
   openSettlementListPrint,
@@ -54,8 +70,18 @@ import {
   decodeFieldValue,
   loadWorkerForCalc,
   parseDa,
-  type WorkerCalcRow,
 } from './payrollCalc';
+
+interface AddCandidate {
+  id: string;
+  matricule: string | null;
+  last_name_ar: string | null;
+  first_name_ar: string | null;
+  last_name_fr: string | null;
+  first_name_fr: string | null;
+  status_code: string | null;
+  career_state: string | null;
+}
 
 interface PeriodRow {
   id: string;
@@ -88,7 +114,7 @@ type AmountField = keyof SettlementDecompteAmounts;
 export function DecomptesPage() {
   const { t } = useTranslation();
   const { flash } = useFlash();
-  const { go, hasRole } = useAuth();
+  const { hasRole } = useAuth();
   const canEdit = hasRole('accountant', 'admin');
   const now = new Date();
   const [year, setYear] = useState(now.getFullYear());
@@ -100,9 +126,34 @@ export function DecomptesPage() {
   const [listScope, setListScope] = useState<PayrollListScope>(DEFAULT_PAYROLL_SCOPE);
   const [printLocale, setPrintLocale] = useState<DocumentLocale>(() => loadPrintLocale('ar'));
   const [bordereau, setBordereau] = useState('000010');
+  const [chequeObject, setChequeObject] = useState('Aff.S');
+  const [ifrMotif, setIfrMotif] = useState<Settlement0711IfrMotif>('ifr');
   const [exportFormat, setExportFormat] = useState<BankExportFormat>('txt');
+  const [search, setSearch] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
+  const [addCandidates, setAddCandidates] = useState<AddCandidate[]>([]);
+  const [addSelected, setAddSelected] = useState<Record<string, boolean>>({});
+  const [addSearch, setAddSearch] = useState('');
+  const [addBusy, setAddBusy] = useState(false);
+  const [removeLineId, setRemoveLineId] = useState<string | null>(null);
 
   const immutable = period?.status === 'closed';
+
+  const filteredAddCandidates = useMemo(
+    () =>
+      addCandidates.filter((c) =>
+        matchesWorkerSearch(
+          addSearch,
+          c.matricule,
+          c.last_name_ar,
+          c.first_name_ar,
+          c.last_name_fr,
+          c.first_name_fr,
+        ),
+      ),
+    [addCandidates, addSearch],
+  );
+  const addSelectedCount = Object.values(addSelected).filter(Boolean).length;
 
   async function reloadPeriod(y: number, m: number) {
     const rows = await queryAll<PeriodRow>(
@@ -188,24 +239,19 @@ export function DecomptesPage() {
     if (!canEdit || !period || immutable) return;
     setBusy(true);
     try {
-      const workersRaw = await queryAll<WorkerCalcRow>(
-        `SELECT e.id, e.children_count, e.children_over_10, e.spouse_unemployed, e.filiere_code,
-                e.employment_type, e.marital_status, e.is_handicapped,
-                pm.code AS payment_method_code,
-                c.category_no, c.echelon_index, c.base_index, c.poste_superieur_index,
-                g.name_ar AS grade_name_ar
+      const workersRaw = await queryAll<
+        AddCandidate & { employment_type: string | null; filiere_code: string | null; payment_method_code: string | null }
+      >(
+        `SELECT e.id, e.matricule, e.last_name_ar, e.first_name_ar, e.last_name_fr, e.first_name_fr,
+                e.employment_type, e.filiere_code, e.status_code, e.career_state,
+                pm.code AS payment_method_code
          FROM employees e
-         LEFT JOIN employee_career c ON c.id = (
-           SELECT c2.id FROM employee_career c2
-           WHERE c2.employee_id = e.id AND c2.is_deleted=0 AND c2.effective_to IS NULL
-           ORDER BY c2.updated_at DESC
-           LIMIT 1
-         )
-         LEFT JOIN ref_grade g ON g.id = c.grade_id AND g.is_deleted=0
          LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
-         WHERE e.is_deleted=0`,
+         WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'`,
       );
-      const deduped = [...new Map(workersRaw.map((w) => [w.id, w])).values()];
+      const deduped = [...new Map(workersRaw.map((w) => [w.id, w])).values()].filter(
+        isActiveForPayroll,
+      );
       const workers = filterByPayrollScope(deduped, listScope);
       const existing = await queryAll<{ employee_id: string }>(
         `SELECT employee_id FROM decompte_lines WHERE period_id=? AND is_deleted=0`,
@@ -216,13 +262,15 @@ export function DecomptesPage() {
       let added = 0;
       for (const w of workers) {
         if (have.has(w.id)) continue;
+        const lineId = crypto.randomUUID();
         await runSql(
           `INSERT INTO decompte_lines (
             id, period_id, employee_id, base, irg, montant, ifr, ss, net, note,
             created_at, updated_at, is_deleted, is_synced
           ) VALUES (?, ?, ?, 0, 0, 0, 0, 0, 0, NULL, ?, ?, 0, 0)`,
-          [crypto.randomUUID(), period.id, w.id, ts, ts],
+          [lineId, period.id, w.id, ts, ts],
         );
+        scheduleAfterMutation('decompte_lines', lineId);
         added += 1;
       }
       if (added > 0 || period.status === 'draft') {
@@ -230,6 +278,7 @@ export function DecomptesPage() {
           ts,
           period.id,
         ]);
+        scheduleAfterMutation('decompte_periods', period.id);
       }
       await reloadPeriod(year, month);
       flash(t('decomptes.filled', { count: added }));
@@ -238,6 +287,81 @@ export function DecomptesPage() {
     } finally {
       setBusy(false);
     }
+  }
+
+  async function openAddWorkers() {
+    if (!canEdit || !period || immutable) return;
+    const raw = await queryAll<AddCandidate>(
+      `SELECT e.id, e.matricule, e.last_name_ar, e.first_name_ar, e.last_name_fr, e.first_name_fr,
+              e.status_code, e.career_state
+       FROM employees e
+       WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'
+         AND e.id NOT IN (
+           SELECT d.employee_id FROM decompte_lines d
+           WHERE d.period_id=? AND d.is_deleted=0
+         )
+       ORDER BY e.last_name_ar, e.first_name_ar`,
+      [period.id],
+    );
+    setAddCandidates(raw.filter(isActiveForPayroll));
+    setAddSelected({});
+    setAddSearch('');
+    setAddOpen(true);
+  }
+
+  async function confirmAddWorkers() {
+    if (!canEdit || !period || immutable || addBusy) return;
+    const ids = Object.entries(addSelected)
+      .filter(([, on]) => on)
+      .map(([id]) => id);
+    if (ids.length === 0) {
+      flash(t('decomptes.addNeedSelect'), 'error');
+      return;
+    }
+    setAddBusy(true);
+    try {
+      const ts = new Date().toISOString();
+      let n = 0;
+      for (const employeeId of ids) {
+        const lineId = crypto.randomUUID();
+        await runSql(
+          `INSERT INTO decompte_lines (
+            id, period_id, employee_id, base, irg, montant, ifr, ss, net, note,
+            created_at, updated_at, is_deleted, is_synced
+          ) VALUES (?, ?, ?, 0, 0, 0, 0, 0, 0, NULL, ?, ?, 0, 0)`,
+          [lineId, period.id, employeeId, ts, ts],
+        );
+        scheduleAfterMutation('decompte_lines', lineId);
+        n += 1;
+      }
+      if (period.status === 'draft' && n > 0) {
+        await runSql(`UPDATE decompte_periods SET status='calculated', updated_at=? WHERE id=?`, [
+          ts,
+          period.id,
+        ]);
+        scheduleAfterMutation('decompte_periods', period.id);
+      }
+      await reloadPeriod(year, month);
+      setAddOpen(false);
+      flash(t('decomptes.addDone', { count: n }));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setAddBusy(false);
+    }
+  }
+
+  async function removeFromPeriod(lineId: string) {
+    if (!canEdit || !period || immutable) return;
+    const now = new Date().toISOString();
+    await runSql(
+      `UPDATE decompte_lines SET is_deleted=1, updated_at=?, is_synced=0 WHERE id=? AND is_deleted=0`,
+      [now, lineId],
+    );
+    scheduleAfterMutation('decompte_lines', lineId);
+    setRemoveLineId(null);
+    await reloadPeriod(year, month);
+    flash(t('decomptes.removeDone'));
   }
 
   async function saveAmounts() {
@@ -326,7 +450,17 @@ export function DecomptesPage() {
     return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  const displayLines = filterByPayrollScope(lines, listScope);
+  const scopedLines = filterByPayrollScope(lines, listScope);
+  const displayLines = scopedLines.filter((r) =>
+    matchesWorkerSearch(
+      search,
+      r.matricule,
+      r.last_name_ar,
+      r.first_name_ar,
+      r.last_name_fr,
+      r.first_name_fr,
+    ),
+  );
 
   function isContractuel(line: LineRow): boolean {
     return (
@@ -548,6 +682,179 @@ export function DecomptesPage() {
     }
   }
 
+  async function printSettlementAffSCheque() {
+    if (!period || displayLines.length === 0) {
+      flash(t('decomptes.printEmpty'), 'error');
+      return;
+    }
+    if (Object.keys(drafts).length > 0) {
+      flash(t('decomptes.saveBeforeExport'), 'error');
+      return;
+    }
+    setBusy(true);
+    try {
+      const org = await loadOrgHeader();
+      const slips = [];
+      for (const line of displayLines) {
+        const worker = await loadWorkerForCalc(line.employee_id);
+        const accountRaw = await decodeFieldValue(worker?.bank_account_enc ?? null);
+        slips.push({
+          matricule: line.matricule ?? '',
+          fullName: displayName(line),
+          account: accountRaw === '—' ? '' : accountRaw,
+          net: parseDa(line.net),
+          paymentMethodCode: line.payment_method_code,
+          isContractuel: isContractuel(line),
+        });
+      }
+      const docs = buildSettlementAffSChequeDocuments({
+        year,
+        month,
+        org,
+        slips,
+        bordereau,
+        chequeObject,
+      });
+      if (docs.length === 0) {
+        flash(t('decomptes.printEmpty'), 'error');
+        return;
+      }
+      const ok = await openSettlementAffSChequePrint(docs, printLocale);
+      if (!ok) {
+        flash(t('decomptes.printBlocked'), 'error');
+        return;
+      }
+      flash(t('decomptes.printAffSChequeOpened', { count: docs.length }));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function printSettlementAffSBancaire() {
+    if (!period || displayLines.length === 0) {
+      flash(t('decomptes.printEmpty'), 'error');
+      return;
+    }
+    if (Object.keys(drafts).length > 0) {
+      flash(t('decomptes.saveBeforeExport'), 'error');
+      return;
+    }
+    setBusy(true);
+    try {
+      const org = await loadOrgHeader();
+      const slips = [];
+      for (const line of displayLines) {
+        const worker = await loadWorkerForCalc(line.employee_id);
+        const accountRaw = await decodeFieldValue(worker?.bank_account_enc ?? null);
+        const cnasRows = await queryAll<{ cnas_number: string | null }>(
+          `SELECT cnas_number FROM employees WHERE id=? AND is_deleted=0 LIMIT 1`,
+          [line.employee_id],
+        );
+        const lnAr = (line.last_name_ar ?? '').trim();
+        const fnAr = (line.first_name_ar ?? '').trim();
+        const lnFr = (line.last_name_fr ?? '').trim();
+        const fnFr = (line.first_name_fr ?? '').trim();
+        const useFr = printLocale === 'fr' && (lnFr || fnFr);
+        slips.push({
+          matricule: line.matricule ?? '',
+          lastName: useFr ? lnFr || lnAr : lnAr || lnFr,
+          firstName: useFr ? fnFr || fnAr : fnAr || fnFr,
+          fullName: displayName(line),
+          account: accountRaw === '—' ? '' : accountRaw,
+          gradeLabel: worker?.grade_name_ar ?? '',
+          cnasNumber: cnasRows[0]?.cnas_number ?? '',
+          net: parseDa(line.net),
+          paymentMethodCode: line.payment_method_code,
+          isContractuel: isContractuel(line),
+        });
+      }
+      const docs = buildSettlementAffSBancaireDocuments({
+        year,
+        month,
+        org,
+        slips,
+        bordereau,
+      });
+      if (docs.length === 0) {
+        flash(t('decomptes.printEmpty'), 'error');
+        return;
+      }
+      const ok = await openSettlementAffSBancairePrint(docs, printLocale);
+      if (!ok) {
+        flash(t('decomptes.printBlocked'), 'error');
+        return;
+      }
+      flash(t('decomptes.printAffSBancaireOpened', { count: docs.length }));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function printSettlement0711(variant: '0711NV' | '0711NVV') {
+    if (!period || displayLines.length === 0) {
+      flash(t('decomptes.printEmpty'), 'error');
+      return;
+    }
+    if (Object.keys(drafts).length > 0) {
+      flash(t('decomptes.saveBeforeExport'), 'error');
+      return;
+    }
+    setBusy(true);
+    try {
+      const org = await loadOrgHeader();
+      const slips = displayLines.map((line) => ({
+        base: parseDa(line.base),
+        montant: parseDa(line.montant),
+        irg: parseDa(line.irg),
+        ss: parseDa(line.ss),
+        ifr: parseDa(line.ifr),
+        net: parseDa(line.net),
+        paymentMethodCode: line.payment_method_code,
+        isContractuel: isContractuel(line),
+      }));
+      const docs =
+        variant === '0711NVV'
+          ? buildSettlement0711NvvDocuments({
+              year,
+              month,
+              org,
+              slips,
+              bordereau,
+              ifrMotif,
+            })
+          : buildSettlement0711NvDocuments({
+              year,
+              month,
+              org,
+              slips,
+              bordereau,
+              ifrMotif,
+            });
+      if (docs.length === 0) {
+        flash(t('decomptes.printEmpty'), 'error');
+        return;
+      }
+      const ok = await openSettlement0711Print(docs, printLocale);
+      if (!ok) {
+        flash(t('decomptes.printBlocked'), 'error');
+        return;
+      }
+      flash(
+        t(variant === '0711NVV' ? 'decomptes.print0711NvvOpened' : 'decomptes.print0711NvOpened', {
+          count: docs.length,
+        }),
+      );
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   function amountCell(field: AmountField, width: string, headerKey: string, emphasize = false) {
     return {
       key: field,
@@ -643,14 +950,11 @@ export function DecomptesPage() {
 
   return (
     <PageFrame
-      title={t('decomptes.title')}
+      title={t('payroll.workspaceTitle')}
       subtitle={t('decomptes.subtitle')}
+      tabs={<PaieWorkspaceTabs active="payroll-decomptes" />}
       command={
         <CommandBar>
-          <Button variant="secondary" onClick={() => go({ page: 'payroll' })}>
-            {t('decomptes.backPayroll')}
-          </Button>
-          <CommandSep />
           <ToolbarField
             className="!w-20"
             type="number"
@@ -671,6 +975,12 @@ export function DecomptesPage() {
             ))}
           </ToolbarSelect>
           <CommandSep />
+          <ToolbarField
+            className="!min-w-[160px] flex-1"
+            placeholder={t('common.searchWorker')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <ToolbarSelect
             className="!w-28"
             value={listScope.workerScope}
@@ -727,6 +1037,13 @@ export function DecomptesPage() {
                 {t('decomptes.fill')}
               </Button>
               <Button
+                variant="successOutline"
+                disabled={busy || !period || immutable}
+                onClick={() => void openAddWorkers()}
+              >
+                {t('decomptes.addWorkers')}
+              </Button>
+              <Button
                 variant="secondary"
                 disabled={busy || !period || immutable || displayLines.length === 0}
                 onClick={() => suggestNets()}
@@ -753,22 +1070,58 @@ export function DecomptesPage() {
             label={t('payroll.printMenu')}
             disabled={busy || !period}
             header={
-              <label className="flex items-center gap-2 text-[11px] text-ink-secondary">
-                <span className="shrink-0 font-medium text-ink">{t('payroll.printLocale')}</span>
-                <ToolbarSelect
-                  className="!w-16"
-                  value={printLocale}
-                  onChange={(e) => {
-                    const loc = e.target.value as DocumentLocale;
-                    setPrintLocale(loc);
-                    savePrintLocale(loc);
-                  }}
-                  aria-label={t('payroll.printLocale')}
-                >
-                  <option value="ar">ع</option>
-                  <option value="fr">FR</option>
-                </ToolbarSelect>
-              </label>
+              <div className="flex flex-col gap-1.5">
+                <label className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                  <span className="shrink-0 font-medium text-ink">{t('payroll.printLocale')}</span>
+                  <ToolbarSelect
+                    className="!w-16"
+                    value={printLocale}
+                    onChange={(e) => {
+                      const loc = e.target.value as DocumentLocale;
+                      setPrintLocale(loc);
+                      savePrintLocale(loc);
+                    }}
+                    aria-label={t('payroll.printLocale')}
+                  >
+                    <option value="ar">ع</option>
+                    <option value="fr">FR</option>
+                  </ToolbarSelect>
+                </label>
+                <label className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                  <span className="shrink-0 font-medium text-ink">{t('payroll.bordereau')}</span>
+                  <ToolbarField
+                    className="!w-20 font-mono"
+                    value={bordereau}
+                    maxLength={6}
+                    inputMode="numeric"
+                    aria-label={t('payroll.bordereau')}
+                    onChange={(e) =>
+                      setBordereau(e.target.value.replace(/\D/g, '').slice(0, 6))
+                    }
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                  <span className="shrink-0 font-medium text-ink">{t('decomptes.chequeObject')}</span>
+                  <ToolbarField
+                    className="!w-28"
+                    value={chequeObject}
+                    aria-label={t('decomptes.chequeObject')}
+                    onChange={(e) => setChequeObject(e.target.value.slice(0, 40))}
+                  />
+                </label>
+                <label className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                  <span className="shrink-0 font-medium text-ink">{t('decomptes.ifrMotif')}</span>
+                  <ToolbarSelect
+                    className="!w-28"
+                    value={ifrMotif}
+                    aria-label={t('decomptes.ifrMotif')}
+                    onChange={(e) => setIfrMotif(e.target.value as Settlement0711IfrMotif)}
+                  >
+                    <option value="ifr">{t('decomptes.ifrMotifIfr')}</option>
+                    <option value="su">{t('decomptes.ifrMotifSu')}</option>
+                  </ToolbarSelect>
+                </label>
+              </div>
             }
             items={[
               {
@@ -800,6 +1153,30 @@ export function DecomptesPage() {
                 label: t('decomptes.printAffS'),
                 disabled: displayLines.length === 0,
                 onClick: () => void printSettlementAffS(),
+              },
+              {
+                id: 'affs-cheque',
+                label: t('decomptes.printAffSCheque'),
+                disabled: displayLines.length === 0,
+                onClick: () => void printSettlementAffSCheque(),
+              },
+              {
+                id: 'affs-bancaire',
+                label: t('decomptes.printAffSBancaire'),
+                disabled: displayLines.length === 0,
+                onClick: () => void printSettlementAffSBancaire(),
+              },
+              {
+                id: '0711nv',
+                label: t('decomptes.print0711Nv'),
+                disabled: displayLines.length === 0,
+                onClick: () => void printSettlement0711('0711NV'),
+              },
+              {
+                id: '0711nvv',
+                label: t('decomptes.print0711Nvv'),
+                disabled: displayLines.length === 0,
+                onClick: () => void printSettlement0711('0711NVV'),
               },
             ]}
           />
@@ -862,7 +1239,8 @@ export function DecomptesPage() {
     >
       <DataGrid
         rows={displayLines}
-        empty={period ? t('decomptes.empty') : t('decomptes.needPeriod')}
+        rowNumbers
+        empty={period ? t('decomptes.emptyHint') : t('decomptes.needPeriod')}
         columns={[
           {
             key: 'mat',
@@ -882,8 +1260,113 @@ export function DecomptesPage() {
           amountCell('ss', '80px', 'decomptes.colSs'),
           amountCell('ifr', '80px', 'decomptes.colIfr'),
           amountCell('net', '88px', 'decomptes.colNet', true),
+          ...(canEdit && !immutable
+            ? [
+                {
+                  key: 'rm',
+                  header: t('decomptes.removeFromPeriod'),
+                  width: '100px',
+                  stopRowClick: true as const,
+                  cell: (r: LineRow) => (
+                    <Button
+                      variant="dangerOutline"
+                      className="!px-2"
+                      onClick={() => setRemoveLineId(r.id)}
+                    >
+                      {t('decomptes.removeFromPeriod')}
+                    </Button>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
+      <ConfirmDialog
+        open={!!removeLineId}
+        title={t('decomptes.removeFromPeriod')}
+        message={t('decomptes.removeConfirm')}
+        danger
+        confirmLabel={t('decomptes.removeFromPeriod')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setRemoveLineId(null)}
+        onConfirm={() => removeLineId && void removeFromPeriod(removeLineId)}
+      />
+      <Dialog
+        open={addOpen}
+        title={t('decomptes.addWorkers')}
+        wide
+        onClose={() => {
+          if (!addBusy) setAddOpen(false);
+        }}
+        footer={
+          <>
+            <Button variant="secondary" disabled={addBusy} onClick={() => setAddOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="successOutline"
+              disabled={addBusy || addSelectedCount === 0}
+              onClick={() => void confirmAddWorkers()}
+            >
+              {addBusy
+                ? t('common.loading')
+                : t('decomptes.addConfirm', { count: addSelectedCount })}
+            </Button>
+          </>
+        }
+      >
+        <p className="mb-2 text-[11px] text-ink-muted">{t('decomptes.addHelp')}</p>
+        <TextField
+          label={t('common.searchWorker')}
+          value={addSearch}
+          onChange={(e) => setAddSearch(e.target.value)}
+        />
+        {filteredAddCandidates.length === 0 ? (
+          <p className="mt-2 text-ink-muted">{t('decomptes.addEmpty')}</p>
+        ) : (
+          <div className="mt-2 max-h-[40vh] overflow-auto rounded-sm border border-desk">
+            <div className="sticky top-0 flex items-center gap-2 border-b border-desk bg-desk-chrome px-2 py-1">
+              <Checkbox
+                checked={
+                  filteredAddCandidates.length > 0 &&
+                  filteredAddCandidates.every((c) => addSelected[c.id])
+                }
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setAddSelected((prev) => {
+                    const next = { ...prev };
+                    for (const c of filteredAddCandidates) next[c.id] = on;
+                    return next;
+                  });
+                }}
+                label={t('payroll.addSelectAll')}
+              />
+              <span className="text-[10px] text-ink-muted">
+                {addSelectedCount}/{filteredAddCandidates.length}
+              </span>
+            </div>
+            <ul className="divide-y divide-desk">
+              {filteredAddCandidates.map((c) => (
+                <li key={c.id} className="px-2 py-1">
+                  <Checkbox
+                    checked={!!addSelected[c.id]}
+                    onChange={(e) =>
+                      setAddSelected((prev) => ({ ...prev, [c.id]: e.target.checked }))
+                    }
+                    label={
+                      <span>
+                        <span className="font-mono text-[11px]">{c.matricule ?? '—'}</span>
+                        {' · '}
+                        {`${c.last_name_ar ?? ''} ${c.first_name_ar ?? ''}`.trim() || c.id}
+                      </span>
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Dialog>
     </PageFrame>
   );
 }

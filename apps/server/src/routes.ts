@@ -58,6 +58,46 @@ export function createSyncRouter(env: ServerEnv): Router {
     }
   });
 
+  /** Devices that appeared in sync_records (not live presence). */
+  router.get('/api/sync/devices', async (req: Request, res: Response) => {
+    try {
+      const institutionId = String(req.query.institutionId ?? '').trim();
+      if (!institutionId) {
+        res.status(400).json({ error: 'institutionId-required' });
+        return;
+      }
+      if (!institutionAllowed(env, institutionId)) {
+        res.status(403).json({ error: 'institution-not-allowed' });
+        return;
+      }
+      const q = await pool.query<{
+        device_id: string;
+        last_seen: Date;
+        pushes: string;
+      }>(
+        `SELECT device_id,
+                MAX(updated_at) AS last_seen,
+                COUNT(*)::text AS pushes
+         FROM sync_records
+         WHERE institution_id=$1 AND device_id IS NOT NULL AND TRIM(device_id) <> ''
+         GROUP BY device_id
+         ORDER BY last_seen DESC`,
+        [institutionId],
+      );
+      res.json({
+        institutionId,
+        devices: q.rows.map((r) => ({
+          deviceId: r.device_id,
+          lastSeen: r.last_seen.toISOString(),
+          pushes: Number(r.pushes ?? 0),
+        })),
+        serverTime: new Date().toISOString(),
+      });
+    } catch (e) {
+      res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
   router.post('/api/sync/push', async (req: Request, res: Response) => {
     try {
       const batch = req.body as PushBatch;

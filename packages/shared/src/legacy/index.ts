@@ -5,5 +5,7 @@ export * from './sql';
 export * from './payslipColumns';
 export * from './mapEmployee';
 export * from './mapDependent';
+export * from './mapCareerEvents';
 export * from './mapPayslip';
+export * from './repairCareerImport';
 export * from './applyBatch';

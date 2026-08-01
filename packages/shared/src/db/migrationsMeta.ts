@@ -3,7 +3,7 @@ export const MIGRATIONS = [
   { version: 2, name: '002_seed_statutory_payment', file: '002_seed_statutory_payment.sql' },
   { version: 3, name: '003_seed_from_paie_new', file: '003_seed_from_paie_new.sql' },
   { version: 4, name: '004_legacy_import_meta', file: '004_legacy_import_meta.sql' },
-  { version: 5, name: '005_seed_anonymized_sample', file: '005_seed_anonymized_sample.sql' },
+  { version: 5, name: '005_seed_app_logins', file: '005_seed_anonymized_sample.sql' },
   { version: 6, name: '006_payslip_adjustments', file: '006_payslip_adjustments.sql' },
   { version: 7, name: '007_rendement', file: '007_rendement.sql' },
   { version: 8, name: '008_family_dependents', file: '008_family_dependents.sql' },
@@ -15,6 +15,8 @@ export const MIGRATIONS = [
   { version: 14, name: '014_hr_leaves_career', file: '014_hr_leaves_career.sql' },
   { version: 15, name: '015_sick_leaves', file: '015_sick_leaves.sql' },
   { version: 16, name: '016_sync_outbox_envelope', file: '016_sync_outbox_envelope.sql' },
+  { version: 17, name: '017_sync_conflict_log', file: '017_sync_conflict_log.sql' },
+  { version: 18, name: '018_accountant_personnel_crud', file: '018_accountant_personnel_crud.sql' },
 ] as const;
 
 export type MigrationMeta = (typeof MIGRATIONS)[number];

@@ -1,6 +1,11 @@
 import { mapDependent } from './mapDependent';
 import { mapEmployee } from './mapEmployee';
+import {
+  buildCareerSeparationEvents,
+  mapCareerSeparationEvent,
+} from './mapCareerEvents';
 import { mapPayslip } from './mapPayslip';
+import { repairMisimportedCareerRows, type RepairableEmployeeRow } from './repairCareerImport';
 import { PAIE_TABLE_PRIORITY } from './payslipColumns';
 import { legacyPk } from './hash';
 import { sqlStr } from './sql';
@@ -9,9 +14,11 @@ import {
   type IdMapEntry,
   type ImportMode,
   type ImportStats,
+  type LegacyDemissionRow,
   type LegacyEnfantRow,
   type LegacyPaieRow,
   type LegacyPersonnelRow,
+  type LegacyRetraiteRow,
   type MapContext,
   type SqlOp,
 } from './types';
@@ -21,6 +28,8 @@ export interface LegacyBundle {
   enfants: LegacyEnfantRow[];
   /** Already deduped by (id_employe, annee, mois) with table priority applied */
   paie: LegacyPaieRow[];
+  retraites?: LegacyRetraiteRow[];
+  demissions?: LegacyDemissionRow[];
 }
 
 export interface ApplyHooks {
@@ -31,6 +40,10 @@ export interface ApplyHooks {
   /** key = entity_type:legacy_pk */
   ctxExtras: Omit<MapContext, 'getMappedId' | 'getMapHash' | 'nowIso'>;
   nowIso?: () => string;
+  /** Optional: load employees after pull to repair mis-mapped career fields */
+  loadEmployeesForRepair?: () =>
+    | RepairableEmployeeRow[]
+    | Promise<RepairableEmployeeRow[]>;
 }
 
 function mapKey(entityType: string, legacyPk: string): string {
@@ -122,6 +135,24 @@ export async function applyLegacyBundle(
     }
   }
 
+  const careerEvents = buildCareerSeparationEvents(
+    bundle.retraites ?? [],
+    bundle.demissions ?? [],
+  );
+  for (const event of careerEvents) {
+    try {
+      const result = mapCareerSeparationEvent(event, ctx);
+      if (result.applied) {
+        await runOps(result.ops);
+        stats.careerEventsApplied++;
+      }
+    } catch (e) {
+      stats.errors.push(
+        `career ${event.kind} ${event.legacyEmployeePk}: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
+  }
+
   for (const row of bundle.paie) {
     try {
       const beforeRuns = [...map.keys()].filter((k) => k.startsWith('payroll_run:')).length;
@@ -141,6 +172,17 @@ export async function applyLegacyBundle(
       }
     } catch (e) {
       stats.errors.push(`paie ${row.id}: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  if (hooks.loadEmployeesForRepair) {
+    try {
+      const rows = await hooks.loadEmployeesForRepair();
+      const repairOps = repairMisimportedCareerRows(rows, nowIso());
+      await runOps(repairOps);
+      stats.careerRepaired = repairOps.length;
+    } catch (e) {
+      stats.errors.push(`career repair: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 

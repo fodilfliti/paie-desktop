@@ -1,19 +1,27 @@
 /**
  * Enqueue full-row AES-GCM envelopes into offline_outbox (cloud_pending / cloud_active).
+ * Skips local-only app logins (hidden super / ojor_super).
  */
 import {
   encryptSyncPayload,
+  isLocalOnlyUsername,
   isSyncTable,
   SYNC_TABLES,
   type SyncOp,
   type SyncTable,
 } from '@paie/shared';
+import { desktopBootstrap } from '../../config/env';
 import { resolveE2eeAesKey } from '../../secrets/keyring';
 import { queryAll, runSql } from '../../db/client';
 import { resolveRuntimeSyncConfig } from './runtimeConfig';
 
 function nowIso(): string {
   return new Date().toISOString();
+}
+
+function localOnlyNames(): string[] {
+  const hidden = desktopBootstrap.hiddenAdminUsername.trim();
+  return hidden ? [hidden] : ['ojor_super'];
 }
 
 async function loadRow(
@@ -25,6 +33,43 @@ async function loadRow(
     [entityId],
   );
   return rows[0] ?? null;
+}
+
+async function shouldSkipLocalOnlyUser(
+  table: SyncTable,
+  entityId: string,
+  row: Record<string, unknown> | null,
+): Promise<boolean> {
+  const names = localOnlyNames();
+  if (table === 'users') {
+    const username = row ? String(row.username ?? '') : '';
+    if (username && isLocalOnlyUsername(username, names)) return true;
+    return false;
+  }
+  if (table === 'user_roles') {
+    const userId = row ? String(row.user_id ?? '') : '';
+    const id = userId || entityId;
+    if (!userId && !row) {
+      // delete envelope without row — look up role link then user
+      const links = await queryAll<{ user_id: string }>(
+        `SELECT user_id FROM user_roles WHERE id=? LIMIT 1`,
+        [entityId],
+      );
+      if (!links[0]) return false;
+      const users = await queryAll<{ username: string }>(
+        `SELECT username FROM users WHERE id=? LIMIT 1`,
+        [links[0].user_id],
+      );
+      return isLocalOnlyUsername(users[0]?.username, names);
+    }
+    const uid = userId || id;
+    const users = await queryAll<{ username: string }>(
+      `SELECT username FROM users WHERE id=? LIMIT 1`,
+      [uid],
+    );
+    return isLocalOnlyUsername(users[0]?.username, names);
+  }
+  return false;
 }
 
 /**
@@ -48,6 +93,18 @@ export async function enqueueEntity(
   }
 
   const row = await loadRow(table, entityId);
+  if (await shouldSkipLocalOnlyUser(table, entityId, row)) {
+    // Keep local-only accounts marked synced so bootstrap does not loop.
+    if (row) {
+      try {
+        await runSql(`UPDATE ${table} SET is_synced=1 WHERE id=?`, [entityId]);
+      } catch {
+        /* ignore */
+      }
+    }
+    return false;
+  }
+
   let op: SyncOp = preferredOp ?? 'upsert';
   let payload: Record<string, unknown>;
   let updatedAtSource: string;

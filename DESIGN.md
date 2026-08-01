@@ -32,8 +32,13 @@ Defined as CSS variables in `styles/index.css`. Do **not** invent one-off whites
 |---------|------|
 | **primary** | Solid navy + white text |
 | **secondary** | Cool fill + **strong border** + navy text (must stay visible on white) |
-| **ghost** | Transparent; hover tint + light border |
-| **danger** | Solid danger red |
+| **ghost** | Cool fill + **strong border** + muted text (same visibility rule as secondary) |
+| **danger** | Solid danger red (confirm dialogs) |
+| **danger-outline** | Soft danger fill + danger text/border (remove from month, destructive row actions) |
+| **warning** | Soft amber fill + warning text/border (close month, archive) |
+| **success-outline** | Soft green fill + success text/border (add to month, restore) |
+
+React `Button` variants: `primary` | `secondary` | `ghost` | `danger` | `dangerOutline` | `warning` | `successOutline` | `link`.
 
 ### Controls (`.desk-control`)
 
@@ -52,13 +57,14 @@ White/raised fill, **strong border**, dark text; focus ring uses `--border-focus
 ├────────────────────────────────────────┤
 │ MenuBar: File · Personnel · Paie · …   │
 ├────────────────────────────────────────┤
-│ PageFrame + CommandBar + DataGrid      │
+│ PageFrame + optional TabStrip          │
+│ CommandBar + DataGrid                  │
 ├────────────────────────────────────────┤
 │ StatusBar                              │
 └────────────────────────────────────────┘
 ```
 
-No left sidebar — Windows menu dropdowns for navigation.
+**Paie workspace:** one title (**الرواتب / Paie**) + tabs **الشهرية | المردودية | التسويات** (`PaieWorkspaceTabs`). No “← back to payroll” between those views. Payslip detail is a drill-in with Back.
 
 ## Out of product nav (v1)
 

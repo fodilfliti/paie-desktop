@@ -1,11 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
+  Checkbox,
   CommandBar,
   CommandSep,
   ConfirmDialog,
   DataGrid,
+  Dialog,
   PageFrame,
   TextField,
   ToolbarField,
@@ -32,6 +34,7 @@ import {
   decompteVariantForFiliere,
   DEFAULT_PAYROLL_SCOPE,
   filterByPayrollScope,
+  isActiveForPayroll,
   PAYMENT_CHANNEL_FILTERS,
   type PaymentChannelFilter,
   type PayrollListScope,
@@ -46,6 +49,18 @@ import {
   persistPayslipCalc,
   type SlipAdj,
 } from './payrollCalc';
+import { matchesWorkerSearch } from '../../lib/workerSearch';
+import { scheduleAfterMutation } from '../sync';
+import { PaieWorkspaceTabs } from './PaieWorkspaceTabs';
+
+interface AddCandidate {
+  id: string;
+  matricule: string | null;
+  last_name_ar: string | null;
+  first_name_ar: string | null;
+  last_name_fr: string | null;
+  first_name_fr: string | null;
+}
 
 function payrollStatusLabel(status: string, t: (k: string) => string): string {
   const map: Record<string, string> = {
@@ -94,11 +109,17 @@ export function PayrollPage() {
   const [newYear, setNewYear] = useState(new Date().getFullYear());
   const [newMonth, setNewMonth] = useState(new Date().getMonth() + 1);
   const [confirmClose, setConfirmClose] = useState(false);
-  const [focusName, setFocusName] = useState<string | null>(null);
   /** Local jours edits before batch recalc */
   const [joursDraft, setJoursDraft] = useState<Record<string, number>>({});
+  const [search, setSearch] = useState('');
   const [joursDirty, setJoursDirty] = useState(false);
   const [listScope, setListScope] = useState<PayrollListScope>(DEFAULT_PAYROLL_SCOPE);
+  const [addOpen, setAddOpen] = useState(false);
+  const [addCandidates, setAddCandidates] = useState<AddCandidate[]>([]);
+  const [addSelected, setAddSelected] = useState<Record<string, boolean>>({});
+  const [addSearch, setAddSearch] = useState('');
+  const [addBusy, setAddBusy] = useState(false);
+  const [removeSlipId, setRemoveSlipId] = useState<string | null>(null);
 
   const runId = nav.runId ?? '';
   const focusWorkerId = nav.workerId ?? null;
@@ -163,25 +184,6 @@ export function PayrollPage() {
     void reloadSlips(runId);
   }, [runId]);
 
-  useEffect(() => {
-    if (!focusWorkerId) {
-      setFocusName(null);
-      return;
-    }
-    void (async () => {
-      const rows = await queryAll<{ last_name_ar: string | null; first_name_ar: string | null; matricule: string | null }>(
-        `SELECT last_name_ar, first_name_ar, matricule FROM employees WHERE id=? AND is_deleted=0`,
-        [focusWorkerId],
-      );
-      const w = rows[0];
-      if (w) {
-        setFocusName(
-          `${w.last_name_ar ?? ''} ${w.first_name_ar ?? ''}`.trim() || w.matricule || focusWorkerId,
-        );
-      } else setFocusName(null);
-    })();
-  }, [focusWorkerId]);
-
   const current = runs.find((r) => r.id === runId);
   const immutable = current?.status === 'imported' || current?.status === 'closed';
   const chrono = [...runs].sort((a, b) => a.year * 12 + a.month - (b.year * 12 + b.month));
@@ -190,9 +192,19 @@ export function PayrollPage() {
   const nextRun = chronoIdx >= 0 && chronoIdx < chrono.length - 1 ? chrono[chronoIdx + 1] : null;
 
   const scopedSlips = filterByPayrollScope(slips, listScope);
-  const displaySlips = focusWorkerId
+  const focusedSlips = focusWorkerId
     ? scopedSlips.filter((s) => s.employee_id === focusWorkerId)
     : scopedSlips;
+  const displaySlips = focusedSlips.filter((s) =>
+    matchesWorkerSearch(
+      search,
+      s.matricule,
+      s.last_name_ar,
+      s.first_name_ar,
+      s.last_name_fr,
+      s.first_name_fr,
+    ),
+  );
 
   const viewYear = current?.year ?? newYear;
   const viewMonth = current?.month ?? newMonth;
@@ -355,6 +367,8 @@ export function PayrollPage() {
       payment_method_code: string | null;
       marital_status: string | null;
       is_handicapped: number | null;
+      status_code: string | null;
+      career_state: string | null;
       category_no: number | null;
       echelon_index: number | null;
       base_index: number | null;
@@ -362,7 +376,7 @@ export function PayrollPage() {
       grade_name_ar: string | null;
     }>(
       `SELECT e.id, e.children_count, e.children_over_10, e.spouse_unemployed, e.filiere_code,
-              e.employment_type, e.marital_status, e.is_handicapped,
+              e.employment_type, e.marital_status, e.is_handicapped, e.status_code, e.career_state,
               pm.code AS payment_method_code,
               c.category_no, c.echelon_index, c.base_index, c.poste_superieur_index,
               g.name_ar AS grade_name_ar
@@ -375,9 +389,9 @@ export function PayrollPage() {
        )
        LEFT JOIN ref_grade g ON g.id = c.grade_id AND g.is_deleted=0
        LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
-       WHERE e.is_deleted=0`,
+       WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'`,
     );
-    const workers = filterByPayrollScope(workersRaw, listScope);
+    const workers = filterByPayrollScope(workersRaw.filter(isActiveForPayroll), listScope);
     const now = new Date().toISOString();
     for (const w of workers) {
       const existingAdj = await queryAll<SlipAdj>(
@@ -448,6 +462,114 @@ export function PayrollPage() {
     }
   }
 
+  const filteredAddCandidates = useMemo(
+    () =>
+      addCandidates.filter((c) =>
+        matchesWorkerSearch(
+          addSearch,
+          c.matricule,
+          c.last_name_ar,
+          c.first_name_ar,
+          c.last_name_fr,
+          c.first_name_fr,
+        ),
+      ),
+    [addCandidates, addSearch],
+  );
+
+  const addSelectedCount = Object.values(addSelected).filter(Boolean).length;
+
+  async function openAddToMonth() {
+    if (!canCalc || !runId || !current || immutable) return;
+    const raw = await queryAll<
+      AddCandidate & { status_code: string | null; career_state: string | null }
+    >(
+      `SELECT e.id, e.matricule, e.last_name_ar, e.first_name_ar, e.last_name_fr, e.first_name_fr,
+              e.status_code, e.career_state
+       FROM employees e
+       WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'
+         AND e.id NOT IN (
+           SELECT p.employee_id FROM payslips p
+           WHERE p.run_id=? AND p.is_deleted=0
+         )
+       ORDER BY e.last_name_ar, e.first_name_ar`,
+      [runId],
+    );
+    const candidates = raw.filter(isActiveForPayroll);
+    setAddCandidates(candidates);
+    setAddSelected({});
+    setAddSearch('');
+    setAddOpen(true);
+  }
+
+  async function confirmAddToMonth() {
+    if (!canCalc || !runId || !current || immutable || addBusy) return;
+    const ids = Object.entries(addSelected)
+      .filter(([, on]) => on)
+      .map(([id]) => id);
+    if (ids.length === 0) {
+      flash(t('payroll.addNeedSelect'), 'error');
+      return;
+    }
+    setAddBusy(true);
+    try {
+      const adj0: SlipAdj = {
+        absence_days: 0,
+        mutuelle_da: 0,
+        oeuvre_social_da: 0,
+        other_deduction_da: 0,
+      };
+      const now = new Date().toISOString();
+      let n = 0;
+      for (const employeeId of ids) {
+        const worker = await loadWorkerForCalc(employeeId);
+        if (!worker || !isActiveForPayroll(worker)) continue;
+        const rend = await loadRendementMensuel(employeeId, current.year, current.month);
+        const calc = calcForWorker(worker, adj0, { rendementMensuel: rend });
+        await persistPayslipCalc(runId, employeeId, calc, adj0, now);
+        n += 1;
+      }
+      if (current.status === 'draft' && n > 0) {
+        await runSql(`UPDATE payroll_runs SET status='calculated', updated_at=? WHERE id=?`, [
+          now,
+          runId,
+        ]);
+        await reloadRuns();
+      }
+      await reloadSlips(runId);
+      setAddOpen(false);
+      flash(t('payroll.addDone', { count: n }));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setAddBusy(false);
+    }
+  }
+
+  async function removeFromMonth(slipId: string) {
+    if (!canCalc || !runId || !current || immutable) return;
+    const now = new Date().toISOString();
+    const lineIds = await queryAll<{ id: string }>(
+      `SELECT id FROM payslip_lines WHERE payslip_id=? AND is_deleted=0`,
+      [slipId],
+    );
+    await runSql(
+      `UPDATE payslips SET is_deleted=1, updated_at=?, is_synced=0 WHERE id=? AND is_deleted=0`,
+      [now, slipId],
+    );
+    await runSql(
+      `UPDATE payslip_lines SET is_deleted=1, updated_at=?, is_synced=0 WHERE payslip_id=? AND is_deleted=0`,
+      [now, slipId],
+    );
+    scheduleAfterMutation('payslips', slipId);
+    for (const line of lineIds) {
+      scheduleAfterMutation('payslip_lines', line.id);
+    }
+    setRemoveSlipId(null);
+    await reloadSlips(runId);
+    flash(t('payroll.removeDone'));
+  }
+
   async function closeRun() {
     if (!canCalc || !runId || !current || immutable) return;
     await runSql(`UPDATE payroll_runs SET status='closed', updated_at=? WHERE id=?`, [
@@ -472,8 +594,9 @@ export function PayrollPage() {
 
   return (
     <PageFrame
-      title={t('payroll.title')}
+      title={t('payroll.workspaceTitle')}
       subtitle={t('payroll.subtitle')}
+      tabs={<PaieWorkspaceTabs active="payroll" />}
       command={
         <CommandBar>
           <Button
@@ -533,6 +656,12 @@ export function PayrollPage() {
             ›
           </Button>
           <CommandSep />
+          <ToolbarField
+            className="!min-w-[160px] flex-1"
+            placeholder={t('common.searchWorker')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <ToolbarSelect
             className="!w-28"
             value={listScope.workerScope}
@@ -570,7 +699,7 @@ export function PayrollPage() {
               {t('payroll.status')}:{' '}
               <strong className="ms-1">{payrollStatusLabel(current.status, t)}</strong>
               {immutable ? ` · ${t('payroll.viewOnly')}` : ''}
-              {` · ${scopedSlips.length}/${slips.length}`}
+              {` · ${displaySlips.length}/${scopedSlips.length}`}
             </span>
           )}
           {!current && canCalc && (
@@ -604,58 +733,17 @@ export function PayrollPage() {
               }))}
             />
           )}
-          {focusWorkerId && focusName && (
+          {focusWorkerId && !focusedSlip && canCalc && !immutable && runId && (
             <>
               <CommandSep />
-              <span className="inline-flex h-7 max-w-[200px] items-center truncate rounded-sm border border-strong bg-navy-softBg px-2 text-[11px] font-semibold text-navy">
-                {t('payroll.focusWorker', { name: focusName })}
-              </span>
-              {focusedSlip && (
-                <Button
-                  variant="link"
-                  onClick={() =>
-                    go({
-                      page: 'payroll-slip',
-                      runId,
-                      payslipId: focusedSlip.id,
-                      workerId: focusWorkerId,
-                    })
-                  }
-                >
-                  {t('payroll.goWorkerPayroll')}
-                </Button>
-              )}
-              {!focusedSlip && canCalc && !immutable && runId && (
-                <Button variant="primary" onClick={() => void createFocusedSlip()}>
-                  {t('payroll.createSlip')}
-                </Button>
-              )}
-              <Button
-                variant="secondary"
-                className="!h-6"
-                onClick={() => go({ page: 'payroll', runId, workerId: null })}
-              >
-                {t('payroll.clearFocus')}
+              <Button variant="successOutline" onClick={() => void createFocusedSlip()}>
+                {t('payroll.createSlip')}
               </Button>
             </>
           )}
           {canCalc && (
             <>
               <CommandSep />
-              <Button variant="link" onClick={() => go({ page: 'payroll-rendement' })}>
-                {t('menu.openRendement')}
-              </Button>
-              <Button variant="link" onClick={() => go({ page: 'payroll-decomptes' })}>
-                {t('menu.openDecomptes')}
-              </Button>
-              {!runs.some((r) => r.year === viewYear && r.month === viewMonth) && (
-                <Button
-                  variant="secondary"
-                  onClick={() => void openOrCreateMonth(viewYear, viewMonth)}
-                >
-                  {t('payroll.createMonth')}
-                </Button>
-              )}
               <Button
                 variant="primary"
                 disabled={immutable || !runId || !current}
@@ -663,37 +751,112 @@ export function PayrollPage() {
               >
                 {joursDirty ? t('payroll.recalcAfterJours') : t('payroll.calculate')}
               </Button>
-              {joursDirty && (
-                <Button
-                  variant="secondary"
-                  disabled={immutable || !runId}
-                  onClick={() => void saveJoursOnly()}
-                >
-                  {t('payroll.saveJours')}
-                </Button>
-              )}
               <Button
-                variant="secondary"
+                variant="successOutline"
                 disabled={immutable || !runId || !current}
-                onClick={() => setConfirmClose(true)}
+                onClick={() => void openAddToMonth()}
               >
-                {t('payroll.close')}
+                {t('payroll.addToMonth')}
+              </Button>
+              <ToolbarMenu
+                label={t('payroll.monthMenu')}
+                items={(() => {
+                  const items: {
+                    id: string;
+                    label: string;
+                    disabled?: boolean;
+                    separator?: boolean;
+                    onClick?: () => void;
+                  }[] = [];
+                  if (!runs.some((r) => r.year === viewYear && r.month === viewMonth)) {
+                    items.push({
+                      id: 'create-month',
+                      label: t('payroll.createMonth'),
+                      onClick: () => void openOrCreateMonth(viewYear, viewMonth),
+                    });
+                  }
+                  if (joursDirty) {
+                    items.push({
+                      id: 'save-jours',
+                      label: t('payroll.saveJours'),
+                      disabled: immutable || !runId,
+                      onClick: () => void saveJoursOnly(),
+                    });
+                  }
+                  if (items.length > 0) {
+                    items.push({ id: 'sep-close', label: '', separator: true });
+                  }
+                  items.push({
+                    id: 'close-month',
+                    label: t('payroll.close'),
+                    disabled: immutable || !runId || !current,
+                    onClick: () => setConfirmClose(true),
+                  });
+                  return items;
+                })()}
+              />
+            </>
+          )}
+          {focusWorkerId && (
+            <>
+              <CommandSep />
+              <Button
+                variant="warning"
+                onClick={() => go({ page: 'payroll', runId, workerId: null })}
+              >
+                {t('payroll.clearFocus')}
               </Button>
             </>
           )}
         </CommandBar>
       }
     >
-      {focusWorkerId && runId && !focusedSlip && slips.length > 0 && (
-        <p className="mb-2 rounded-sm border border-strong bg-[var(--warning-soft)] px-2 py-1 text-[11px] font-medium text-[var(--warning)]">
-          {t('payroll.noSlipForWorker')}
+      {focusWorkerId && runId && !focusedSlip && (
+        <p className="mb-2 flex flex-wrap items-center gap-2 rounded-sm border border-strong bg-[var(--warning-soft)] px-2 py-1.5 text-[11px] font-medium text-[var(--warning)]">
+          <span className="flex-1">{t('payroll.noSlipForWorker')}</span>
+          <Button
+            variant="warning"
+            onClick={() => go({ page: 'payroll', runId, workerId: null })}
+          >
+            {t('payroll.clearFocus')}
+          </Button>
+        </p>
+      )}
+      {current && slips.length === 0 && (
+        <p className="mb-2 flex flex-wrap items-center gap-2 rounded-sm border border-strong bg-navy-softBg px-2 py-1.5 text-[11px] text-ink-secondary">
+          <span className="flex-1">
+            {immutable ? t('payroll.emptyImmutable') : t('payroll.emptyHint')}
+          </span>
+          {!immutable && canCalc && (
+            <>
+              <Button
+                variant="primary"
+                disabled={!runId}
+                onClick={() => void calculateDraft()}
+              >
+                {t('payroll.calculate')}
+              </Button>
+              <Button
+                variant="successOutline"
+                disabled={!runId}
+                onClick={() => void openAddToMonth()}
+              >
+                {t('payroll.addToMonth')}
+              </Button>
+            </>
+          )}
         </p>
       )}
       <DataGrid
         rows={displaySlips}
         selectedId={selectedSlipId}
+        rowNumbers
         empty={
-          focusWorkerId && !focusedSlip ? t('payroll.noSlipForWorker') : t('payroll.empty')
+          focusWorkerId && !focusedSlip
+            ? t('payroll.noSlipForWorker')
+            : current
+              ? t('payroll.emptyHint')
+              : t('payroll.empty')
         }
         onSelect={openSlip}
         columns={[
@@ -744,9 +907,9 @@ export function PayrollPage() {
             cell: (s) => s.net_enc ?? '—',
           },
           {
-            key: 'act',
-            header: t('common.actions'),
-            width: '80px',
+            key: 'open',
+            header: t('common.open'),
+            width: '72px',
             stopRowClick: true,
             cell: (s) => (
               <Button variant="link" onClick={() => openSlip(s)}>
@@ -754,6 +917,47 @@ export function PayrollPage() {
               </Button>
             ),
           },
+          ...(canCalc && !immutable
+            ? [
+                {
+                  key: 'rm',
+                  header: t('payroll.removeFromMonth'),
+                  width: '110px',
+                  stopRowClick: true as const,
+                  cell: (s: SlipRow) => (
+                    <Button
+                      variant="dangerOutline"
+                      className="!px-2"
+                      onClick={() => setRemoveSlipId(s.id)}
+                    >
+                      {t('payroll.removeFromMonth')}
+                    </Button>
+                  ),
+                },
+              ]
+            : []),
+          ...(focusWorkerId
+            ? [
+                {
+                  key: 'focus',
+                  header: t('payroll.clearFocus'),
+                  width: '110px',
+                  stopRowClick: true as const,
+                  cell: (s: SlipRow) =>
+                    s.employee_id === focusWorkerId ? (
+                      <Button
+                        variant="warning"
+                        className="!px-2"
+                        onClick={() => go({ page: 'payroll', runId, workerId: null })}
+                      >
+                        {t('payroll.clearFocus')}
+                      </Button>
+                    ) : (
+                      <span className="text-ink-muted">—</span>
+                    ),
+                },
+              ]
+            : []),
         ]}
       />
       <ConfirmDialog
@@ -766,6 +970,96 @@ export function PayrollPage() {
         onCancel={() => setConfirmClose(false)}
         onConfirm={() => void closeRun()}
       />
+      <ConfirmDialog
+        open={!!removeSlipId}
+        title={t('payroll.removeFromMonth')}
+        message={t('payroll.removeConfirm')}
+        danger
+        confirmLabel={t('payroll.removeFromMonth')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setRemoveSlipId(null)}
+        onConfirm={() => removeSlipId && void removeFromMonth(removeSlipId)}
+      />
+      <Dialog
+        open={addOpen}
+        title={t('payroll.addToMonth')}
+        wide
+        onClose={() => {
+          if (!addBusy) setAddOpen(false);
+        }}
+        footer={
+          <>
+            <Button
+              variant="secondary"
+              disabled={addBusy}
+              onClick={() => setAddOpen(false)}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="successOutline"
+              disabled={addBusy || addSelectedCount === 0}
+              onClick={() => void confirmAddToMonth()}
+            >
+              {addBusy
+                ? t('common.loading')
+                : t('payroll.addConfirm', { count: addSelectedCount })}
+            </Button>
+          </>
+        }
+      >
+        <p className="mb-2 text-[11px] text-ink-muted">{t('payroll.addHelp')}</p>
+        <TextField
+          label={t('common.searchWorker')}
+          value={addSearch}
+          onChange={(e) => setAddSearch(e.target.value)}
+        />
+        {filteredAddCandidates.length === 0 ? (
+          <p className="mt-2 text-ink-muted">{t('payroll.addEmpty')}</p>
+        ) : (
+          <div className="mt-2 max-h-[40vh] overflow-auto rounded-sm border border-desk">
+            <div className="sticky top-0 flex items-center gap-2 border-b border-desk bg-desk-chrome px-2 py-1">
+              <Checkbox
+                checked={
+                  filteredAddCandidates.length > 0 &&
+                  filteredAddCandidates.every((c) => addSelected[c.id])
+                }
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setAddSelected((prev) => {
+                    const next = { ...prev };
+                    for (const c of filteredAddCandidates) next[c.id] = on;
+                    return next;
+                  });
+                }}
+                label={t('payroll.addSelectAll')}
+              />
+              <span className="text-[10px] text-ink-muted">
+                {addSelectedCount}/{filteredAddCandidates.length}
+              </span>
+            </div>
+            <ul className="divide-y divide-desk">
+              {filteredAddCandidates.map((c) => (
+                <li key={c.id} className="px-2 py-1">
+                  <Checkbox
+                    checked={!!addSelected[c.id]}
+                    onChange={(e) =>
+                      setAddSelected((prev) => ({ ...prev, [c.id]: e.target.checked }))
+                    }
+                    label={
+                      <span>
+                        <span className="font-mono text-[11px]">{c.matricule ?? '—'}</span>
+                        {' · '}
+                        {`${c.last_name_ar ?? ''} ${c.first_name_ar ?? ''}`.trim() || c.id}
+                      </span>
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Dialog>
     </PageFrame>
   );
 }
@@ -1374,7 +1668,7 @@ export function PayslipDetailPage() {
           {canEdit && emptyMonth && emptyMonth.status !== 'imported' && emptyMonth.status !== 'closed' && (
             <>
               <CommandSep />
-              <Button variant="primary" disabled={busy} onClick={() => void createSlipForEmptyMonth()}>
+              <Button variant="successOutline" disabled={busy} onClick={() => void createSlipForEmptyMonth()}>
                 {t('payroll.createSlip')}
               </Button>
             </>
@@ -1390,7 +1684,7 @@ export function PayslipDetailPage() {
               {t('payroll.noSlipThisMonth')}
             </p>
             {canEdit && emptyMonth.status !== 'imported' && emptyMonth.status !== 'closed' ? (
-              <Button variant="primary" disabled={busy} onClick={() => void createSlipForEmptyMonth()}>
+              <Button variant="successOutline" disabled={busy} onClick={() => void createSlipForEmptyMonth()}>
                 {t('payroll.createSlip')}
               </Button>
             ) : (

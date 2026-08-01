@@ -14,6 +14,8 @@ import migration013 from '../../../../packages/shared/db/migrations/013_attestat
 import migration014 from '../../../../packages/shared/db/migrations/014_hr_leaves_career.sql?raw';
 import migration015 from '../../../../packages/shared/db/migrations/015_sick_leaves.sql?raw';
 import migration016 from '../../../../packages/shared/db/migrations/016_sync_outbox_envelope.sql?raw';
+import migration017 from '../../../../packages/shared/db/migrations/017_sync_conflict_log.sql?raw';
+import migration018 from '../../../../packages/shared/db/migrations/018_accountant_personnel_crud.sql?raw';
 import { runMigrations, type MigrationFile, type SqlExecutor } from '@paie/shared';
 import initSqlJs, { type Database as SqlJsDatabase, type SqlJsStatic } from 'sql.js';
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
@@ -23,7 +25,7 @@ export const BUNDLED_MIGRATIONS: MigrationFile[] = [
   { version: 2, name: '002_seed_statutory_payment', sql: migration002 },
   { version: 3, name: '003_seed_from_paie_new', sql: migration003 },
   { version: 4, name: '004_legacy_import_meta', sql: migration004 },
-  { version: 5, name: '005_seed_anonymized_sample', sql: migration005 },
+  { version: 5, name: '005_seed_app_logins', sql: migration005 },
   { version: 6, name: '006_payslip_adjustments', sql: migration006 },
   { version: 7, name: '007_rendement', sql: migration007 },
   { version: 8, name: '008_family_dependents', sql: migration008 },
@@ -35,6 +37,8 @@ export const BUNDLED_MIGRATIONS: MigrationFile[] = [
   { version: 14, name: '014_hr_leaves_career', sql: migration014 },
   { version: 15, name: '015_sick_leaves', sql: migration015 },
   { version: 16, name: '016_sync_outbox_envelope', sql: migration016 },
+  { version: 17, name: '017_sync_conflict_log', sql: migration017 },
+  { version: 18, name: '018_accountant_personnel_crud', sql: migration018 },
 ];
 
 export type DbBackend = 'tauri-sqlite' | 'sqljs';

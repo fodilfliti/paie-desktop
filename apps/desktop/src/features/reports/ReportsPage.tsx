@@ -57,6 +57,17 @@ export function ReportsPage() {
       openRendementReport('print-rendement-list');
       return;
     }
+    if (
+      id === 'settlement_affs' ||
+      id === 'settlement_affs_cheque' ||
+      id === 'settlement_affs_bancaire' ||
+      id === 'settlement_0711nv' ||
+      id === 'settlement_0711nvv'
+    ) {
+      if (canAccess('payroll-decomptes')) go({ page: 'payroll-decomptes' });
+      else if (canAccess('payroll')) go({ page: 'payroll' });
+      return;
+    }
     const personnelKind = CATALOG_TO_PERSONNEL[id];
     if (personnelKind) {
       openPersonnelReport(personnelKind);

@@ -1,6 +1,5 @@
 import {
   useCallback,
-  useContext,
   useMemo,
   useRef,
   useState,
@@ -42,10 +41,10 @@ import { listRendementPeriods, runRendementReport } from './runRendementReport';
 import {
   PayrollReportContext,
   type OpenPayrollReportOpts,
-  type PayrollReportApi,
 } from './payrollReportContext';
 
 export type { OpenPayrollReportOpts, PayrollReportApi } from './payrollReportContext';
+export { usePayrollReport } from './payrollReportContext';
 export type AnyReportKind =
   | PayrollReportKind
   | RendementReportKind
@@ -139,9 +138,13 @@ export function PayrollReportProvider({ children }: { children: ReactNode }) {
       setKind(next);
       setSessionId((n) => n + 1);
       const locale = opts?.initial?.locale ?? loadPrintLocale('ar');
+      const preferArchivedPicker =
+        next === 'print-experience' || next === 'print-liste-retraite';
       setInitial({
         locale,
         year: new Date().getFullYear(),
+        includeArchived: preferArchivedPicker,
+        workforceFilter: preferArchivedPicker ? 'all' : 'active',
         ...personnelPrefillRef.current,
         ...opts?.initial,
       });
@@ -204,6 +207,7 @@ export function PayrollReportProvider({ children }: { children: ReactNode }) {
             psId: values.psId,
             locale: values.locale,
             workerScope: values.workerScope,
+            workforceFilter: values.workforceFilter,
           })
         : isRendementReportKind(kind)
           ? await runRendementReport(kind, {
@@ -267,12 +271,4 @@ export function PayrollReportProvider({ children }: { children: ReactNode }) {
       )}
     </PayrollReportContext.Provider>
   );
-}
-
-export function usePayrollReport(): PayrollReportApi {
-  const ctx = useContext(PayrollReportContext);
-  if (!ctx) {
-    throw new Error('usePayrollReport requires PayrollReportProvider');
-  }
-  return ctx;
 }

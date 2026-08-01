@@ -52,7 +52,7 @@ export function ToolbarMenu({
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`btn btn-secondary !h-7 !px-2 ${open ? '!border-accent !bg-control-hover' : ''}`}
+        className={`btn btn-secondary !px-2 ${open ? '!border-accent !bg-control-hover' : ''}`}
         onClick={() => {
           if (disabled) return;
           setOpen((v) => !v);

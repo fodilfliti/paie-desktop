@@ -36,6 +36,8 @@ export interface WorkerCalcRow {
   payment_method_code?: string | null;
   marital_status: string | null;
   is_handicapped: number | null;
+  status_code?: string | null;
+  career_state?: string | null;
   category_no: number | null;
   echelon_index: number | null;
   base_index: number | null;
@@ -65,6 +67,7 @@ export async function loadWorkerForCalc(employeeId: string): Promise<WorkerCalcR
   const rows = await queryAll<WorkerCalcRow>(
     `SELECT e.id, e.children_count, e.children_over_10, e.spouse_unemployed, e.filiere_code,
             e.employment_type, e.marital_status, e.is_handicapped, e.bank_account_enc,
+            e.status_code, e.career_state,
             pm.code AS payment_method_code,
             c.category_no, c.echelon_index, c.base_index, c.poste_superieur_index,
             g.name_ar AS grade_name_ar

@@ -3,6 +3,7 @@ import { describe, it } from 'node:test';
 import {
   DEFAULT_DEPLOY_MODE,
   isCloudSyncEnabled,
+  isLiveSyncMode,
   parseDeployMode,
   shouldQueueOutbox,
 } from './deployment.ts';
@@ -19,6 +20,7 @@ describe('deployment', () => {
     assert.equal(parseDeployMode('standalone'), 'standalone');
     assert.equal(parseDeployMode('CLOUD_PENDING'), 'cloud_pending');
     assert.equal(parseDeployMode('cloud_active'), 'cloud_active');
+    assert.equal(parseDeployMode('lan_hub'), 'lan_hub');
   });
 
   it('outbox only outside standalone', () => {
@@ -28,9 +30,14 @@ describe('deployment', () => {
     assert.equal(shouldQueueOutbox('lan_hub'), true);
   });
 
-  it('HTTP sync only when cloud_active', () => {
+  it('HTTP sync when cloud_active or lan_hub', () => {
+    assert.equal(isLiveSyncMode('standalone'), false);
+    assert.equal(isLiveSyncMode('cloud_pending'), false);
+    assert.equal(isLiveSyncMode('cloud_active'), true);
+    assert.equal(isLiveSyncMode('lan_hub'), true);
     assert.equal(isCloudSyncEnabled('standalone'), false);
     assert.equal(isCloudSyncEnabled('cloud_pending'), false);
     assert.equal(isCloudSyncEnabled('cloud_active'), true);
+    assert.equal(isCloudSyncEnabled('lan_hub'), true);
   });
 });

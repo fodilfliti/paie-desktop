@@ -58,6 +58,36 @@ describe('aesGcm sync envelope', () => {
     assert.deepEqual(await decryptSyncPayload(blob, key), row);
   });
 
+  it('round-trips user + role link; password_hash not in ciphertext plaintext', async () => {
+    const { key } = await generateAesKey();
+    const user = {
+      id: 'u-test-1',
+      username: 'accountant',
+      password_hash: 'scrypt$salt$hash',
+      display_name: 'Accountant',
+      is_active: 1,
+      created_at: '2026-07-01T10:00:00.000Z',
+      updated_at: '2026-07-01T12:00:00.000Z',
+      is_deleted: 0,
+      is_synced: 0,
+    };
+    const roleLink = {
+      id: 'ur-test-1',
+      user_id: user.id,
+      role_id: 'role-accountant',
+      created_at: user.created_at,
+      updated_at: user.updated_at,
+      is_deleted: 0,
+      is_synced: 0,
+    };
+    const userEnc = await encryptSyncPayload(user, key);
+    const roleEnc = await encryptSyncPayload(roleLink, key);
+    assert.equal(userEnc.includes('scrypt$'), false);
+    assert.equal(userEnc.includes(user.password_hash), false);
+    assert.deepEqual(await decryptSyncPayload(userEnc, key), user);
+    assert.deepEqual(await decryptSyncPayload(roleEnc, key), roleLink);
+  });
+
   it('rejects non-object JSON after decrypt', async () => {
     const { key } = await generateAesKey();
     const blob = await encryptField('[1,2]', key);

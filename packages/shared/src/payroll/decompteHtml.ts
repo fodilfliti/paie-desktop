@@ -5,6 +5,7 @@
 import type { DecompteDocument } from './decompte';
 import { FR3_ADM, fr3CatalogForVariant } from './decompteFr3';
 import { normalizeAmountWordsLabel } from './amountWordsLine';
+import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
 export type DocumentLocale = 'ar' | 'fr';
 
@@ -182,7 +183,7 @@ function docPageHtml(doc: DecompteDocument, locale: DocumentLocale, pageBreak: b
 }
 
 const PRINT_CSS = `
-@page { size: A4 portrait; margin: 10mm; }
+${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
 html, body {
   margin: 0;
@@ -195,10 +196,7 @@ html, body {
   print-color-adjust: exact;
 }
 .page {
-  width: 100%;
-  max-width: 196mm;
-  margin: 0 auto;
-  padding: 1mm 0;
+  max-width: none;
 }
 .page.break { page-break-before: always; break-before: page; }
 
@@ -354,6 +352,7 @@ export function buildDecompteHtml(
   <style>${PRINT_CSS}</style>
 </head>
 <body>
+${printPaperHintHtml(locale, 'a4-portrait')}
 ${pages}
 </body>
 </html>`;

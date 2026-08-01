@@ -58,6 +58,23 @@ export interface LegacyEnfantRow {
   [key: string]: unknown;
 }
 
+export interface LegacyRetraiteRow {
+  id: number | string;
+  id_employe: number | string;
+  date_retraite?: string | null;
+  type_retraite?: string | null;
+  [key: string]: unknown;
+}
+
+export interface LegacyDemissionRow {
+  id: number | string;
+  id_employe: number | string;
+  date_demission?: string | null;
+  cause_demission?: string | null;
+  type?: string | null;
+  [key: string]: unknown;
+}
+
 export interface LegacyPaieRow {
   id: number | string;
   id_employe: number | string;
@@ -131,6 +148,8 @@ export interface ImportStats {
   dependentsInserted: number;
   dependentsUpdated: number;
   dependentsSkipped: number;
+  careerEventsApplied: number;
+  careerRepaired: number;
   runsInserted: number;
   payslipsInserted: number;
   payslipsUpdated: number;
@@ -147,6 +166,8 @@ export function emptyStats(): ImportStats {
     dependentsInserted: 0,
     dependentsUpdated: 0,
     dependentsSkipped: 0,
+    careerEventsApplied: 0,
+    careerRepaired: 0,
     runsInserted: 0,
     payslipsInserted: 0,
     payslipsUpdated: 0,

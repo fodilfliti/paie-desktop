@@ -141,6 +141,7 @@ body {
   justify-content: center;
   gap: 0.25rem;
   border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
   padding: 0 0.65rem;
   font-size: 0.75rem;
   font-weight: 600;
@@ -156,7 +157,7 @@ body {
 .btn-primary {
   background: var(--accent);
   color: var(--text-on-accent);
-  border: 1px solid var(--accent);
+  border-color: var(--accent);
 }
 .btn-primary:hover:not(:disabled) {
   background: var(--accent-hover);
@@ -169,7 +170,7 @@ body {
 .btn-secondary {
   background: var(--control-fill-secondary);
   color: var(--accent);
-  border: 1px solid var(--border-strong);
+  border-color: var(--border-strong);
 }
 .btn-secondary:hover:not(:disabled) {
   background: var(--control-hover);
@@ -179,22 +180,54 @@ body {
 .btn-ghost {
   background: var(--control-fill-secondary);
   color: var(--text-secondary);
-  border: 1px solid var(--border);
+  border-color: var(--border-strong);
 }
 .btn-ghost:hover:not(:disabled) {
   background: var(--control-hover);
   color: var(--accent);
-  border-color: var(--border-strong);
+  border-color: var(--accent);
 }
 
 .btn-danger {
   background: var(--danger);
   color: var(--text-on-accent);
-  border: 1px solid var(--danger);
+  border-color: var(--danger);
 }
 .btn-danger:hover:not(:disabled) {
   background: var(--danger-hover);
   border-color: var(--danger-hover);
+}
+
+/* Soft semantic outlines — dense toolbar / grid row actions */
+.btn-danger-outline {
+  background: var(--danger-soft);
+  color: var(--danger);
+  border-color: var(--danger);
+}
+.btn-danger-outline:hover:not(:disabled) {
+  background: var(--danger);
+  color: var(--text-on-accent);
+  border-color: var(--danger-hover);
+}
+
+.btn-warning {
+  background: var(--warning-soft);
+  color: var(--warning);
+  border-color: var(--warning);
+}
+.btn-warning:hover:not(:disabled) {
+  filter: brightness(0.97);
+  border-color: var(--warning);
+}
+
+.btn-success-outline {
+  background: var(--success-soft);
+  color: var(--success);
+  border-color: var(--success);
+}
+.btn-success-outline:hover:not(:disabled) {
+  filter: brightness(0.97);
+  border-color: var(--success);
 }
 
 /* ——— Form controls ——— */

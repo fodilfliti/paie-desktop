@@ -119,6 +119,13 @@ export function mapFiliere(raw: string | null | undefined): string | null {
   return null;
 }
 
+/** Titulaire vs contractuel from filiere (not type_etat). */
+export function employmentTypeFromFiliere(
+  filiere: string | null | undefined,
+): 'titulaire' | 'contractuel' {
+  return mapFiliere(filiere) === 'contractuel' ? 'contractuel' : 'titulaire';
+}
+
 export function mapGender(raw: string | null | undefined): string | null {
   if (!raw) return null;
   const s = String(raw).toLowerCase();

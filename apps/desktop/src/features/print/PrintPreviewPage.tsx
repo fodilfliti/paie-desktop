@@ -1,8 +1,9 @@
 /**
  * Standalone print preview (Tauri WebviewWindow label=print).
  * Prints via about:blank iframe so headers do not show localhost/#print.
+ * Optional FR3 field overlay for calibration (P0 reports).
  */
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   clearPrintPayload,
   loadPrintPayload,
@@ -23,7 +24,7 @@ async function closePrintWindow(): Promise<void> {
   window.close();
 }
 
-function printHtmlClean(html: string): void {
+function printHtmlClean(html: string, fr3OverlayKey?: string | null): void {
   const frame = document.createElement('iframe');
   frame.setAttribute('aria-hidden', 'true');
   frame.style.cssText =
@@ -37,7 +38,8 @@ function printHtmlClean(html: string): void {
     return;
   }
   doc.open();
-  doc.write(preparePrintHtml(html));
+  // Never print with overlay on
+  doc.write(preparePrintHtml(html, { fr3OverlayKey, overlayOn: false }));
   doc.close();
   try {
     doc.title = '';
@@ -66,6 +68,7 @@ function printHtmlClean(html: string): void {
 export function PrintPreviewPage() {
   const [payload, setPayload] = useState<PrintPayload | null>(null);
   const [missing, setMissing] = useState(false);
+  const [overlayOn, setOverlayOn] = useState(false);
   const previewRef = useRef<HTMLIFrameElement>(null);
 
   useEffect(() => {
@@ -85,9 +88,17 @@ export function PrintPreviewPage() {
     }
   }, []);
 
+  const previewHtml = useMemo(() => {
+    if (!payload) return '';
+    return preparePrintHtml(payload.html, {
+      fr3OverlayKey: payload.fr3OverlayKey,
+      overlayOn,
+    });
+  }, [payload, overlayOn]);
+
   const onPrint = useCallback(() => {
     if (payload?.html) {
-      printHtmlClean(payload.html);
+      printHtmlClean(payload.html, payload.fr3OverlayKey);
       return;
     }
     const win = previewRef.current?.contentWindow;
@@ -103,6 +114,7 @@ export function PrintPreviewPage() {
   }, []);
 
   const ar = payload?.locale !== 'fr';
+  const canOverlay = Boolean(payload?.fr3OverlayKey);
 
   if (missing) {
     return (
@@ -125,7 +137,17 @@ export function PrintPreviewPage() {
     <div style={shellStyle} dir={ar ? 'rtl' : 'ltr'}>
       <div className="print-toolbar no-print" style={toolbarStyle}>
         <strong style={{ fontFamily: 'Arial, sans-serif' }}>{payload.title}</strong>
-        <div style={{ display: 'flex', gap: 8 }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+          {canOverlay ? (
+            <button
+              type="button"
+              onClick={() => setOverlayOn((v) => !v)}
+              style={overlayOn ? primaryBtn : btnStyle}
+              title={ar ? 'إظهار مربعات حقول FR3 للمعايرة' : 'Afficher les boîtes FR3 (calibration)'}
+            >
+              {ar ? (overlayOn ? 'إخفاء FR3' : 'معايرة FR3') : overlayOn ? 'Masquer FR3' : 'Calibrer FR3'}
+            </button>
+          ) : null}
           <button type="button" onClick={onPrint} style={primaryBtn}>
             {ar ? 'طباعة' : 'Imprimer'}
           </button>
@@ -138,7 +160,7 @@ export function PrintPreviewPage() {
         <iframe
           ref={previewRef}
           title="print-preview"
-          srcDoc={preparePrintHtml(payload.html)}
+          srcDoc={previewHtml}
           style={frameStyle}
         />
       </div>

@@ -29,6 +29,23 @@ import { buildSettlementIrgDocuments, SETTLEMENT_IRG_AR } from './settlementIrg'
 import { buildSettlementIrgHtml } from './settlementIrgHtml';
 import { buildSettlementAffSDocuments, SETTLEMENT_AFFS_AR } from './settlementAffS';
 import { buildSettlementAffSHtml } from './settlementAffSHtml';
+import {
+  affSChequeMandatOffset,
+  buildSettlementAffSChequeDocuments,
+  SETTLEMENT_AFFS_CHEQUE_AR,
+} from './settlementAffSCheque';
+import { buildSettlementAffSChequeHtml } from './settlementAffSChequeHtml';
+import {
+  buildSettlementAffSBancaireDocuments,
+  SETTLEMENT_AFFS_BANCAIRE_AR,
+} from './settlementAffSBancaire';
+import { buildSettlementAffSBancaireHtml } from './settlementAffSBancaireHtml';
+import {
+  buildSettlement0711NvDocuments,
+  buildSettlement0711NvvDocuments,
+  SETTLEMENT_0711_AR,
+} from './settlement0711';
+import { buildSettlement0711Html } from './settlement0711Html';
 import { CNAS_SS_EMPLOYER_RATE } from './cnasFr3';
 
 describe('settlementDecompte helpers', () => {
@@ -237,5 +254,142 @@ describe('settlement Décomptes prints', () => {
     const html = buildSettlementAffSHtml(docs, 'ar');
     assert.ok(html.includes(SETTLEMENT_AFFS_AR.title));
     assert.ok(html.includes('850'));
+  });
+
+  it('Aff.S cheque splits channel × tit/cont with bordereau offsets', () => {
+    assert.equal(affSChequeMandatOffset('CCP', false), 0);
+    assert.equal(affSChequeMandatOffset('BANKS', true), 4);
+    const docs = buildSettlementAffSChequeDocuments({
+      year: 2026,
+      month: 5,
+      bordereau: '000010',
+      chequeObject: 'Aff.S chèque',
+      slips: [
+        {
+          matricule: '001',
+          fullName: 'A',
+          account: '123',
+          net: 850,
+          paymentMethodCode: 'CCP',
+          isContractuel: false,
+        },
+        {
+          matricule: '002',
+          fullName: 'B',
+          account: '456',
+          net: 440,
+          paymentMethodCode: 'BEA',
+          isContractuel: true,
+        },
+      ],
+    });
+    assert.equal(docs.length, 2);
+    assert.ok(docs.every((d) => d.legacyFr3 === 'qreport083NVV'));
+    const ccp = docs.find((d) => d.channel === 'CCP')!;
+    assert.equal(ccp.bordereau, '000010');
+    assert.equal(ccp.chequeObject, 'Aff.S chèque');
+    const banksCont = docs.find((d) => d.channel === 'BANKS' && d.isContractuel)!;
+    assert.equal(banksCont.bordereau, '000014');
+    const html = buildSettlementAffSChequeHtml(docs, 'ar');
+    assert.ok(html.includes(SETTLEMENT_AFFS_CHEQUE_AR.title));
+  });
+
+  it('Bancaire Aff.S 2 one avis per worker', () => {
+    const docs = buildSettlementAffSBancaireDocuments({
+      year: 2026,
+      month: 5,
+      bordereau: '000010',
+      slips: [
+        {
+          matricule: '001',
+          lastName: 'Ali',
+          firstName: 'Mohamed',
+          fullName: 'Ali Mohamed',
+          account: '123',
+          gradeLabel: 'Attaché',
+          cnasNumber: 'CNAS1',
+          net: 900,
+          paymentMethodCode: 'CCP',
+          isContractuel: false,
+        },
+        {
+          matricule: '002',
+          lastName: 'Ben',
+          firstName: 'Sara',
+          fullName: 'Ben Sara',
+          account: '456',
+          gradeLabel: 'Agent',
+          cnasNumber: 'CNAS2',
+          net: 0,
+          paymentMethodCode: 'BEA',
+          isContractuel: true,
+        },
+      ],
+    });
+    assert.equal(docs.length, 1);
+    assert.equal(docs[0]!.legacyFr3, 'QReport085NVVVV');
+    assert.equal(docs[0]!.bordereau, '000010');
+    const html = buildSettlementAffSBancaireHtml(docs, 'ar');
+    assert.ok(html.includes(SETTLEMENT_AFFS_BANCAIRE_AR.title));
+    assert.ok(html.includes('CNAS1'));
+  });
+
+  it('0711NV channel×scope and 0711NVV titulaires BANKS∪TRESOR+CCP', () => {
+    const slips = [
+      {
+        base: 100,
+        montant: 200,
+        irg: 10,
+        ss: 20,
+        ifr: 30,
+        net: 140,
+        paymentMethodCode: 'CCP',
+        isContractuel: false,
+      },
+      {
+        base: 50,
+        montant: 80,
+        irg: 5,
+        ss: 8,
+        ifr: 12,
+        net: 55,
+        paymentMethodCode: 'BEA',
+        isContractuel: true,
+      },
+      {
+        base: 40,
+        montant: 60,
+        irg: 4,
+        ss: 6,
+        ifr: 9,
+        net: 41,
+        paymentMethodCode: 'TRESOR',
+        isContractuel: false,
+      },
+    ];
+    const nv = buildSettlement0711NvDocuments({
+      year: 2026,
+      month: 5,
+      bordereau: '000010',
+      ifrMotif: 'ifr',
+      slips,
+    });
+    assert.ok(nv.length >= 3);
+    assert.ok(nv.every((d) => d.legacyFr3 === 'QReport0711NV'));
+    assert.ok(nv.some((d) => d.channel === 'BANKS' && d.isContractuel));
+    const nvv = buildSettlement0711NvvDocuments({
+      year: 2026,
+      month: 5,
+      bordereau: '000010',
+      slips,
+    });
+    assert.equal(nvv.length, 2);
+    assert.ok(nvv.every((d) => d.legacyFr3 === 'qreport0711NVV'));
+    assert.ok(nvv.every((d) => !d.isContractuel));
+    assert.ok(nvv.some((d) => d.channel === 'BANKS_TRESOR'));
+    assert.ok(nvv.some((d) => d.channel === 'CCP'));
+    const html = buildSettlement0711Html(nv, 'ar');
+    assert.ok(html.includes(SETTLEMENT_0711_AR.titleNv));
+    assert.ok(html.includes(SETTLEMENT_0711_AR.motifIfr));
   });
 });

@@ -11,9 +11,12 @@ import {
   type IdMapEntry,
   type ImportMode,
   type ImportStats,
+  type LegacyDemissionRow,
   type LegacyEnfantRow,
   type LegacyPaieRow,
   type LegacyPersonnelRow,
+  type LegacyRetraiteRow,
+  type RepairableEmployeeRow,
 } from '@paie/shared';
 import { Button, ConfirmDialog, Select, TextField } from '../../../components/ui';
 import { encodeFieldValue } from '../../../crypto/fieldCrypto';
@@ -23,6 +26,8 @@ interface FetchResult {
   personnel_json: string;
   enfants_json: string;
   paie_json: string;
+  retraites_json?: string;
+  demissions_json?: string;
 }
 
 function isTauri(): boolean {
@@ -130,6 +135,8 @@ export function LegacyImportPanel() {
         });
         const personnel = JSON.parse(fetched.personnel_json || '[]') as LegacyPersonnelRow[];
         const enfants = JSON.parse(fetched.enfants_json || '[]') as LegacyEnfantRow[];
+        const retraites = JSON.parse(fetched.retraites_json || '[]') as LegacyRetraiteRow[];
+        const demissions = JSON.parse(fetched.demissions_json || '[]') as LegacyDemissionRow[];
         const paieRaw = JSON.parse(fetched.paie_json || '[]') as Array<
           LegacyPaieRow & { _source_table?: string }
         >;
@@ -145,7 +152,7 @@ export function LegacyImportPanel() {
         const resolvers = await buildResolvers();
         const map = await loadIdMap();
         const result = await applyLegacyBundle(
-          { personnel, enfants, paie },
+          { personnel, enfants, paie, retraites, demissions },
           {
             exec: (sql) => execSql(sql),
             loadMap: () => map,
@@ -154,6 +161,11 @@ export function LegacyImportPanel() {
               encodeField: (plain) => encodeFieldValue(plain),
               anonymize: false,
             },
+            loadEmployeesForRepair: () =>
+              queryAll<RepairableEmployeeRow>(
+                `SELECT id, employment_type, marital_status, filiere_code, career_state, status_code
+                 FROM employees WHERE is_deleted=0`,
+              ),
           },
           pullMode,
         );

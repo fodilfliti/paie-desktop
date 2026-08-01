@@ -16,9 +16,11 @@ import {
   canPrintWorkAttestation,
   formatLeaveCertNo,
   matchesWorkerScope,
+  matchesWorkforceFilter,
   normalizeCareerState,
   type ListByRefKind,
   type WorkerScope,
+  type WorkforceFilter,
 } from '@paie/shared';
 import { queryAll, runSql } from '../../db/client';
 import type { DocumentLocale } from '../../types/printTemplate';
@@ -46,6 +48,8 @@ export interface PersonnelReportOptions {
   psId?: string;
   locale: DocumentLocale;
   workerScope?: WorkerScope;
+  /** Default active for current-workforce lists. */
+  workforceFilter?: WorkforceFilter;
 }
 
 export interface PersonnelReportResult {
@@ -58,6 +62,7 @@ export interface PersonnelReportResult {
 export interface PersonnelWorkerOption {
   id: string;
   label: string;
+  status_code?: string | null;
 }
 
 interface EmpRow {
@@ -173,7 +178,7 @@ export async function listPersonnelWorkers(
   return rows.map((e) => {
     const name = fullName(e, locale) || e.matricule || e.id;
     const mat = e.matricule ? ` · ${e.matricule}` : '';
-    return { id: e.id, label: `${name}${mat}` };
+    return { id: e.id, label: `${name}${mat}`, status_code: e.status_code };
   });
 }
 
@@ -184,16 +189,19 @@ async function loadEmployee(id: string): Promise<EmpRow | null> {
 
 async function loadEmployeesForList(
   kind: 'titulaire' | 'contractuel',
+  workforceFilter: WorkforceFilter = 'active',
 ): Promise<EmpRow[]> {
   const scope: WorkerScope = kind;
   const rows = await queryAll<EmpRow>(
     `${EMP_SELECT} ORDER BY e.last_name_ar, e.first_name_ar`,
   );
-  return rows.filter((e) =>
-    matchesWorkerScope(
-      { employment_type: e.employment_type, filiere_code: e.filiere_code },
-      scope,
-    ),
+  return rows.filter(
+    (e) =>
+      matchesWorkforceFilter(e.status_code, workforceFilter) &&
+      matchesWorkerScope(
+        { employment_type: e.employment_type, filiere_code: e.filiere_code },
+        scope,
+      ),
   );
 }
 
@@ -297,7 +305,7 @@ async function runList(
   kind: 'titulaire' | 'contractuel',
   options: PersonnelReportOptions,
 ): Promise<PersonnelReportResult> {
-  const rows = await loadEmployeesForList(kind);
+  const rows = await loadEmployeesForList(kind, options.workforceFilter ?? 'active');
   if (rows.length === 0) return fail('personnel.reportEmptyWorkers');
 
   const locale = options.locale;
@@ -676,6 +684,8 @@ async function runListByRef(
     );
   }
 
+  const wf = options.workforceFilter ?? 'active';
+  rows = rows.filter((e) => matchesWorkforceFilter(e.status_code, wf));
   if (rows.length === 0) return fail('personnel.reportEmptyRefList');
   const doc = buildListByRefDocument({
     kind,

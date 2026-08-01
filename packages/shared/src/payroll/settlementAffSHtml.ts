@@ -5,6 +5,7 @@ import type { SettlementAffSDocument } from './settlementAffS';
 import { settlementAffSLabels } from './settlementAffS';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
+import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
 function esc(s: string): string {
   return s
@@ -113,7 +114,7 @@ export function buildSettlementAffSHtml(
 <meta charset="utf-8"/>
 <title>${locale === 'fr' ? 'Virement Aff.S' : 'تحويل Aff.S'}</title>
 <style>
-@page { size: A4 landscape; margin: 10mm; }
+${pageGeometryCss('a4-landscape')}
 * { box-sizing: border-box; }
 body {
   margin: 0;

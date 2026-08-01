@@ -262,6 +262,62 @@ pub fn db_select(
     })
 }
 
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BackupProbe {
+    pub documents: Option<String>,
+    pub drives: Vec<String>,
+}
+
+/// Suggest Documents + removable/data drives (D:/E:) for auto-backup UX.
+#[tauri::command]
+pub fn backup_probe_targets(app: AppHandle) -> Result<BackupProbe, String> {
+    let documents = app
+        .path()
+        .document_dir()
+        .ok()
+        .map(|p| p.to_string_lossy().into_owned());
+    let mut drives = Vec::new();
+    for letter in ['D', 'E'] {
+        let root = format!("{letter}:\\");
+        if std::path::Path::new(&root).is_dir() {
+            drives.push(root);
+        }
+    }
+    Ok(BackupProbe { documents, drives })
+}
+
+/// Delete older dated `ojordesk-YYYY-MM-DD.db` files; keep the newest `keep` by name.
+#[tauri::command]
+pub fn backup_prune_dated(dir: String, keep: u32) -> Result<u32, String> {
+    let keep = keep.max(1) as usize;
+    let folder = std::path::Path::new(dir.trim());
+    if !folder.is_dir() {
+        return Ok(0);
+    }
+    let mut dated: Vec<PathBuf> = Vec::new();
+    let entries = std::fs::read_dir(folder).map_err(|e| format!("read_dir: {e}"))?;
+    for entry in entries.flatten() {
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        // ojordesk-YYYY-MM-DD.db
+        if name.starts_with("ojordesk-")
+            && name.ends_with(".db")
+            && name.len() == "ojordesk-YYYY-MM-DD.db".len()
+        {
+            dated.push(entry.path());
+        }
+    }
+    dated.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
+    let mut removed = 0u32;
+    for path in dated.into_iter().skip(keep) {
+        if std::fs::remove_file(&path).is_ok() {
+            removed += 1;
+        }
+    }
+    Ok(removed)
+}
+
 /// Consistent snapshot via `VACUUM INTO` (safe while DB is open).
 #[tauri::command]
 pub fn db_backup(
@@ -326,6 +382,36 @@ pub fn db_restore(app: AppHandle, state: State<'_, DbState>, source_path: String
         .lock()
         .map_err(|_| "DB lock poisoned".to_string())?;
     *guard = Some(conn);
+    Ok(())
+}
+
+/// Delete live DB (after safety copy). Frontend should reload so migrations recreate schema.
+#[tauri::command]
+pub fn db_factory_reset(app: AppHandle, state: State<'_, DbState>) -> Result<(), String> {
+    let dest = db_path(&app)?;
+
+    {
+        let mut guard = state
+            .conn
+            .lock()
+            .map_err(|_| "DB lock poisoned".to_string())?;
+        *guard = None;
+    }
+
+    let stamp = chrono_like_stamp();
+    if dest.exists() {
+        let safety = dest.with_extension(format!("pre-reset-{stamp}.db"));
+        std::fs::copy(&dest, &safety).map_err(|e| format!("safety copy: {e}"))?;
+        std::fs::remove_file(&dest).map_err(|e| format!("remove db: {e}"))?;
+    }
+
+    for suffix in ["-wal", "-shm", "-journal"] {
+        let side = PathBuf::from(format!("{}{}", dest.display(), suffix));
+        if side.exists() {
+            let _ = std::fs::remove_file(&side);
+        }
+    }
+
     Ok(())
 }
 

@@ -33,7 +33,9 @@ export type ReportFieldId =
   | 'exportFormat'
   | 'serviceId'
   | 'gradeId'
-  | 'psId';
+  | 'psId'
+  | 'workforceFilter'
+  | 'includeArchived';
 
 export interface PayrollReportDef {
   kind: PayrollReportKind;

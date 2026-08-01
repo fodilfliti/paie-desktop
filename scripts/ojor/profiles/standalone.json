@@ -1,0 +1,8 @@
+{
+  "id": "standalone",
+  "label": "Standalone (no cloud sync)",
+  "env": {
+    "VITE_OJOR_DEPLOY_MODE": "standalone",
+    "VITE_OJOR_SYNC_BASE_URL": ""
+  }
+}

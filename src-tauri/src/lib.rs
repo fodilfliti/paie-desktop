@@ -25,7 +25,10 @@ pub fn run() {
             db::db_run,
             db::db_select,
             db::db_backup,
+            db::backup_probe_targets,
+            db::backup_prune_dated,
             db::db_restore,
+            db::db_factory_reset,
         ])
         .run(tauri::generate_context!())
         .expect("error while running OjorDesk");

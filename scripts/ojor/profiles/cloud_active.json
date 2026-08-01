@@ -1,0 +1,8 @@
+{
+  "id": "cloud_active",
+  "label": "Cloud active (remote / cPanel / localhost)",
+  "env": {
+    "VITE_OJOR_DEPLOY_MODE": "cloud_active",
+    "VITE_OJOR_SYNC_BASE_URL": "http://127.0.0.1:8787"
+  }
+}

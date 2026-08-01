@@ -27,6 +27,8 @@ export const APP_SETTING_KEYS = {
   lastSyncAt: 'last_sync_at',
   lastSyncError: 'last_sync_error',
   hiddenAdminSeeded: 'hidden_admin_seeded',
+  /** When true, accountant role may create/edit workers (personnel CRUD). Default false. */
+  accountantCanEditPersonnel: 'accountant_can_edit_personnel',
 } as const;
 
 export type AppSettingKey = (typeof APP_SETTING_KEYS)[keyof typeof APP_SETTING_KEYS];
@@ -49,12 +51,20 @@ export function shouldQueueOutbox(mode: DeployMode): boolean {
   return mode === 'cloud_pending' || mode === 'cloud_active' || mode === 'lan_hub';
 }
 
-/** Whether background HTTP sync is allowed. */
-export function isCloudSyncEnabled(mode: DeployMode): boolean {
-  return mode === 'cloud_active';
+/**
+ * Live HTTP sync (push/pull) — public/cPanel cloud or office LAN hub.
+ * Same P5 envelope; only the URL / reachability differs.
+ */
+export function isLiveSyncMode(mode: DeployMode): boolean {
+  return mode === 'cloud_active' || mode === 'lan_hub';
 }
 
-/** Whether hidden admin may change mode/URL at runtime. */
+/** Whether background HTTP sync is allowed. */
+export function isCloudSyncEnabled(mode: DeployMode): boolean {
+  return isLiveSyncMode(mode);
+}
+
+/** Whether hidden super may change mode/URL at runtime in Admin UI. */
 export function allowsUiModeOverride(flag: boolean | undefined): boolean {
   return flag !== false;
 }

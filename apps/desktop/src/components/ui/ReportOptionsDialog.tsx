@@ -3,18 +3,21 @@ import { useTranslation } from 'react-i18next';
 import {
   DEFAULT_PAYROLL_SCOPE,
   PAYMENT_CHANNEL_FILTERS,
+  matchesWorkforceFilter,
   quarterLabelAr,
   quarterLabelFr,
   type BankExportFormat,
   type PaymentChannelFilter,
   type RendementQuarter,
   type WorkerScope,
+  type WorkforceFilter,
 } from '@paie/shared';
 import { Button } from './Button';
 import { Dialog } from './Dialog';
-import { Select, TextField } from './FormControls';
+import { Checkbox, Select, TextField } from './FormControls';
 import type { DocumentLocale } from '../../types/printTemplate';
 import type { ReportFieldId } from '../../features/payroll/payrollReports';
+import { matchesWorkerSearch } from '../../lib/workerSearch';
 
 export interface ReportRunOption {
   id: string;
@@ -33,6 +36,7 @@ export interface ReportQuarterOption {
 export interface ReportWorkerOption {
   id: string;
   label: string;
+  status_code?: string | null;
 }
 
 export interface ReportRefOption {
@@ -54,6 +58,8 @@ export interface ReportDialogValues {
   locale: DocumentLocale;
   bordereau: string;
   exportFormat: BankExportFormat;
+  workforceFilter: WorkforceFilter;
+  includeArchived: boolean;
 }
 
 function defaultQuarter(now = new Date()): RendementQuarter {
@@ -124,6 +130,13 @@ export function ReportOptionsDialog({
   const [exportFormat, setExportFormat] = useState<BankExportFormat>(
     () => initial?.exportFormat ?? 'txt',
   );
+  const [workforceFilter, setWorkforceFilter] = useState<WorkforceFilter>(
+    () => initial?.workforceFilter ?? 'active',
+  );
+  const [includeArchived, setIncludeArchived] = useState(
+    () => initial?.includeArchived ?? false,
+  );
+  const [workerSearch, setWorkerSearch] = useState('');
 
   /** Fill missing period / worker only once when async lists arrive. */
   const filledFromLists = useRef(false);
@@ -206,6 +219,14 @@ export function ReportOptionsDialog({
   const show = (id: ReportFieldId) => fields.includes(id);
   const monthStandalone =
     show('month') && (show('year') || runs.length === 0);
+
+  const filteredWorkers = workers.filter((w) => {
+    if (!(matchesWorkerSearch(workerSearch, w.label) || w.id === workerId)) return false;
+    if (show('includeArchived') && !includeArchived && w.id !== workerId) {
+      return matchesWorkforceFilter(w.status_code, 'active');
+    }
+    return true;
+  });
 
   const qLabel = (q: number) =>
     frUi ? quarterLabelFr(q as RendementQuarter) : quarterLabelAr(q as RendementQuarter);
@@ -315,6 +336,8 @@ export function ReportOptionsDialog({
                 locale,
                 bordereau: bordereau.replace(/\D/g, '').padStart(6, '0').slice(-6),
                 exportFormat,
+                workforceFilter,
+                includeArchived,
               })
             }
           >
@@ -385,20 +408,47 @@ export function ReportOptionsDialog({
           </Select>
         )}
         {show('workerId') && (
-          <Select
-            label={t('personnel.reportWorker')}
-            value={workerId}
-            onChange={(e) => setWorkerId(e.target.value)}
-          >
-            <option value="">{t('personnel.reportPickWorker')}</option>
-            {workers.map((w) => (
-              <option key={w.id} value={w.id}>
-                {w.label}
-              </option>
-            ))}
-            {workerId && !workers.some((w) => w.id === workerId) && (
-              <option value={workerId}>{workerId}</option>
+          <>
+            {workers.length > 12 ? (
+              <TextField
+                label={t('common.searchWorker')}
+                value={workerSearch}
+                onChange={(e) => setWorkerSearch(e.target.value)}
+              />
+            ) : null}
+            {show('includeArchived') && (
+              <Checkbox
+                checked={includeArchived}
+                onChange={(e) => setIncludeArchived(e.target.checked)}
+                label={t('personnel.includeArchived')}
+              />
             )}
+            <Select
+              label={t('personnel.reportWorker')}
+              value={workerId}
+              onChange={(e) => setWorkerId(e.target.value)}
+            >
+              <option value="">{t('personnel.reportPickWorker')}</option>
+              {filteredWorkers.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.label}
+                </option>
+              ))}
+              {workerId && !workers.some((w) => w.id === workerId) && (
+                <option value={workerId}>{workerId}</option>
+              )}
+            </Select>
+          </>
+        )}
+        {show('workforceFilter') && (
+          <Select
+            label={t('personnel.workforceFilter')}
+            value={workforceFilter}
+            onChange={(e) => setWorkforceFilter(e.target.value as WorkforceFilter)}
+          >
+            <option value="active">{t('personnel.active')}</option>
+            <option value="archived">{t('personnel.archived')}</option>
+            <option value="all">{t('personnel.allStatuses')}</option>
           </Select>
         )}
         {show('serviceId') && (

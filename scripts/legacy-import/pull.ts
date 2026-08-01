@@ -221,6 +221,28 @@ export async function runPull(opts: {
         encodeField: await createCliEncodeField(),
         anonymize: opts.anonymize,
       },
+      loadEmployeesForRepair: () => {
+        const res = db.exec(
+          `SELECT id, employment_type, marital_status, filiere_code, career_state, status_code
+           FROM employees WHERE is_deleted=0`,
+        );
+        if (!res[0]) return [];
+        const cols = res[0].columns;
+        return res[0].values.map((vals) => {
+          const obj: Record<string, string | null> = {};
+          cols.forEach((c, i) => {
+            obj[c] = vals[i] == null ? null : String(vals[i]);
+          });
+          return obj as unknown as {
+            id: string;
+            employment_type: string | null;
+            marital_status: string | null;
+            filiere_code: string | null;
+            career_state: string | null;
+            status_code: string | null;
+          };
+        });
+      },
     },
     opts.mode,
   );
@@ -258,6 +280,8 @@ async function main() {
     personnel: result.count.personnel.length,
     enfants: result.count.enfants.length,
     paie: result.count.paie.length,
+    retraites: result.count.retraites?.length ?? 0,
+    demissions: result.count.demissions?.length ?? 0,
   });
 }
 

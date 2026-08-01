@@ -35,15 +35,16 @@ export interface PersonnelReportDef {
   entry: PersonnelReportEntry;
 }
 
-const SINGLE_WORKER_FIELDS: ReportFieldId[] = ['workerId', 'locale'];
-const ATTESTATION_FIELDS: ReportFieldId[] = ['workerId', 'year', 'locale'];
-const LIST_FIELDS: ReportFieldId[] = ['locale'];
+const SINGLE_WORKER_FIELDS: ReportFieldId[] = ['workerId', 'includeArchived', 'locale'];
+const ATTESTATION_FIELDS: ReportFieldId[] = ['workerId', 'includeArchived', 'year', 'locale'];
+const LIST_FIELDS: ReportFieldId[] = ['workforceFilter', 'locale'];
+const RETRAITE_FIELDS: ReportFieldId[] = ['locale'];
 const ABSENCE_LIST_FIELDS: ReportFieldId[] = ['year', 'month', 'locale'];
-const CONGE_FIELDS: ReportFieldId[] = ['workerId', 'year', 'locale'];
+const CONGE_FIELDS: ReportFieldId[] = ['workerId', 'includeArchived', 'year', 'locale'];
 const MALADIE_FIELDS: ReportFieldId[] = ['year', 'month', 'locale'];
-const SERVICE_FIELDS: ReportFieldId[] = ['serviceId', 'locale'];
-const GRADE_FIELDS: ReportFieldId[] = ['gradeId', 'locale'];
-const PS_FIELDS: ReportFieldId[] = ['psId', 'locale'];
+const SERVICE_FIELDS: ReportFieldId[] = ['serviceId', 'workforceFilter', 'locale'];
+const GRADE_FIELDS: ReportFieldId[] = ['gradeId', 'workforceFilter', 'locale'];
+const PS_FIELDS: ReportFieldId[] = ['psId', 'workforceFilter', 'locale'];
 
 export const PERSONNEL_REPORTS: PersonnelReportDef[] = [
   {
@@ -105,7 +106,7 @@ export const PERSONNEL_REPORTS: PersonnelReportDef[] = [
   {
     kind: 'print-liste-retraite',
     labelKey: 'personnel.printListeRetraite',
-    fields: LIST_FIELDS,
+    fields: RETRAITE_FIELDS,
     group: 'print',
     entry: 'list',
   },

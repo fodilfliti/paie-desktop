@@ -5,6 +5,7 @@ import type { SettlementIrgDocument } from './settlementIrg';
 import { settlementIrgLabels } from './settlementIrg';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
+import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
 function esc(s: string): string {
   return s
@@ -77,7 +78,7 @@ export function buildSettlementIrgHtml(
 <meta charset="utf-8"/>
 <title>${locale === 'fr' ? 'IRG décomptes' : 'Recape IRG — تسوية'}</title>
 <style>
-@page { size: A4 portrait; margin: 10mm; }
+${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size: 11pt; color: #000; }
 .page { max-width: 190mm; margin: 0 auto; padding: 4mm; min-height: 240mm; }

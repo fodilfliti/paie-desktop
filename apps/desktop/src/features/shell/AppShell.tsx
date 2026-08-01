@@ -2,33 +2,37 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { APP_SETTING_KEYS, parseDeployMode, type DeployMode } from '@paie/shared';
 import logoUrl from '../../assets/ojordesk-logo.svg';
-import { desktopBootstrap } from '../../config/env';
-import { getDbBackend, queryAll, type DbBackend } from '../../db/client';
+import { desktopBootstrap, showAdvancedAdminTools } from '../../config/env';
+import { queryAll } from '../../db/client';
 import { setAppLanguage, type AppLanguage } from '../../locales/i18n';
 import { AppTitleBar, MenuBar, type MenuGroup } from '../../components/ui/MenuBar';
 import { Button, Dialog } from '../../components/ui';
 import { useAuth, type AppPage } from '../auth/types';
+import { useCanEditPersonnel } from '../auth/personnelEditAccess';
 import { PAYROLL_REPORTS } from '../payroll/payrollReports';
 import { RENDEMENT_REPORTS } from '../payroll/rendementReports';
 import { usePayrollReport } from '../payroll/PayrollReportProvider';
+import { countUnreviewedConflicts, isSyncRunning, subscribeSyncProgress } from '../sync';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
-  const { user, go, logout, hasRole, lock, canAccess } = useAuth();
+  const { user, go, logout, hasRole, lock, canAccess, isHiddenSuper } = useAuth();
   const { openPayrollReport, openRendementReport, openPersonnelReport, personnelReports } =
     usePayrollReport();
-  const [backend, setBackend] = useState<DbBackend | null>(null);
   const [aboutOpen, setAboutOpen] = useState(false);
   const [deployMode, setDeployMode] = useState<DeployMode>(desktopBootstrap.deployMode);
   const [lastSyncHint, setLastSyncHint] = useState('');
+  const [conflictUnread, setConflictUnread] = useState(0);
   const lang: AppLanguage = i18n.language?.startsWith('fr') ? 'fr' : 'ar';
   const canPayrollReports = canAccess('payroll');
   const canRendementReports = canAccess('payroll-rendement');
   const canExportAscii = hasRole('accountant', 'admin');
   const canPersonnelReports = canAccess('personnel');
+  const canEditPersonnel = useCanEditPersonnel();
+  const isAdmin = hasRole('admin');
+  const showAdvanced = showAdvancedAdminTools(user?.username);
 
   useEffect(() => {
-    setBackend(getDbBackend());
     void (async () => {
       try {
         const rows = await queryAll<{ value_plain: string | null }>(
@@ -50,6 +54,34 @@ export function AppShell({ children }: { children: ReactNode }) {
       }
     })();
   }, []);
+
+  useEffect(() => {
+    if (!isAdmin) {
+      setConflictUnread(0);
+      return;
+    }
+    let cancelled = false;
+    const refresh = () => {
+      void countUnreviewedConflicts()
+        .then((n) => {
+          if (!cancelled) setConflictUnread(n);
+        })
+        .catch(() => {});
+    };
+    refresh();
+    const tick = window.setInterval(refresh, 30_000);
+    let wasRunning = isSyncRunning();
+    const unsub = subscribeSyncProgress(() => {
+      const now = isSyncRunning();
+      if (wasRunning && !now) refresh();
+      wasRunning = now;
+    });
+    return () => {
+      cancelled = true;
+      window.clearInterval(tick);
+      unsub();
+    };
+  }, [isAdmin]);
 
   async function switchLang(next: AppLanguage) {
     await setAppLanguage(next);
@@ -75,109 +107,150 @@ export function AppShell({ children }: { children: ReactNode }) {
       label: t('menu.file'),
       items: [
         { id: 'home', label: t('menu.home'), onClick: () => goPage('home') },
+        ...(canAccess('admin-backup') && !isAdmin
+          ? [
+              {
+                id: 'backup',
+                label: t('menu.backupSecurity'),
+                onClick: () => goPage('admin-backup'),
+              },
+            ]
+          : []),
         { id: 'sep1', label: '', separator: true },
         { id: 'lock', label: t('menu.lockSession'), onClick: lock },
         { id: 'logout', label: t('menu.logout'), onClick: logout },
       ],
     },
-    {
-      id: 'personnel',
-      label: t('menu.personnel'),
-      items: [
-        {
-          id: 'list',
-          label: t('menu.openWorkers'),
-          disabled: !canAccess('personnel'),
-          onClick: () => goPage('personnel'),
-        },
-        {
-          id: 'new',
-          label: t('menu.newWorker'),
-          disabled: !hasRole('admin', 'personnel'),
-          onClick: () => goPage('personnel'),
-        },
-        { id: 'sep-print', label: '', separator: true },
-        ...personnelReports.map((r) => ({
-          id: r.kind,
-          label: t(r.labelKey),
-          disabled: !canPersonnelReports,
-          onClick: () => openPersonnelReport(r.kind),
-        })),
-      ],
-    },
-    {
-      id: 'payroll',
-      label: t('menu.payroll'),
-      items: [
-        {
-          id: 'month',
-          label: t('menu.openPayroll'),
-          disabled: !canAccess('payroll'),
-          onClick: () => goPage('payroll'),
-        },
-        {
-          id: 'rendement',
-          label: t('menu.openRendement'),
-          disabled: !canAccess('payroll-rendement'),
-          onClick: () => goPage('payroll-rendement'),
-        },
-        {
-          id: 'decomptes',
-          label: t('menu.openDecomptes'),
-          disabled: !canAccess('payroll-decomptes'),
-          onClick: () => goPage('payroll-decomptes'),
-        },
-        { id: 'sep-print', label: '', separator: true },
-        ...PAYROLL_REPORTS.filter((r) => r.group === 'print').map((r) => ({
-          id: r.kind,
-          label: t(r.labelKey),
-          disabled: !canPayrollReports,
-          onClick: () => openPayrollReport(r.kind),
-        })),
-        { id: 'sep-export', label: '', separator: true },
-        ...PAYROLL_REPORTS.filter((r) => r.group === 'export').map((r) => ({
-          id: r.kind,
-          label: t(r.labelKey),
-          disabled: !canPayrollReports || !canExportAscii,
-          onClick: () => openPayrollReport(r.kind),
-        })),
-        { id: 'sep-pri', label: '', separator: true },
-        ...RENDEMENT_REPORTS.map((r) => ({
-          id: r.kind,
-          label: t(r.labelKey),
-          disabled:
-            !canRendementReports ||
-            (r.needsAccountant === true && !canExportAscii),
-          onClick: () => openRendementReport(r.kind),
-        })),
-      ],
-    },
-    {
-      id: 'refs',
-      label: t('menu.references'),
-      items: [
-        {
-          id: 'open',
-          label: t('menu.openReferences'),
-          disabled: !canAccess('references'),
-          onClick: () => goPage('references'),
-        },
-      ],
-    },
-    {
-      id: 'reports',
-      label: t('menu.reports'),
-      items: [
-        {
-          id: 'open',
-          label: t('menu.openReports'),
-          hint: t('common.soon'),
-          disabled: !canAccess('reports'),
-          onClick: () => goPage('reports'),
-        },
-      ],
-    },
-    ...(hasRole('admin')
+    ...(canAccess('personnel')
+      ? [
+          {
+            id: 'personnel',
+            label: t('menu.personnel'),
+            items: [
+              {
+                id: 'list',
+                label: t('menu.openWorkers'),
+                onClick: () => goPage('personnel'),
+              },
+              ...(canEditPersonnel
+                ? [
+                    {
+                      id: 'new',
+                      label: t('menu.newWorker'),
+                      onClick: () => goPage('personnel'),
+                    },
+                  ]
+                : []),
+              ...(canPersonnelReports
+                ? [
+                    { id: 'sep-print', label: '', separator: true as const },
+                    ...personnelReports.map((r) => ({
+                      id: r.kind,
+                      label: t(r.labelKey),
+                      onClick: () => openPersonnelReport(r.kind),
+                    })),
+                  ]
+                : []),
+            ],
+          } satisfies MenuGroup,
+        ]
+      : []),
+    ...(canAccess('payroll')
+      ? [
+          {
+            id: 'payroll',
+            label: t('menu.payroll'),
+            items: [
+              {
+                id: 'month',
+                label: t('menu.openPayroll'),
+                onClick: () => goPage('payroll'),
+              },
+              ...(canAccess('payroll-rendement')
+                ? [
+                    {
+                      id: 'rendement',
+                      label: t('menu.openRendement'),
+                      onClick: () => goPage('payroll-rendement'),
+                    },
+                  ]
+                : []),
+              ...(canAccess('payroll-decomptes')
+                ? [
+                    {
+                      id: 'decomptes',
+                      label: t('menu.openDecomptes'),
+                      onClick: () => goPage('payroll-decomptes'),
+                    },
+                  ]
+                : []),
+              ...(canPayrollReports
+                ? [
+                    { id: 'sep-print', label: '', separator: true as const },
+                    ...PAYROLL_REPORTS.filter((r) => r.group === 'print').map((r) => ({
+                      id: r.kind,
+                      label: t(r.labelKey),
+                      onClick: () => openPayrollReport(r.kind),
+                    })),
+                  ]
+                : []),
+              ...(canPayrollReports && canExportAscii
+                ? [
+                    { id: 'sep-export', label: '', separator: true as const },
+                    ...PAYROLL_REPORTS.filter((r) => r.group === 'export').map((r) => ({
+                      id: r.kind,
+                      label: t(r.labelKey),
+                      onClick: () => openPayrollReport(r.kind),
+                    })),
+                  ]
+                : []),
+              ...(canRendementReports
+                ? [
+                    { id: 'sep-pri', label: '', separator: true as const },
+                    ...RENDEMENT_REPORTS.filter(
+                      (r) => !(r.needsAccountant === true && !canExportAscii),
+                    ).map((r) => ({
+                      id: r.kind,
+                      label: t(r.labelKey),
+                      onClick: () => openRendementReport(r.kind),
+                    })),
+                  ]
+                : []),
+            ],
+          } satisfies MenuGroup,
+        ]
+      : []),
+    ...(canAccess('references')
+      ? [
+          {
+            id: 'refs',
+            label: t('menu.references'),
+            items: [
+              {
+                id: 'open',
+                label: t('menu.openReferences'),
+                onClick: () => goPage('references'),
+              },
+            ],
+          } satisfies MenuGroup,
+        ]
+      : []),
+    ...(canAccess('reports')
+      ? [
+          {
+            id: 'reports',
+            label: t('menu.reports'),
+            items: [
+              {
+                id: 'open',
+                label: t('menu.openReports'),
+                onClick: () => goPage('reports'),
+              },
+            ],
+          } satisfies MenuGroup,
+        ]
+      : []),
+    ...(isAdmin
       ? [
           {
             id: 'admin',
@@ -194,10 +267,34 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick: () => goPage('admin-settings'),
               },
               {
-                id: 'legacy',
-                label: t('menu.legacyPull'),
-                onClick: () => goPage('admin'),
+                id: 'backup',
+                label: t('menu.backupSecurity'),
+                onClick: () => goPage('admin-backup'),
               },
+              {
+                id: 'org',
+                label: t('menu.orgHeader'),
+                onClick: () => goPage('admin-org'),
+              },
+              ...(showAdvanced
+                ? [
+                    {
+                      id: 'legacy',
+                      label: t('menu.legacyPull'),
+                      onClick: () => goPage('admin'),
+                    },
+                  ]
+                : []),
+              ...(isHiddenSuper
+                ? [
+                    { id: 'sep-super', label: '', separator: true as const },
+                    {
+                      id: 'super-mode',
+                      label: t('menu.superModeControl'),
+                      onClick: () => goPage('admin-settings'),
+                    },
+                  ]
+                : []),
             ],
           } satisfies MenuGroup,
         ]
@@ -285,9 +382,6 @@ export function AppShell({ children }: { children: ReactNode }) {
       <main className="min-h-0 min-w-0 flex-1 overflow-hidden bg-desk">{children}</main>
       <footer className="flex h-status shrink-0 items-center gap-3 border-t border-strong bg-statusbar px-2 text-[10px] text-ink-secondary">
         <span>
-          {t('shell.statusDb')}: <strong className="text-ink">{backend ?? '…'}</strong>
-        </span>
-        <span>
           {t('shell.statusMode')}:{' '}
           <strong className="text-ink">{deployMode}</strong>
         </span>
@@ -295,6 +389,16 @@ export function AppShell({ children }: { children: ReactNode }) {
           <span>
             sync: <strong className="text-ink">{lastSyncHint}</strong>
           </span>
+        ) : null}
+        {isAdmin && conflictUnread > 0 ? (
+          <button
+            type="button"
+            className="border-0 bg-transparent p-0 text-[10px] font-semibold text-danger underline-offset-2 hover:underline"
+            title={t('shell.conflictHintTitle')}
+            onClick={() => goPage('admin-settings')}
+          >
+            {t('shell.conflictUnread', { count: conflictUnread })}
+          </button>
         ) : null}
         <span className="ms-auto">
           {t('shell.statusUser')}: <strong className="text-ink">{user?.username}</strong>

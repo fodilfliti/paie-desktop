@@ -7,6 +7,14 @@ export {
   countPendingOutbox,
 } from './enqueue';
 export { applyPullRecords } from './applyPull';
+export {
+  countUnreviewedConflicts,
+  listSyncConflicts,
+  logSyncConflict,
+  markAllConflictsReviewed,
+  markConflictReviewed,
+} from './conflictLog';
+export { SyncConflictReviewPanel } from './SyncConflictReviewPanel';
 export { resolveRuntimeSyncConfig } from './runtimeConfig';
 export {
   runSyncCycle,

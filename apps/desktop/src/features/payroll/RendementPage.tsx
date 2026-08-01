@@ -1,11 +1,15 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
+  Checkbox,
   CommandBar,
   CommandSep,
+  ConfirmDialog,
   DataGrid,
+  Dialog,
   PageFrame,
+  TextField,
   ToolbarField,
   ToolbarMenu,
   ToolbarSelect,
@@ -13,10 +17,12 @@ import {
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { useAuth } from '../auth/types';
+import { scheduleAfterMutation } from '../sync';
 import {
   calculateRendement,
   DEFAULT_PAYROLL_SCOPE,
   filterByPayrollScope,
+  isActiveForPayroll,
   PAYMENT_CHANNEL_FILTERS,
   quarterLabelAr,
   quarterLabelFr,
@@ -27,12 +33,26 @@ import {
 } from '@paie/shared';
 import {
   calcForWorker,
+  loadWorkerForCalc,
   parseDa,
   type SlipAdj,
   type WorkerCalcRow,
 } from './payrollCalc';
 import { usePayrollReport } from './PayrollReportProvider';
 import type { RendementReportKind } from './rendementReports';
+import { matchesWorkerSearch } from '../../lib/workerSearch';
+import { PaieWorkspaceTabs } from './PaieWorkspaceTabs';
+
+interface AddCandidate {
+  id: string;
+  matricule: string | null;
+  last_name_ar: string | null;
+  first_name_ar: string | null;
+  last_name_fr: string | null;
+  first_name_fr: string | null;
+  status_code: string | null;
+  career_state: string | null;
+}
 
 interface PeriodRow {
   id: string;
@@ -78,7 +98,7 @@ export function RendementPage() {
   const { t, i18n } = useTranslation();
   const { flash } = useFlash();
   const { openRendementReport, setRendementPagePrefill } = usePayrollReport();
-  const { go, hasRole } = useAuth();
+  const { hasRole } = useAuth();
   const canEdit = hasRole('accountant', 'admin');
   const [year, setYear] = useState(new Date().getFullYear());
   const [quarter, setQuarter] = useState<RendementQuarter>(currentQuarter());
@@ -88,8 +108,31 @@ export function RendementPage() {
   const [joursDraft, setJoursDraft] = useState<Record<string, number>>({});
   const [busy, setBusy] = useState(false);
   const [listScope, setListScope] = useState<PayrollListScope>(DEFAULT_PAYROLL_SCOPE);
+  const [search, setSearch] = useState('');
+  const [addOpen, setAddOpen] = useState(false);
+  const [addCandidates, setAddCandidates] = useState<AddCandidate[]>([]);
+  const [addSelected, setAddSelected] = useState<Record<string, boolean>>({});
+  const [addSearch, setAddSearch] = useState('');
+  const [addBusy, setAddBusy] = useState(false);
+  const [removeLineId, setRemoveLineId] = useState<string | null>(null);
 
   const immutable = period?.status === 'closed';
+
+  const filteredAddCandidates = useMemo(
+    () =>
+      addCandidates.filter((c) =>
+        matchesWorkerSearch(
+          addSearch,
+          c.matricule,
+          c.last_name_ar,
+          c.first_name_ar,
+          c.last_name_fr,
+          c.first_name_fr,
+        ),
+      ),
+    [addCandidates, addSearch],
+  );
+  const addSelectedCount = Object.values(addSelected).filter(Boolean).length;
 
   useEffect(() => {
     setRendementPagePrefill({
@@ -208,7 +251,7 @@ export function RendementPage() {
     try {
       const workersRaw = await queryAll<WorkerCalcRow>(
         `SELECT e.id, e.children_count, e.children_over_10, e.spouse_unemployed, e.filiere_code,
-                e.employment_type, e.marital_status, e.is_handicapped,
+                e.employment_type, e.marital_status, e.is_handicapped, e.status_code, e.career_state,
                 pm.code AS payment_method_code,
                 c.category_no, c.echelon_index, c.base_index, c.poste_superieur_index,
                 g.name_ar AS grade_name_ar
@@ -221,10 +264,12 @@ export function RendementPage() {
          )
          LEFT JOIN ref_grade g ON g.id = c.grade_id AND g.is_deleted=0
          LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
-         WHERE e.is_deleted=0`,
+         WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'`,
       );
       // Guard: one row per employee even if career join ever duplicates
-      const deduped = [...new Map(workersRaw.map((w) => [w.id, w])).values()];
+      const deduped = [...new Map(workersRaw.map((w) => [w.id, w])).values()].filter(
+        isActiveForPayroll,
+      );
       const workers = filterByPayrollScope(deduped, listScope);
       const now = new Date().toISOString();
       const existing = await queryAll<{ id: string; employee_id: string; note: number; absence_days: number }>(
@@ -328,6 +373,109 @@ export function RendementPage() {
     }
   }
 
+  async function openAddWorkers() {
+    if (!canEdit || !period || immutable) return;
+    const raw = await queryAll<AddCandidate>(
+      `SELECT e.id, e.matricule, e.last_name_ar, e.first_name_ar, e.last_name_fr, e.first_name_fr,
+              e.status_code, e.career_state
+       FROM employees e
+       WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'
+         AND e.id NOT IN (
+           SELECT r.employee_id FROM rendement_lines r
+           WHERE r.period_id=? AND r.is_deleted=0
+         )
+       ORDER BY e.last_name_ar, e.first_name_ar`,
+      [period.id],
+    );
+    setAddCandidates(raw.filter(isActiveForPayroll));
+    setAddSelected({});
+    setAddSearch('');
+    setAddOpen(true);
+  }
+
+  async function confirmAddWorkers() {
+    if (!canEdit || !period || immutable || addBusy) return;
+    const ids = Object.entries(addSelected)
+      .filter(([, on]) => on)
+      .map(([id]) => id);
+    if (ids.length === 0) {
+      flash(t('rendement.addNeedSelect'), 'error');
+      return;
+    }
+    setAddBusy(true);
+    try {
+      const now = new Date().toISOString();
+      let n = 0;
+      for (const employeeId of ids) {
+        const worker = await loadWorkerForCalc(employeeId);
+        if (!worker || !isActiveForPayroll(worker)) continue;
+        const pay = calcForWorker(worker, EMPTY_ADJ);
+        const calc = calculateRendement({
+          baseSalary: pay.sb,
+          iep: pay.iep,
+          note: 30,
+          absenceDays: 0,
+        });
+        const lineId = crypto.randomUUID();
+        await runSql(
+          `INSERT INTO rendement_lines (
+            id, period_id, employee_id, note, absence_days, base_salary, iep,
+            brut_mensuel, brut_trimestriel, ss, irg, absence_deduction,
+            total_deductions, net, net_mensuel, created_at, updated_at, is_deleted, is_synced
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+          [
+            lineId,
+            period.id,
+            employeeId,
+            calc.note,
+            calc.absenceDays,
+            calc.baseSalary,
+            calc.iep,
+            calc.brutMensuel,
+            calc.brutTrimestriel,
+            calc.ss,
+            calc.irg,
+            calc.absenceDeduction,
+            calc.totalDeductions,
+            calc.net,
+            calc.netMensuel,
+            now,
+            now,
+          ],
+        );
+        scheduleAfterMutation('rendement_lines', lineId);
+        n += 1;
+      }
+      if (period.status === 'draft' && n > 0) {
+        await runSql(`UPDATE rendement_periods SET status='calculated', updated_at=? WHERE id=?`, [
+          now,
+          period.id,
+        ]);
+        scheduleAfterMutation('rendement_periods', period.id);
+      }
+      await reloadPeriod(year, quarter);
+      setAddOpen(false);
+      flash(t('rendement.addDone', { count: n }));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setAddBusy(false);
+    }
+  }
+
+  async function removeFromPeriod(lineId: string) {
+    if (!canEdit || !period || immutable) return;
+    const now = new Date().toISOString();
+    await runSql(
+      `UPDATE rendement_lines SET is_deleted=1, updated_at=?, is_synced=0 WHERE id=? AND is_deleted=0`,
+      [now, lineId],
+    );
+    scheduleAfterMutation('rendement_lines', lineId);
+    setRemoveLineId(null);
+    await reloadPeriod(year, quarter);
+    flash(t('rendement.removeDone'));
+  }
+
   async function closePeriod() {
     if (!canEdit || !period || immutable) return;
     await runSql(`UPDATE rendement_periods SET status='closed', updated_at=? WHERE id=?`, [
@@ -342,18 +490,25 @@ export function RendementPage() {
     return n.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   }
 
-  const displayLines = filterByPayrollScope(lines, listScope);
+  const scopedLines = filterByPayrollScope(lines, listScope);
+  const displayLines = scopedLines.filter((r) =>
+    matchesWorkerSearch(
+      search,
+      r.matricule,
+      r.last_name_ar,
+      r.first_name_ar,
+      r.last_name_fr,
+      r.first_name_fr,
+    ),
+  );
 
   return (
     <PageFrame
-      title={t('rendement.title')}
+      title={t('payroll.workspaceTitle')}
       subtitle={t('rendement.subtitle')}
+      tabs={<PaieWorkspaceTabs active="payroll-rendement" />}
       command={
         <CommandBar>
-          <Button variant="secondary" onClick={() => go({ page: 'payroll' })}>
-            {t('rendement.backPayroll')}
-          </Button>
-          <CommandSep />
           <ToolbarField
             className="!w-20"
             type="number"
@@ -374,6 +529,12 @@ export function RendementPage() {
             ))}
           </ToolbarSelect>
           <CommandSep />
+          <ToolbarField
+            className="!min-w-[160px] flex-1"
+            placeholder={t('common.searchWorker')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
           <ToolbarSelect
             className="!w-28"
             value={listScope.workerScope}
@@ -430,6 +591,13 @@ export function RendementPage() {
                 {t('rendement.calculate')}
               </Button>
               <Button
+                variant="successOutline"
+                disabled={busy || !period || immutable}
+                onClick={() => void openAddWorkers()}
+              >
+                {t('rendement.addWorkers')}
+              </Button>
+              <Button
                 variant="secondary"
                 disabled={busy || !period || immutable}
                 onClick={() => void closePeriod()}
@@ -481,7 +649,8 @@ export function RendementPage() {
     >
       <DataGrid
         rows={displayLines}
-        empty={period ? t('rendement.empty') : t('rendement.needPeriod')}
+        rowNumbers
+        empty={period ? t('rendement.emptyHint') : t('rendement.needPeriod')}
         columns={[
           {
             key: 'mat',
@@ -566,8 +735,113 @@ export function RendementPage() {
             className: 'font-mono',
             cell: (r) => fmt(parseDa(r.net_mensuel)),
           },
+          ...(canEdit && !immutable
+            ? [
+                {
+                  key: 'rm',
+                  header: t('rendement.removeFromPeriod'),
+                  width: '100px',
+                  stopRowClick: true as const,
+                  cell: (r: LineRow) => (
+                    <Button
+                      variant="dangerOutline"
+                      className="!px-2"
+                      onClick={() => setRemoveLineId(r.id)}
+                    >
+                      {t('rendement.removeFromPeriod')}
+                    </Button>
+                  ),
+                },
+              ]
+            : []),
         ]}
       />
+      <ConfirmDialog
+        open={!!removeLineId}
+        title={t('rendement.removeFromPeriod')}
+        message={t('rendement.removeConfirm')}
+        danger
+        confirmLabel={t('rendement.removeFromPeriod')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setRemoveLineId(null)}
+        onConfirm={() => removeLineId && void removeFromPeriod(removeLineId)}
+      />
+      <Dialog
+        open={addOpen}
+        title={t('rendement.addWorkers')}
+        wide
+        onClose={() => {
+          if (!addBusy) setAddOpen(false);
+        }}
+        footer={
+          <>
+            <Button variant="secondary" disabled={addBusy} onClick={() => setAddOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="successOutline"
+              disabled={addBusy || addSelectedCount === 0}
+              onClick={() => void confirmAddWorkers()}
+            >
+              {addBusy
+                ? t('common.loading')
+                : t('rendement.addConfirm', { count: addSelectedCount })}
+            </Button>
+          </>
+        }
+      >
+        <p className="mb-2 text-[11px] text-ink-muted">{t('rendement.addHelp')}</p>
+        <TextField
+          label={t('common.searchWorker')}
+          value={addSearch}
+          onChange={(e) => setAddSearch(e.target.value)}
+        />
+        {filteredAddCandidates.length === 0 ? (
+          <p className="mt-2 text-ink-muted">{t('rendement.addEmpty')}</p>
+        ) : (
+          <div className="mt-2 max-h-[40vh] overflow-auto rounded-sm border border-desk">
+            <div className="sticky top-0 flex items-center gap-2 border-b border-desk bg-desk-chrome px-2 py-1">
+              <Checkbox
+                checked={
+                  filteredAddCandidates.length > 0 &&
+                  filteredAddCandidates.every((c) => addSelected[c.id])
+                }
+                onChange={(e) => {
+                  const on = e.target.checked;
+                  setAddSelected((prev) => {
+                    const next = { ...prev };
+                    for (const c of filteredAddCandidates) next[c.id] = on;
+                    return next;
+                  });
+                }}
+                label={t('payroll.addSelectAll')}
+              />
+              <span className="text-[10px] text-ink-muted">
+                {addSelectedCount}/{filteredAddCandidates.length}
+              </span>
+            </div>
+            <ul className="divide-y divide-desk">
+              {filteredAddCandidates.map((c) => (
+                <li key={c.id} className="px-2 py-1">
+                  <Checkbox
+                    checked={!!addSelected[c.id]}
+                    onChange={(e) =>
+                      setAddSelected((prev) => ({ ...prev, [c.id]: e.target.checked }))
+                    }
+                    label={
+                      <span>
+                        <span className="font-mono text-[11px]">{c.matricule ?? '—'}</span>
+                        {' · '}
+                        {`${c.last_name_ar ?? ''} ${c.first_name_ar ?? ''}`.trim() || c.id}
+                      </span>
+                    }
+                  />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </Dialog>
     </PageFrame>
   );
 }

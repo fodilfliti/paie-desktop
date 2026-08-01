@@ -7,6 +7,7 @@
     "dev": "tsx watch src/index.ts",
     "start": "tsx src/index.ts",
     "migrate": "tsx src/migrate.ts",
+    "reset": "tsx src/reset.ts",
     "test": "tsx --test src/hmac.test.ts src/lwwApply.test.ts"
   },
   "dependencies": {

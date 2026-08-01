@@ -1,13 +1,18 @@
 {
   "name": "ojor-desk",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "OjorDesk — Algerian public-sector local-first payroll",
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
   "scripts": {
+    "ojor": "node scripts/ojor/cli.mjs",
+    "menu": "node scripts/ojor/cli.mjs",
+    "migrate:server": "npm run migrate -w @paie/server",
+    "reset:server": "npm run reset -w @paie/server -- --confirm",
+    "kill:server": "node scripts/ojor/cli.mjs kill-server",
     "dev": "npm run dev -w @paie/desktop",
     "dev:desktop": "npm run dev -w @paie/desktop",
     "dev:server": "npm run dev -w @paie/server",

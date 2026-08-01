@@ -29,11 +29,12 @@ Login: compact dialog — **no gradients**.
 ## Density & tokens
 
 - Row ~32px; radius 2–4px; **strong** control borders (not invisible hairlines on white)
-- Color schema: CSS vars in `styles/index.css` — surfaces, accent navy, button variants (`.btn-primary|secondary|ghost|danger`), `.desk-control`
-- Secondary buttons must keep a visible border+fill; never white-on-white
+- Color schema: CSS vars in `styles/index.css` — surfaces, accent navy, button variants (`.btn-primary|secondary|ghost|danger|danger-outline|warning|success-outline`), `.desk-control`
+- Secondary / ghost / link buttons must keep a **visible strong border + fill**; never transparent or white-on-white borders
 - Title bar uses navy + light ghost actions
 - Latin: Segoe UI; Arabic: Tajawal/Cairo
 - Role accents as thin indicators only (teal accountant / amber admin / green HR)
+- **Paie workspace:** monthly / rendement / decomptes share one title + `TabStrip` (`PaieWorkspaceTabs`); no Back-to-payroll chrome between them; payslip detail stays a drill-in with Back
 
 ## Shared components
 

@@ -7,6 +7,7 @@ import {
   CommandSep,
   ConfirmDialog,
   DataGrid,
+  Dialog,
   isNonEmpty,
   isValidPhone,
   PageFrame,
@@ -27,11 +28,15 @@ import {
   pickArFr,
 } from '../../lib/labels';
 import { useAuth } from '../auth/types';
+import { useCanEditPersonnel } from '../auth/personnelEditAccess';
 import { scheduleAfterMutation } from '../sync';
 import {
   countChildrenForAf,
   countChildrenForMajoration,
   isMarriedForAllowances,
+  isWorkforceActive,
+  normalizeCareerState,
+  normalizeStatusCode,
 } from '@paie/shared';
 import { usePayrollReport } from '../payroll/PayrollReportProvider';
 import type { PersonnelReportKind } from './personnelReports';
@@ -128,7 +133,7 @@ export function PersonnelListPage() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const { go, hasRole, nav } = useAuth();
-  const canEdit = hasRole('admin', 'personnel');
+  const canEdit = useCanEditPersonnel();
   const { openPersonnelReport } = usePayrollReport();
   const [rows, setRows] = useState<WorkerRow[]>([]);
   const [services, setServices] = useState<{ id: string; name_ar: string; name_fr: string | null }[]>(
@@ -137,8 +142,13 @@ export function PersonnelListPage() {
   const [q, setQ] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [serviceFilter, setServiceFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState('');
+  /** Default Active — '' = All, '1' = Active, '0' = Archived */
+  const [statusFilter, setStatusFilter] = useState('1');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [archiveTarget, setArchiveTarget] = useState<WorkerRow | null>(null);
+  const [archiveCareer, setArchiveCareer] = useState('démissioné');
+  const [archiveSepDate, setArchiveSepDate] = useState('');
+  const [restoreId, setRestoreId] = useState<string | null>(null);
 
   // Restore list selection when returning from detail / payroll
   useEffect(() => {
@@ -150,7 +160,7 @@ export function PersonnelListPage() {
   async function reload() {
     const data = await queryAll<WorkerRow>(
       `SELECT id, matricule, last_name_ar, first_name_ar, last_name_fr, first_name_fr,
-              employment_type, status_code, filiere_code, phone, nin, hire_date,
+              employment_type, status_code, career_state, separation_date, filiere_code, phone, nin, hire_date,
               children_count, children_over_10, gender, address, cnas_number, service_id
        FROM employees WHERE is_deleted=0 ORDER BY last_name_ar, first_name_ar`,
     );
@@ -174,7 +184,9 @@ export function PersonnelListPage() {
         if (n !== typeFilter && r.employment_type !== typeFilter) return false;
       }
       if (serviceFilter && (r.service_id || '') !== serviceFilter) return false;
-      if (statusFilter && (r.status_code || '') !== statusFilter) return false;
+      if (statusFilter === '1' || statusFilter === '0') {
+        if (normalizeStatusCode(r.status_code) !== statusFilter) return false;
+      }
       if (!s) return true;
       const blob = [r.matricule, r.last_name_ar, r.first_name_ar, r.last_name_fr, r.first_name_fr]
         .filter(Boolean)
@@ -197,7 +209,47 @@ export function PersonnelListPage() {
       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
       [id, `NEW-${id.slice(0, 6)}`, '—', '—', 'titulaire', '1', now, now],
     );
+    scheduleAfterMutation('employees', id);
     go({ page: 'personnel-detail', workerId: id });
+  }
+
+  function openArchiveDialog(row: WorkerRow) {
+    const career = normalizeCareerState(row.career_state);
+    setArchiveCareer(career === 'employé' ? 'démissioné' : career);
+    setArchiveSepDate(
+      (row.separation_date || '').replace(/\//g, '-').slice(0, 10) ||
+        new Date().toISOString().slice(0, 10),
+    );
+    setArchiveTarget(row);
+  }
+
+  async function confirmArchive() {
+    if (!canEdit || !archiveTarget) return;
+    if (!archiveSepDate) {
+      return;
+    }
+    const now = new Date().toISOString();
+    await runSql(
+      `UPDATE employees SET status_code='0', career_state=?, separation_date=?,
+        updated_at=?, is_synced=0 WHERE id=?`,
+      [archiveCareer, archiveSepDate, now, archiveTarget.id],
+    );
+    scheduleAfterMutation('employees', archiveTarget.id);
+    setArchiveTarget(null);
+    await reload();
+  }
+
+  async function confirmRestore() {
+    if (!canEdit || !restoreId) return;
+    const now = new Date().toISOString();
+    await runSql(
+      `UPDATE employees SET status_code='1', career_state='employé',
+        updated_at=?, is_synced=0 WHERE id=?`,
+      [now, restoreId],
+    );
+    scheduleAfterMutation('employees', restoreId);
+    setRestoreId(null);
+    await reload();
   }
 
   return (
@@ -236,11 +288,12 @@ export function PersonnelListPage() {
           <ToolbarSelect
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="!w-28"
+            className="!w-32"
+            title={t('personnel.workforceFilter')}
           >
-            <option value="">{t('personnel.status')}</option>
             <option value="1">{t('personnel.active')}</option>
-            <option value="0">{t('personnel.inactive')}</option>
+            <option value="0">{t('personnel.archived')}</option>
+            <option value="">{t('personnel.allStatuses')}</option>
           </ToolbarSelect>
           <CommandSep />
           {canEdit && (
@@ -272,6 +325,7 @@ export function PersonnelListPage() {
             rows={filtered}
             selectedId={selectedId}
             framed={false}
+            rowNumbers
             onSelect={(r) => {
               setSelectedId(r.id);
               go({ page: 'personnel', workerId: r.id });
@@ -342,6 +396,12 @@ export function PersonnelListPage() {
                   <dd>{empTypeLabel(selected.employment_type, lang)}</dd>
                   <dt className="text-admin-500">{t('personnel.filiere')}</dt>
                   <dd>{filiereLabel(selected.filiere_code, lang)}</dd>
+                  <dt className="text-admin-500">{t('personnel.workforceFilter')}</dt>
+                  <dd>
+                    {isWorkforceActive(selected.status_code)
+                      ? t('personnel.active')
+                      : t('personnel.archived')}
+                  </dd>
                   <dt className="text-admin-500">{t('personnel.phone')}</dt>
                   <dd>{selected.phone}</dd>
                   <dt className="text-admin-500">{t('personnel.cnas')}</dt>
@@ -362,11 +422,68 @@ export function PersonnelListPage() {
                       {t('personnel.goPayroll')}
                     </Button>
                   )}
+                  {canEdit && isWorkforceActive(selected.status_code) && (
+                    <Button variant="warning" onClick={() => openArchiveDialog(selected)}>
+                      {t('personnel.archive')}
+                    </Button>
+                  )}
+                  {canEdit && !isWorkforceActive(selected.status_code) && (
+                    <Button variant="successOutline" onClick={() => setRestoreId(selected.id)}>
+                      {t('personnel.restore')}
+                    </Button>
+                  )}
                 </div>
               </>
             )}
           </div>
         }
+      />
+      <Dialog
+        open={!!archiveTarget}
+        title={t('personnel.archive')}
+        onClose={() => setArchiveTarget(null)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setArchiveTarget(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              disabled={!archiveSepDate}
+              onClick={() => void confirmArchive()}
+            >
+              {t('personnel.archive')}
+            </Button>
+          </>
+        }
+      >
+        <p className="mb-2 text-[11px] text-ink-muted">{t('personnel.archiveHelp')}</p>
+        <Select
+          label={t('personnel.careerState')}
+          value={archiveCareer}
+          onChange={(e) => setArchiveCareer(e.target.value)}
+        >
+          <option value="retraité">{t('personnel.careerRetraite')}</option>
+          <option value="transféré">{t('personnel.careerTransfere')}</option>
+          <option value="mise_dispo">{t('personnel.careerMiseDispo')}</option>
+          <option value="détaché">{t('personnel.careerDetache')}</option>
+          <option value="démissioné">{t('personnel.careerDemissione')}</option>
+        </Select>
+        <TextField
+          label={t('personnel.separationDate')}
+          type="date"
+          value={archiveSepDate}
+          onChange={(e) => setArchiveSepDate(e.target.value)}
+        />
+      </Dialog>
+      <ConfirmDialog
+        open={!!restoreId}
+        title={t('personnel.restore')}
+        message={t('personnel.restoreConfirm')}
+        confirmLabel={t('personnel.restore')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setRestoreId(null)}
+        onConfirm={() => void confirmRestore()}
       />
     </PageFrame>
   );
@@ -375,7 +492,7 @@ export function PersonnelListPage() {
 export function PersonnelDetailPage() {
   const { t } = useTranslation();
   const { nav, go, hasRole } = useAuth();
-  const canEdit = hasRole('admin', 'personnel');
+  const canEdit = useCanEditPersonnel();
   const { openPersonnelReport, setPersonnelPagePrefill, personnelReports } =
     usePayrollReport();
   const workerPrintReports = useMemo(
@@ -399,6 +516,10 @@ export function PersonnelDetailPage() {
   const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
   const [confirmDep, setConfirmDep] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
+  const [archiveOpen, setArchiveOpen] = useState(false);
+  const [archiveCareer, setArchiveCareer] = useState('démissioné');
+  const [archiveSepDate, setArchiveSepDate] = useState('');
+  const [restoreOpen, setRestoreOpen] = useState(false);
 
   useEffect(() => {
     if (id) {
@@ -554,6 +675,45 @@ export function PersonnelDetailPage() {
     );
     scheduleAfterMutation('employees', worker.id);
     flash(warnSpouse ? t('personnel.warnSpouseNotMarried') : t('personnel.saved'), warnSpouse ? 'error' : 'ok');
+  }
+
+  function openArchiveFromDetail() {
+    if (!worker) return;
+    const career = normalizeCareerState(worker.career_state);
+    setArchiveCareer(career === 'employé' ? 'démissioné' : career);
+    setArchiveSepDate(
+      (worker.separation_date || '').replace(/\//g, '-').slice(0, 10) ||
+        new Date().toISOString().slice(0, 10),
+    );
+    setArchiveOpen(true);
+  }
+
+  async function confirmArchiveDetail() {
+    if (!canEdit || !worker || !archiveSepDate) return;
+    const now = new Date().toISOString();
+    await runSql(
+      `UPDATE employees SET status_code='0', career_state=?, separation_date=?,
+        updated_at=?, is_synced=0 WHERE id=?`,
+      [archiveCareer, archiveSepDate, now, worker.id],
+    );
+    scheduleAfterMutation('employees', worker.id);
+    setArchiveOpen(false);
+    await reloadWorker();
+    flash(t('personnel.archiveDone'));
+  }
+
+  async function confirmRestoreDetail() {
+    if (!canEdit || !worker) return;
+    const now = new Date().toISOString();
+    await runSql(
+      `UPDATE employees SET status_code='1', career_state='employé',
+        updated_at=?, is_synced=0 WHERE id=?`,
+      [now, worker.id],
+    );
+    scheduleAfterMutation('employees', worker.id);
+    setRestoreOpen(false);
+    await reloadWorker();
+    flash(t('personnel.restoreDone'));
   }
 
   async function addCareer() {
@@ -1021,6 +1181,17 @@ export function PersonnelDetailPage() {
                 {t('common.discard')}
               </Button>
               <CommandSep />
+              {worker && isWorkforceActive(worker.status_code) && (
+                <Button variant="warning" onClick={openArchiveFromDetail}>
+                  {t('personnel.archive')}
+                </Button>
+              )}
+              {worker && !isWorkforceActive(worker.status_code) && (
+                <Button variant="successOutline" onClick={() => setRestoreOpen(true)}>
+                  {t('personnel.restore')}
+                </Button>
+              )}
+              <CommandSep />
             </>
           )}
           {hasRole('accountant', 'admin') && id && (
@@ -1122,6 +1293,15 @@ export function PersonnelDetailPage() {
               onChange={(e) => setWorker({ ...worker, separation_date: e.target.value || null })}
             />
             <p className="sm:col-span-2 text-[11px] text-ink-muted">{t('personnel.careerStateHint')}</p>
+            <div className="sm:col-span-2 rounded-sm border border-desk bg-desk-chrome px-2 py-1.5 text-[11px]">
+              <strong>{t('personnel.workforceFilter')}: </strong>
+              {isWorkforceActive(worker.status_code)
+                ? t('personnel.active')
+                : t('personnel.archived')}
+              {!isWorkforceActive(worker.status_code) ? (
+                <span className="ms-1 text-ink-muted">— {t('personnel.archivedHint')}</span>
+              ) : null}
+            </div>
             <Select
               label={t('personnel.filiere')}
               disabled={!canEdit}
@@ -1882,6 +2062,53 @@ export function PersonnelDetailPage() {
         cancelLabel={t('common.cancel')}
         onCancel={() => setConfirmDep(null)}
         onConfirm={() => confirmDep && void softDeleteDep(confirmDep)}
+      />
+      <Dialog
+        open={archiveOpen}
+        title={t('personnel.archive')}
+        onClose={() => setArchiveOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setArchiveOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button
+              variant="danger"
+              disabled={!archiveSepDate}
+              onClick={() => void confirmArchiveDetail()}
+            >
+              {t('personnel.archive')}
+            </Button>
+          </>
+        }
+      >
+        <p className="mb-2 text-[11px] text-ink-muted">{t('personnel.archiveHelp')}</p>
+        <Select
+          label={t('personnel.careerState')}
+          value={archiveCareer}
+          onChange={(e) => setArchiveCareer(e.target.value)}
+        >
+          <option value="retraité">{t('personnel.careerRetraite')}</option>
+          <option value="transféré">{t('personnel.careerTransfere')}</option>
+          <option value="mise_dispo">{t('personnel.careerMiseDispo')}</option>
+          <option value="détaché">{t('personnel.careerDetache')}</option>
+          <option value="démissioné">{t('personnel.careerDemissione')}</option>
+        </Select>
+        <TextField
+          label={t('personnel.separationDate')}
+          type="date"
+          value={archiveSepDate}
+          onChange={(e) => setArchiveSepDate(e.target.value)}
+        />
+      </Dialog>
+      <ConfirmDialog
+        open={restoreOpen}
+        title={t('personnel.restore')}
+        message={t('personnel.restoreConfirm')}
+        confirmLabel={t('personnel.restore')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setRestoreOpen(false)}
+        onConfirm={() => void confirmRestoreDetail()}
       />
     </PageFrame>
   );

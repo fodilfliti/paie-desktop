@@ -9,6 +9,7 @@ import {
   amountWordsLineHtml,
   normalizeAmountWordsLabel,
 } from './amountWordsLine';
+import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
 function esc(s: string): string {
   return s
@@ -121,7 +122,7 @@ function docPageHtml(doc: CosDocument, locale: DocumentLocale, pageBreak: boolea
 }
 
 const CSS = `
-@page { size: A4 portrait; margin: 10mm; }
+${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -131,11 +132,8 @@ body {
   background: #fff;
 }
 .page {
-  width: 100%;
-  max-width: 190mm;
-  margin: 0 auto;
-  padding: 4mm;
   direction: rtl;
+  max-width: none;
 }
 .page.break { page-break-after: always; }
 .lang-fr .page { direction: ltr; }
@@ -262,6 +260,7 @@ export function buildCosHtml(
 <style>${CSS}</style>
 </head>
 <body class="lang-${locale}">
+${printPaperHintHtml(locale, 'a4-portrait')}
 ${pages}
 </body>
 </html>`;

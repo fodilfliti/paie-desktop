@@ -14,7 +14,9 @@ export type AppPage =
   | 'reports'
   | 'admin'
   | 'admin-users'
-  | 'admin-settings';
+  | 'admin-settings'
+  | 'admin-backup'
+  | 'admin-org';
 
 export interface AuthUser {
   id: string;
@@ -37,6 +39,8 @@ export interface AuthContextValue {
   locked: boolean;
   nav: NavState;
   dbReady: boolean;
+  /** True when logged-in username is the hidden super (`ojor_super`). */
+  isHiddenSuper: boolean;
   login: (username: string, password: string) => Promise<string | null>;
   logout: () => void;
   unlock: (password: string) => Promise<boolean>;

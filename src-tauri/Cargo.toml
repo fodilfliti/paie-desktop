@@ -1,6 +1,6 @@
 [package]
 name = "ojor-desk"
-version = "0.1.0"
+version = "0.2.0"
 description = "OjorDesk — Algerian public-sector local-first payroll"
 authors = ["OjorDesk"]
 edition = "2021"

@@ -1,0 +1,8 @@
+{
+  "id": "cloud_pending",
+  "label": "Cloud pending (outbox only, no HTTP)",
+  "env": {
+    "VITE_OJOR_DEPLOY_MODE": "cloud_pending",
+    "VITE_OJOR_SYNC_BASE_URL": ""
+  }
+}

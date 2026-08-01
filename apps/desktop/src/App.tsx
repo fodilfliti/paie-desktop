@@ -3,7 +3,7 @@ import { AuthProvider } from './features/auth/AuthProvider';
 import { LockOverlay, LoginPage } from './features/auth/LoginPage';
 import { useAuth } from './features/auth/types';
 import { AppShell } from './features/shell/AppShell';
-import { FlashProvider } from './components/ui';
+import { FlashProvider, PageErrorBoundary } from './components/ui';
 import { HomePage } from './features/home/HomePage';
 import { PersonnelDetailPage, PersonnelListPage } from './features/personnel/PersonnelPages';
 import { PayrollPage, PayslipDetailPage } from './features/payroll/PayrollPages';
@@ -17,9 +17,12 @@ import {
   AdminSettingsPage,
   AdminUsersPage,
 } from './features/admin/AdminPages';
+import { AdminBackupPage } from './features/admin/AdminBackupPage';
+import { AutoBackupHost } from './features/admin/AutoBackupHost';
+import { AdminOrgPage } from './features/admin/AdminOrgPage';
 
 function Router() {
-  const { user, locked, nav } = useAuth();
+  const { user, locked, nav, go } = useAuth();
 
   if (!user) return <LoginPage />;
 
@@ -58,6 +61,12 @@ function Router() {
     case 'admin-settings':
       page = <AdminSettingsPage />;
       break;
+    case 'admin-backup':
+      page = <AdminBackupPage />;
+      break;
+    case 'admin-org':
+      page = <AdminOrgPage />;
+      break;
     case 'home':
     default:
       page = <HomePage />;
@@ -65,7 +74,14 @@ function Router() {
 
   return (
     <>
-      <AppShell>{page}</AppShell>
+      <AppShell>
+        <PageErrorBoundary
+          resetKey={nav.page}
+          onReset={() => go({ page: 'home' })}
+        >
+          {page}
+        </PageErrorBoundary>
+      </AppShell>
       {locked && <LockOverlay />}
     </>
   );
@@ -77,6 +93,7 @@ export default function App() {
       <AuthProvider>
         <FlashProvider>
           <PayrollReportProvider>
+            <AutoBackupHost />
             <Router />
           </PayrollReportProvider>
         </FlashProvider>

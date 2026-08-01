@@ -13,6 +13,9 @@ import {
   buildSettlementSsHtml,
   buildSettlementIrgHtml,
   buildSettlementAffSHtml,
+  buildSettlementAffSChequeHtml,
+  buildSettlementAffSBancaireHtml,
+  buildSettlement0711Html,
   buildCompteEmpHtml,
   buildAllocationHtml,
   buildPrelevementsHtml,
@@ -47,9 +50,15 @@ import {
   type PrelevementsDocument,
   type RendementListDocument,
   type SettlementAffSDocument,
+  type SettlementAffSChequeDocument,
+  type SettlementAffSBancaireDocument,
+  type Settlement0711Document,
   type SettlementIrgDocument,
   type SettlementListDocument,
   type SettlementSsDocument,
+  FR3_OVERLAY_MAPS,
+  fr3OverlayCss,
+  fr3OverlayHtml,
 } from '@paie/shared';
 
 export type { DocumentLocale };
@@ -65,6 +74,9 @@ export {
   buildSettlementSsHtml,
   buildSettlementIrgHtml,
   buildSettlementAffSHtml,
+  buildSettlementAffSChequeHtml,
+  buildSettlementAffSBancaireHtml,
+  buildSettlement0711Html,
   buildCompteEmpHtml,
   buildAllocationHtml,
   buildPrelevementsHtml,
@@ -91,7 +103,18 @@ export interface PrintPayload {
   locale: DocumentLocale;
   /** Report kind id (decompte, bulletin, mandat, …) */
   kind: string;
+  /** FR3 filename for field overlay calibration (P0). */
+  fr3OverlayKey?: string | null;
 }
+
+/** Map print kind → FR3 overlay map key (P0 form-critical). */
+export const PRINT_KIND_FR3_OVERLAY: Record<string, string> = {
+  mandat: 'mandat_paie.fr3',
+  cnas: 'r_cnas_global.fr3',
+  cos: 'r_cos.fr3',
+  decompte: 'r_decompte_adm.fr3',
+  bulletin: 'paie_print.fr3',
+};
 
 /**
  * Screen-only inset so preview matches print margins visually.
@@ -115,6 +138,7 @@ const PREVIEW_SCREEN_CSS = `
 @media print {
   html, body { background: #fff !important; }
   body { padding: 0 !important; }
+  .fr3-overlay { display: none !important; }
 }
 </style>
 `;
@@ -123,8 +147,12 @@ const PREVIEW_SCREEN_CSS = `
  * Strip document title so Chromium print header does not show
  * "تفصيل الحساب · localhost:1420/#print".
  * Also inject screen-only preview padding (does not change printed @page margins).
+ * Optional FR3 field overlay for calibration (hidden unless overlayOn).
  */
-export function preparePrintHtml(html: string): string {
+export function preparePrintHtml(
+  html: string,
+  opts?: { fr3OverlayKey?: string | null; overlayOn?: boolean },
+): string {
   let out = html;
   if (/<title[\s>]/i.test(out)) {
     out = out.replace(/<title[^>]*>[\s\S]*?<\/title>/i, '<title></title>');
@@ -142,12 +170,44 @@ export function preparePrintHtml(html: string): string {
       out = `${PREVIEW_SCREEN_CSS}${out}`;
     }
   }
+
+  const key = opts?.fr3OverlayKey;
+  if (key && FR3_OVERLAY_MAPS[key] && !/data-ojor-fr3-overlay/.test(out)) {
+    const fields = FR3_OVERLAY_MAPS[key];
+    const css = `<style data-ojor-fr3-overlay>${fr3OverlayCss(fields)}</style>`;
+    const box = fr3OverlayHtml(fields).replace(
+      '<div class="fr3-overlay"',
+      '<div class="fr3-overlay" data-ojor-fr3-overlay',
+    );
+    if (/<\/head>/i.test(out)) {
+      out = out.replace(/<\/head>/i, `${css}</head>`);
+    }
+    // Inject into first .page so boxes align with content box
+    if (/\bclass="[^"]*\bpage\b[^"]*"/i.test(out)) {
+      out = out.replace(/(<(?:section|div)[^>]*\bclass="[^"]*\bpage\b[^"]*"[^>]*>)/i, `$1${box}`);
+    } else if (/<body([^>]*)>/i.test(out)) {
+      out = out.replace(/<body([^>]*)>/i, `<body$1>${box}`);
+    }
+  }
+
+  if (opts?.overlayOn) {
+    out = out.replace(/<body([^>]*)class="/i, '<body$1class="fr3-overlay-on ');
+    if (!/fr3-overlay-on/.test(out)) {
+      out = out.replace(/<body([^>]*)>/i, '<body$1 class="fr3-overlay-on">');
+    }
+  }
+
   return out;
 }
 
 export function storePrintPayload(payload: PrintPayload): void {
   try {
-    localStorage.setItem(PRINT_PAYLOAD_KEY, JSON.stringify(payload));
+    const full: PrintPayload = {
+      ...payload,
+      fr3OverlayKey:
+        payload.fr3OverlayKey ?? PRINT_KIND_FR3_OVERLAY[payload.kind] ?? null,
+    };
+    localStorage.setItem(PRINT_PAYLOAD_KEY, JSON.stringify(full));
   } catch {
     /* ignore quota */
   }
@@ -557,6 +617,77 @@ export async function openSettlementAffSPrint(
   const html = buildSettlementAffSHtml(list, locale);
   const title = locale === 'fr' ? 'Virement Aff.S' : 'تحويل Aff.S';
   storePrintPayload({ html, title, locale, kind: 'settlementAffS' });
+
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open Aff.S cheque list (qreport083NVV). */
+export async function openSettlementAffSChequePrint(
+  docs: SettlementAffSChequeDocument | SettlementAffSChequeDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+
+  const html = buildSettlementAffSChequeHtml(list, locale);
+  const title = locale === 'fr' ? 'Chèque Aff.S' : 'شيك Aff.S';
+  storePrintPayload({ html, title, locale, kind: 'settlementAffSCheque' });
+
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open Bancaire Aff.S 2 avis (QReport085NVVVV). */
+export async function openSettlementAffSBancairePrint(
+  docs: SettlementAffSBancaireDocument | SettlementAffSBancaireDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+
+  const html = buildSettlementAffSBancaireHtml(list, locale);
+  const title = locale === 'fr' ? 'Bancaire Aff.S 2' : 'إشعار بنكي Aff.S 2';
+  storePrintPayload({ html, title, locale, kind: 'settlementAffSBancaire' });
+
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open selective 0711NV / 0711NVV IFR–mandat recap. */
+export async function openSettlement0711Print(
+  docs: Settlement0711Document | Settlement0711Document[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+
+  const html = buildSettlement0711Html(list, locale);
+  const variant = list[0]?.variant ?? '0711NV';
+  const title =
+    locale === 'fr'
+      ? variant === '0711NVV'
+        ? 'Recape Aff.S (0711NVV)'
+        : 'État IFR (0711NV)'
+      : variant === '0711NVV'
+        ? 'Recape Aff.S (0711NVV)'
+        : 'حالة IFR (0711NV)';
+  storePrintPayload({ html, title, locale, kind: 'settlement0711' });
 
   if (isTauriRuntime()) {
     const ok = await openTauriPrintWindow(title);

@@ -4,7 +4,8 @@
 
 Use this file at the start of **any new chat** (especially small tasks). Read it first; open deeper docs only if needed.
 
-**Ops / commands / env / prod:** always also check [`README.md`](./README.md).
+**Ops / commands / env / prod:** always also check [`README.md`](./README.md).  
+**Dev control panel:** from `paie-desktop/` run `npm run ojor` (menu) or `npm run ojor -- help` — app / server / kill / migrate / build profiles.
 
 ---
 
@@ -38,7 +39,7 @@ paie-desktop/
 4. Encrypt **full-row sync envelopes** (AES-GCM) before outbox/HTTP; local money/bank `*_enc` fields remain for local at-rest.
 5. Sync API must use **HMAC-SHA256** + timestamp.
 6. Default language **Arabic RTL**; French LTR supported.
-7. Roles: `admin` | `accountant` | `personnel` (+ hidden super admin).
+7. Roles: `admin` | `accountant` | `personnel` (+ hidden super admin, **local-only** — not cloud-synced). **Deploy mode + sync URL + sync_auto:** only hidden super may change in Admin UI; live modes auto-enable sync. Regular admin sees mode read-only. **Accountant worker CRUD** is off by default; Admin may enable `accountant_can_edit_personnel` (synced `app_settings`).
 8. **Print/forms/PDF deferred** — focus calc, models, schema, seeds.
 9. No `source_note` / doc-only DB columns.
 10. Secrets stay out of git (use `.env` from `.env.example`).
@@ -49,8 +50,10 @@ paie-desktop/
 |------|---------|
 | `standalone` | No cloud; local backup (USB `.db` + same E2EE/keyring keys on each PC) |
 | `cloud_pending` | Local + outbox; sync off until server ready |
-| `cloud_active` | Push/pull to Express+PG |
-| `lan_hub` | Deferred |
+| `cloud_active` | Push/pull to Express+PG (internet / cPanel / remote) |
+| `lan_hub` | Same P5 sync as `cloud_active`; hub = `apps/server` on office LAN IP |
+
+**App logins sync (S2):** `users` + `user_roles` are in `SYNC_TABLES`. They enqueue only when the mode queues outbox (`cloud_pending` / `cloud_active` / `lan_hub`). Password hashes travel inside AES-GCM envelopes only. Hidden super (`ojor_super` / `VITE_OJOR_HIDDEN_ADMIN_USERNAME`) stays **per-PC local** (never push/pull). Static `roles` seed stays local.
 
 Switch via `VITE_OJOR_DEPLOY_MODE` in `apps/desktop/.env` (default **`standalone`**; server: `OJOR_DEPLOY_MODE`).  
 Runtime override: hidden admin → `app_settings`. Precedence: admin → keyring → env → defaults.  
@@ -74,7 +77,13 @@ Backup: Admin → deployment settings (Tauri). Field crypto: AES-GCM `v1.` when 
 - **UI:** Login dialog + RBAC + idle lock + NavigationView + CommandBar + StatusBar + shared `components/ui`. See [`DESIGN.md`](./DESIGN.md) and skill `.cursor/skills/windows-desktop-ui/`.
 - **Modules:** Home, Personnel (master–detail), Payroll, References, Reports catalog, Admin.
 - **DB:** Tauri → `%APPDATA%\dz.wilaya.ojordesk\ojordesk.db`. Browser → sql.js WASM.
-- **Next (pick one):** see [`../_analysis/MEMORY.md`](../_analysis/MEMORY.md) **LEFT** — **R** [`TASK_RELEASE_SHIP`](../_analysis/TASK_RELEASE_SHIP.md), **S1** [`TASK_SYNC_CONFLICTS`](../_analysis/TASK_SYNC_CONFLICTS.md), **S2** [`TASK_SYNC_USERS`](../_analysis/TASK_SYNC_USERS.md), **D** [`TASK_DECOMPTES_ETAT07_G`](../_analysis/TASK_DECOMPTES_ETAT07_G.md); **L**/**F** deferred ([`TASK_LAN_HUB`](../_analysis/TASK_LAN_HUB.md), [`TASK_FR3_OVERLAY`](../_analysis/TASK_FR3_OVERLAY.md)).
+- **Upgrade (U):** NSIS install-over keeps AppData + keyring (`dz.wilaya.ojordesk` / `db_master_key` + `e2ee_master_key`); runbook in [`README.md`](./README.md#upgrade--reinstall-keep-data--config). Do not rename `identifier` casually.
+- **Next:** see [`../_analysis/MEMORY.md`](../_analysis/MEMORY.md) — product backlog empty of open ship-first epics (deferred **K** only). Ops: git / printer / cPanel.
+- **Release 0.2.0:** NSIS via `npm run tauri:build` → `src-tauri/target/release/bundle/nsis/OjorDesk_0.2.0_x64-setup.exe`; first-run + cutover + upgrade in [`README.md`](./README.md); notes in [`RELEASE_NOTES.md`](./RELEASE_NOTES.md).
+- **Sync conflicts S1:** local `sync_conflict_log` + Admin review panel + StatusBar unread hint.
+- **Sync users S2:** `users` + `user_roles` in SYNC_TABLES; `ojor_super` local-only.
+- **lan_hub L:** live sync via LAN hub URL (same envelope as `cloud_active`).
+- **FR3 fidelity F:** `mandat-320` paper; audit + FR3 overlay toggle in print preview.
 - **Cloud sync P5:** encrypt-all sync envelope; `features/sync/` + `apps/server` Express/PG; Admin sync controls when not standalone.
 - **Sync drain + auto:** First upload / Sync now drain outbox with progress; `sync_auto` for all roles; Save URL probes `/api/sync/status` (empty vs LWW merge).
 - Payroll slip detail + accountant adjustments (jours / mutuelle / OS / الحسم) shipped — migration `006`.
@@ -91,8 +100,8 @@ Backup: Admin → deployment settings (Tauri). Field crypto: AES-GCM `v1.` when 
 | Task | Open |
 |------|------|
 | Any / small fix | **This file** + `AGENTS.md` + **`README.md`** (commands/env/prod) |
-| Run / install / cutover / env | **`README.md`** |
-| Status / what’s next | `../_analysis/MEMORY.md` (**LEFT** epics R–F + TASK_*.md) |
+| Run / install / cutover / **upgrade** / env | **`README.md`** (+ `npm run ojor`) — upgrade keeps AppData + keyring |
+| Status / what’s next | `../_analysis/MEMORY.md` (deferred **K**; ops) |
 | Architecture / roadmap | `../_analysis/STRATEGY.md` |
 | Sync modes / env | `../_analysis/STRATEGY.md` §8 + `../_analysis/ARCHITECTURE_NOTES.md` |
 | Stack decisions | `../_analysis/ARCHITECTURE_NOTES.md` |

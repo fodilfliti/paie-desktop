@@ -17,6 +17,8 @@ export function DataGrid<T extends { id: string }>({
   onSelect,
   empty = '—',
   framed = true,
+  rowNumbers = false,
+  rowNumberHeader = 'N',
 }: {
   columns: DataGridColumn<T>[];
   rows: T[];
@@ -25,6 +27,9 @@ export function DataGrid<T extends { id: string }>({
   empty?: ReactNode;
   /** Outer border + radius (off inside SplitPane panes that already frame). */
   framed?: boolean;
+  /** 1-based row index as first column (display order). */
+  rowNumbers?: boolean;
+  rowNumberHeader?: ReactNode;
 }) {
   function onCellClick(e: MouseEvent, col: DataGridColumn<T>, row: T) {
     if (col.stopRowClick) {
@@ -33,6 +38,8 @@ export function DataGrid<T extends { id: string }>({
     }
     onSelect?.(row);
   }
+
+  const colSpan = columns.length + (rowNumbers ? 1 : 0);
 
   return (
     <div
@@ -43,6 +50,14 @@ export function DataGrid<T extends { id: string }>({
       <table className="w-full border-collapse text-xs text-ink">
         <thead className="sticky top-0 z-10 bg-grid-header text-grid-header">
           <tr>
+            {rowNumbers ? (
+              <th
+                className="desk-row w-9 border-b border-strong px-1 text-center font-semibold"
+                style={{ width: '36px' }}
+              >
+                {rowNumberHeader}
+              </th>
+            ) : null}
             {columns.map((c) => (
               <th
                 key={c.key}
@@ -55,7 +70,7 @@ export function DataGrid<T extends { id: string }>({
           </tr>
         </thead>
         <tbody>
-          {rows.map((row) => {
+          {rows.map((row, index) => {
             const selected = selectedId === row.id;
             return (
               <tr
@@ -64,6 +79,14 @@ export function DataGrid<T extends { id: string }>({
                   onSelect ? 'cursor-pointer' : ''
                 } ${selected ? 'bg-row-selected' : 'hover:bg-row-hover'}`}
               >
+                {rowNumbers ? (
+                  <td
+                    className="px-1 py-0.5 text-center align-middle font-mono text-ink-muted tabular-nums"
+                    onClick={() => onSelect?.(row)}
+                  >
+                    {index + 1}
+                  </td>
+                ) : null}
                 {columns.map((c) => (
                   <td
                     key={c.key}
@@ -78,7 +101,7 @@ export function DataGrid<T extends { id: string }>({
           })}
           {rows.length === 0 && (
             <tr>
-              <td colSpan={columns.length} className="px-2 py-8 text-center text-ink-muted">
+              <td colSpan={colSpan} className="px-2 py-8 text-center text-ink-muted">
                 {empty}
               </td>
             </tr>

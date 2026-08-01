@@ -119,7 +119,11 @@ export function getLastSyncStatus(): typeof lastStatus {
 
 /** Request stop after current push batch (drain loops check this). */
 export function requestCancelSyncDrain(): void {
+  if (!running) return;
   cancelDrain = true;
+  setProgress({
+    message: 'cancel-requested',
+  });
 }
 
 async function upsertSetting(key: string, value: string): Promise<void> {

@@ -4,6 +4,7 @@
 import type { AttestationDocument } from './attestation';
 import { attestationLabels } from './attestation';
 import type { DocumentLocale } from '../payroll/decompteHtml';
+import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
 function esc(s: string): string {
   return s
@@ -34,7 +35,7 @@ export function buildAttestationHtml(
 <meta charset="utf-8"/>
 <title>${esc(L.title)}</title>
 <style>
-@page { size: A4 portrait; margin: 10mm; }
+${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 12pt; color: #111; line-height: 1.45; }
 .hdr { text-align: center; margin-bottom: 6mm; }

@@ -76,6 +76,20 @@ export const desktopBootstrap = loadDesktopBootstrapConfig();
 export function showAdvancedAdminTools(username?: string | null): boolean {
   if (import.meta.env.DEV) return true;
   if (desktopBootstrap.showAdvancedTools) return true;
-  const hidden = desktopBootstrap.hiddenAdminUsername;
+  return isHiddenSuperUsername(username);
+}
+
+/** Hidden / super login (`ojor_super` or `VITE_OJOR_HIDDEN_ADMIN_USERNAME`) — local-only control plane. */
+export function isHiddenSuperUsername(username?: string | null): boolean {
+  const hidden = desktopBootstrap.hiddenAdminUsername.trim();
   return Boolean(username && hidden && username === hidden);
+}
+
+/**
+ * May change deploy mode + sync URL in Admin UI.
+ * Only hidden super, and only when `VITE_OJOR_ALLOW_MODE_OVERRIDE_IN_UI` is not false.
+ * Regular `admin` cannot change mode later (super "backdoor" stays locked).
+ */
+export function canOverrideDeployModeInUi(username?: string | null): boolean {
+  return desktopBootstrap.allowModeOverrideInUi && isHiddenSuperUsername(username);
 }

@@ -8,6 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import i18n from '../../locales/i18n';
+import { isHiddenSuperUsername } from '../../config/env';
 import { openLocalDb, queryAll } from '../../db/client';
 import { verifyPassword } from './password';
 import {
@@ -40,7 +41,16 @@ function pageAllowed(roles: RoleCode[], page: AppPage): boolean {
   if (page === 'reports') {
     return roles.some((r) => r === 'admin' || r === 'accountant' || r === 'personnel');
   }
-  if (page === 'admin' || page === 'admin-users' || page === 'admin-settings') {
+  // Any role: local auto-backup settings (restore stays admin-gated in the page).
+  if (page === 'admin-backup') {
+    return roles.some((r) => r === 'admin' || r === 'accountant' || r === 'personnel');
+  }
+  if (
+    page === 'admin' ||
+    page === 'admin-users' ||
+    page === 'admin-settings' ||
+    page === 'admin-org'
+  ) {
     return roles.includes('admin');
   }
   return false;
@@ -203,13 +213,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
-    void import('../sync').then((m) => m.stopSyncWorker()).catch(() => {});
-    setUser(null);
-    persist(null);
-    setLocked(false);
-    pendingPassword.current = null;
-    setNav({ page: 'home' });
-    persistNav({ page: 'home' });
+    void (async () => {
+      try {
+        const { runAutoBackupOnClose } = await import('../admin/dbBackup');
+        await runAutoBackupOnClose();
+      } catch {
+        /* soft-fail — never block logout */
+      }
+      void import('../sync').then((m) => m.stopSyncWorker()).catch(() => {});
+      setUser(null);
+      persist(null);
+      setLocked(false);
+      pendingPassword.current = null;
+      setNav({ page: 'home' });
+      persistNav({ page: 'home' });
+    })();
   }, [persist, persistNav]);
 
   const unlock = useCallback(
@@ -253,12 +271,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     [user],
   );
 
+  const isHiddenSuper = Boolean(user && isHiddenSuperUsername(user.username));
+
   const value = useMemo(
     () => ({
       user,
       locked,
       nav,
       dbReady,
+      isHiddenSuper,
       login,
       logout,
       unlock,
@@ -268,7 +289,21 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       canAccess,
       touch,
     }),
-    [user, locked, nav, dbReady, login, logout, unlock, lock, go, hasRole, canAccess, touch],
+    [
+      user,
+      locked,
+      nav,
+      dbReady,
+      isHiddenSuper,
+      login,
+      logout,
+      unlock,
+      lock,
+      go,
+      hasRole,
+      canAccess,
+      touch,
+    ],
   );
 
   if (!dbReady) {

@@ -45,6 +45,54 @@ export function normalizeCareerState(raw: string | null | undefined): string {
   return String(raw ?? '').trim() || 'employé';
 }
 
+/** True when raw maps to a known CAREER_STATES value other than employé. */
+export function isKnownInactiveCareer(raw: string | null | undefined): boolean {
+  if (!raw?.trim()) return false;
+  const n = normalizeCareerState(raw);
+  return n !== 'employé' && (CAREER_STATES as readonly string[]).includes(n);
+}
+
+/** Canonical career for storage; unknown tokens stay employé. */
+export function resolveCareerState(raw: string | null | undefined): CareerState {
+  const n = normalizeCareerState(raw);
+  return (CAREER_STATES as readonly string[]).includes(n) ? (n as CareerState) : 'employé';
+}
+
+/** Soft-archive flag on `employees.status_code` — list / report workforce scope. */
+export type WorkforceFilter = 'active' | 'archived' | 'all';
+
+/** Normalize status_code; missing/blank → active (`'1'`). */
+export function normalizeStatusCode(raw: string | null | undefined): '1' | '0' {
+  const s = String(raw ?? '1').trim() || '1';
+  return s === '0' ? '0' : '1';
+}
+
+/** True when status_code means currently in the workforce (not soft-archived). */
+export function isWorkforceActive(status_code?: string | null): boolean {
+  return normalizeStatusCode(status_code) === '1';
+}
+
+/** Filter employees for default Active lists vs Archived / All. */
+export function matchesWorkforceFilter(
+  status_code: string | null | undefined,
+  filter: WorkforceFilter = 'active',
+): boolean {
+  if (filter === 'all') return true;
+  const active = isWorkforceActive(status_code);
+  return filter === 'active' ? active : !active;
+}
+
+/**
+ * Active for monthly payroll / rendement batch (legacy etat='1' + still employé).
+ */
+export function isActiveForPayroll(row: {
+  status_code?: string | null;
+  career_state?: string | null;
+}): boolean {
+  if (!isWorkforceActive(row.status_code)) return false;
+  return normalizeCareerState(row.career_state) === 'employé';
+}
+
 /** Legacy attestation_expClick: blocked while still « employé ». */
 export function canPrintExperience(careerState: string | null | undefined): boolean {
   const n = norm(careerState);

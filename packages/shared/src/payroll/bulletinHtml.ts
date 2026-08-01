@@ -5,6 +5,7 @@
 import type { BulletinDocument } from './bulletin';
 import { BULLETIN_AR, BULLETIN_FR, bulletinLabels } from './bulletinFr3';
 import type { DocumentLocale } from './decompteHtml';
+import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
 function esc(s: string): string {
   return s
@@ -120,14 +121,14 @@ function docPageHtml(doc: BulletinDocument, locale: DocumentLocale, pageBreak: b
 }
 
 const PRINT_CSS = `
-@page { size: A4 portrait; margin: 10mm; }
+${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
 html, body {
   margin: 0; padding: 0; color: #000; background: #fff;
   font-family: Arial, Helvetica, sans-serif; font-size: 8.5pt;
   -webkit-print-color-adjust: exact; print-color-adjust: exact;
 }
-.page { width: 100%; max-width: 194mm; margin: 0 auto; padding: 1mm 0; }
+.page { max-width: none; }
 .page.break { page-break-before: always; break-before: page; }
 
 .hdr { text-align: center; margin: 0 0 1.5mm; line-height: 1.2; }
@@ -209,6 +210,7 @@ export function buildBulletinHtml(
   <style>${PRINT_CSS}</style>
 </head>
 <body>
+${printPaperHintHtml(locale, 'a4-portrait')}
 ${pages}
 </body>
 </html>`;

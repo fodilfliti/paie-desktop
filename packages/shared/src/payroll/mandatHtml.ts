@@ -1,10 +1,11 @@
 /**
- * HTML for حوالة التسديد — landscape form from mandat_paie (u_dm.dfm).
+ * HTML for حوالة التسديد — landscape form from mandat_paie.fr3 (320×320, margins 25/25/10/10).
  */
 import type { MandatDocument } from './mandat';
 import { MANDAT_AR, mandatLabels } from './mandatFr3';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
+import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
 function esc(s: string): string {
   return s
@@ -165,7 +166,7 @@ function docPageHtml(doc: MandatDocument, locale: DocumentLocale, pageBreak: boo
 }
 
 const CSS = `
-@page { size: A4 landscape; margin: 10mm; }
+${pageGeometryCss('mandat-320')}
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -175,9 +176,6 @@ body {
   background: #fff;
 }
 .page {
-  width: 100%;
-  min-height: 180mm;
-  padding: 4mm;
   direction: rtl;
 }
 .page.break { page-break-after: always; }
@@ -309,10 +307,6 @@ ${AMOUNT_WORDS_CSS}
   border-bottom: 1px solid #000;
 }
 .treasurer .ccp { margin-top: 4px; font-size: 8pt; }
-@media print {
-  body { background: #fff; }
-  .page { min-height: auto; }
-}
 `;
 
 export function buildMandatHtml(
@@ -326,6 +320,7 @@ export function buildMandatHtml(
     .join('\n');
   const title = locale === 'fr' ? 'Mandat de paiement' : 'حوالة التسديد';
   const dir = locale === 'fr' ? 'ltr' : 'rtl';
+  const hint = printPaperHintHtml(locale, 'mandat-320');
   return `<!DOCTYPE html>
 <html lang="${locale}" dir="${dir}">
 <head>
@@ -334,6 +329,7 @@ export function buildMandatHtml(
 <style>${CSS}</style>
 </head>
 <body class="lang-${locale}">
+${hint}
 ${pages}
 </body>
 </html>`;

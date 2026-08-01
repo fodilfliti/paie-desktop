@@ -1,6 +1,7 @@
 /**
  * v1 sync entity inventory — encrypt-all envelope per row.
- * Static ref_* / users / legacy_* excluded (see STRATEGY P5 plan).
+ * Static ref_* / roles / legacy_* excluded. App logins: users + user_roles (S2).
+ * Hidden super (`ojor_super`) is never enqueued / applied — see userSyncPolicy.
  */
 
 export const SYNC_TABLES = [
@@ -21,6 +22,8 @@ export const SYNC_TABLES = [
   'decompte_lines',
   'app_settings',
   'media_files',
+  'users',
+  'user_roles',
 ] as const;
 
 export type SyncTable = (typeof SYNC_TABLES)[number];

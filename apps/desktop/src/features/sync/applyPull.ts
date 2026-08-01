@@ -1,16 +1,21 @@
 /**
  * Apply pull/rehydrate envelopes to local SQLite (decrypt → LWW upsert).
  * Never wipes the whole DB.
+ * Logs admin-visible conflict events (dirty local overwritten / closed-payroll skip).
+ * Skips local-only app logins (hidden super / ojor_super) from cloud.
  */
 import {
   decryptSyncPayload,
+  isLocalOnlyUsername,
   isSyncTable,
   shouldAcceptRemote,
   type PullRecord,
   type SyncTable,
 } from '@paie/shared';
+import { desktopBootstrap } from '../../config/env';
 import { resolveE2eeAesKey } from '../../secrets/keyring';
 import { queryAll, runSql } from '../../db/client';
+import { logSyncConflict } from './conflictLog';
 
 function quoteIdent(name: string): string {
   if (!/^[a-z_][a-z0-9_]*$/i.test(name)) {
@@ -19,12 +24,44 @@ function quoteIdent(name: string): string {
   return name;
 }
 
-async function localUpdatedAt(table: SyncTable, entityId: string): Promise<string | null> {
-  const rows = await queryAll<{ updated_at: string | null }>(
-    `SELECT updated_at FROM ${table} WHERE id=? LIMIT 1`,
+function localOnlyNames(): string[] {
+  const hidden = desktopBootstrap.hiddenAdminUsername.trim();
+  return hidden ? [hidden] : ['ojor_super'];
+}
+
+interface LocalRowMeta {
+  updated_at: string | null;
+  is_synced: number | null;
+}
+
+async function localRowMeta(table: SyncTable, entityId: string): Promise<LocalRowMeta | null> {
+  const rows = await queryAll<LocalRowMeta>(
+    `SELECT updated_at, is_synced FROM ${table} WHERE id=? LIMIT 1`,
     [entityId],
   );
-  return rows[0]?.updated_at ?? null;
+  return rows[0] ?? null;
+}
+
+/** Never apply cloud envelopes for the per-PC hidden super login. */
+async function shouldSkipLocalOnlyLogin(
+  table: SyncTable,
+  row: Record<string, unknown>,
+): Promise<boolean> {
+  const names = localOnlyNames();
+  if (table === 'users') {
+    return isLocalOnlyUsername(String(row.username ?? ''), names);
+  }
+  if (table === 'user_roles') {
+    const userId = String(row.user_id ?? '');
+    if (!userId) return false;
+    const users = await queryAll<{ username: string }>(
+      `SELECT username FROM users WHERE id=? LIMIT 1`,
+      [userId],
+    );
+    if (users[0] && isLocalOnlyUsername(users[0].username, names)) return true;
+    return false;
+  }
+  return false;
 }
 
 async function isClosedPayrollRun(runId: string): Promise<boolean> {
@@ -48,7 +85,7 @@ async function shouldSkipClosedPayroll(table: SyncTable, row: Record<string, unk
   if (table === 'payslips' || table === 'payslip_lines' || table === 'payroll_aggregates') {
     const runId = String(row.payroll_run_id ?? row.run_id ?? '');
     if (runId && (await isClosedPayrollRun(runId))) {
-      const local = await localUpdatedAt(table, String(row.id ?? ''));
+      const local = await localRowMeta(table, String(row.id ?? ''));
       // Only skip if we already have a local row under a closed run
       return local != null;
     }
@@ -102,7 +139,8 @@ export async function applyPullRecords(records: PullRecord[]): Promise<ApplyPull
       }
       const table = rec.entityTable;
 
-      const localAt = await localUpdatedAt(table, rec.entityId);
+      const local = await localRowMeta(table, rec.entityId);
+      const localAt = local?.updated_at ?? null;
       if (!shouldAcceptRemote(localAt, rec.updatedAt)) {
         skipped += 1;
         continue;
@@ -110,9 +148,31 @@ export async function applyPullRecords(records: PullRecord[]): Promise<ApplyPull
 
       if (rec.op === 'delete' || rec.isDeleted) {
         const row = await decryptSyncPayload(rec.payloadEnc, key);
-        if (await shouldSkipClosedPayroll(table, row)) {
+        if (await shouldSkipLocalOnlyLogin(table, row)) {
           skipped += 1;
           continue;
+        }
+        if (await shouldSkipClosedPayroll(table, row)) {
+          await logSyncConflict({
+            entityTable: table,
+            entityId: rec.entityId,
+            reason: 'closed_payroll_skip',
+            localUpdatedAt: localAt,
+            remoteUpdatedAt: rec.updatedAt,
+            op: 'delete',
+          });
+          skipped += 1;
+          continue;
+        }
+        if (local && Number(local.is_synced) === 0) {
+          await logSyncConflict({
+            entityTable: table,
+            entityId: rec.entityId,
+            reason: 'remote_won_dirty_local',
+            localUpdatedAt: localAt,
+            remoteUpdatedAt: rec.updatedAt,
+            op: 'delete',
+          });
         }
         const now = new Date().toISOString();
         await runSql(
@@ -132,9 +192,31 @@ export async function applyPullRecords(records: PullRecord[]): Promise<ApplyPull
       }
 
       const row = await decryptSyncPayload(rec.payloadEnc, key);
-      if (await shouldSkipClosedPayroll(table, row)) {
+      if (await shouldSkipLocalOnlyLogin(table, row)) {
         skipped += 1;
         continue;
+      }
+      if (await shouldSkipClosedPayroll(table, row)) {
+        await logSyncConflict({
+          entityTable: table,
+          entityId: rec.entityId,
+          reason: 'closed_payroll_skip',
+          localUpdatedAt: localAt,
+          remoteUpdatedAt: rec.updatedAt,
+          op: rec.op || 'upsert',
+        });
+        skipped += 1;
+        continue;
+      }
+      if (local && Number(local.is_synced) === 0) {
+        await logSyncConflict({
+          entityTable: table,
+          entityId: rec.entityId,
+          reason: 'remote_won_dirty_local',
+          localUpdatedAt: localAt,
+          remoteUpdatedAt: rec.updatedAt,
+          op: rec.op || 'upsert',
+        });
       }
       await upsertRow(table, { ...row, is_synced: 1 });
       applied += 1;

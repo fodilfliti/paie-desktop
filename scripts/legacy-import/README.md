@@ -18,8 +18,10 @@ Windows integrated auth via PowerShell SqlClient (SQL Server 2008 OK).
 npm run legacy:pull -- --mode incremental --sqlite .data/ojordesk-import.db
 npm run legacy:pull -- --mode full --sqlite .data/ojordesk-import.db
 
-# Anonymized sample for migration 005 (workers + optional demo app logins)
+# App-login seed for migration 005 (no sample workers by default)
 npm run legacy:seed-anonymized
+# Optional offline demo workers only:
+npm run legacy:seed-anonymized -- --with-sample-workers
 ```
 
 ## In-app

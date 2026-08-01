@@ -19,6 +19,8 @@ pub struct LegacyFetchResult {
     pub personnel_json: String,
     pub enfants_json: String,
     pub paie_json: String,
+    pub retraites_json: String,
+    pub demissions_json: String,
 }
 
 fn ps_query(server: &str, database: &str, query: &str) -> Result<String, String> {
@@ -82,6 +84,23 @@ else {{ $rows | ConvertTo-Json -Compress -Depth 6 | Set-Content -Path '{tmp_str}
     }
 }
 
+fn optional_in_query(
+    server: &str,
+    database: &str,
+    ids: &[String],
+    table: &str,
+    id_col: &str,
+) -> String {
+    if ids.is_empty() {
+        return "[]".into();
+    }
+    let q = format!(
+        "SELECT * FROM {table} WHERE {id_col} IN ({})",
+        ids.join(",")
+    );
+    ps_query(server, database, &q).unwrap_or_else(|_| "[]".into())
+}
+
 #[tauri::command]
 pub fn legacy_fetch_bundle(args: LegacyFetchArgs) -> Result<LegacyFetchResult, String> {
     let server = args
@@ -121,6 +140,9 @@ pub fn legacy_fetch_bundle(args: LegacyFetchArgs) -> Result<LegacyFetchResult, S
         )?
     };
 
+    let retraites_json = optional_in_query(&server, &database, &ids, "t_retraite", "id_employe");
+    let demissions_json = optional_in_query(&server, &database, &ids, "t_demission", "id_employe");
+
     let mut paie_all: Vec<serde_json::Value> = Vec::new();
     for table in ["t_paie_2023", "t_paie_2022", "t_paie"] {
         let q = if ids.is_empty() {
@@ -151,5 +173,7 @@ pub fn legacy_fetch_bundle(args: LegacyFetchArgs) -> Result<LegacyFetchResult, S
         personnel_json,
         enfants_json,
         paie_json,
+        retraites_json,
+        demissions_json,
     })
 }

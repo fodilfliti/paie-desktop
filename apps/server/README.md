@@ -15,6 +15,22 @@ npm run dev -w @paie/server
 
 Health: `GET http://127.0.0.1:8787/health` (no HMAC).
 
+**LAN hub:** run this process on an office PC with PostgreSQL; clients set deploy mode `lan_hub` and URL `http://<hub-lan-ip>:8787`. Node binds all interfaces by default — allow firewall port **8787** if needed. Same HMAC secret + E2EE keys as cloud_active.
+
+## Reset sync data (first empty state)
+
+Wipes all ciphertext rows; keeps tables.
+
+```bash
+# From paie-desktop/ — requires --confirm; uses DATABASE_URL in apps/server/.env
+npm run ojor -- reset-server confirm
+npm run reset -w @paie/server -- --confirm
+```
+
+SQL (cPanel phpPgAdmin): [`db/reset_sync_data.sql`](./db/reset_sync_data.sql)
+
+After reset, clients must run first upload again.
+
 Signed routes require headers matching desktop `apiClient.ts`:
 - `X-Paie-Client: paie-desktop` (preferred; WebView2 cannot set `User-Agent`)
 - or `User-Agent: PaieDesktop/1.0 (Tauri; Local-First)`

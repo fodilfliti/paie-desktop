@@ -6,9 +6,11 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import type {
+  LegacyDemissionRow,
   LegacyEnfantRow,
   LegacyPaieRow,
   LegacyPersonnelRow,
+  LegacyRetraiteRow,
 } from '../../packages/shared/src/legacy/index.ts';
 import { dedupePaieRows, PAIE_TABLE_PRIORITY } from '../../packages/shared/src/legacy/index.ts';
 
@@ -71,6 +73,8 @@ export function fetchLegacyViaSqlcmd(opts?: {
   personnel: LegacyPersonnelRow[];
   enfants: LegacyEnfantRow[];
   paie: LegacyPaieRow[];
+  retraites: LegacyRetraiteRow[];
+  demissions: LegacyDemissionRow[];
 } {
   const database = opts?.database || process.env.LEGACY_MSSQL_DATABASE || 'personnel';
   const top = opts?.limitEmployees ? `TOP (${opts.limitEmployees}) ` : '';
@@ -81,11 +85,29 @@ export function fetchLegacyViaSqlcmd(opts?: {
 
   const ids = personnel.map((p) => Number(p.id)).filter((n) => Number.isFinite(n));
   let enfants: LegacyEnfantRow[] = [];
+  let retraites: LegacyRetraiteRow[] = [];
+  let demissions: LegacyDemissionRow[] = [];
   if (ids.length) {
     enfants = queryJson(
       database,
       `SELECT * FROM t_enfant WHERE id_personnel IN (${ids.join(',')})`,
     ) as unknown as LegacyEnfantRow[];
+    try {
+      retraites = queryJson(
+        database,
+        `SELECT * FROM t_retraite WHERE id_employe IN (${ids.join(',')})`,
+      ) as unknown as LegacyRetraiteRow[];
+    } catch {
+      retraites = [];
+    }
+    try {
+      demissions = queryJson(
+        database,
+        `SELECT * FROM t_demission WHERE id_employe IN (${ids.join(',')})`,
+      ) as unknown as LegacyDemissionRow[];
+    } catch {
+      demissions = [];
+    }
   }
 
   const paieAll: Array<LegacyPaieRow & { _source_table?: string }> = [];
@@ -101,5 +123,11 @@ export function fetchLegacyViaSqlcmd(opts?: {
     }
   }
 
-  return { personnel, enfants, paie: dedupePaieRows(paieAll) };
+  return {
+    personnel,
+    enfants,
+    paie: dedupePaieRows(paieAll),
+    retraites,
+    demissions,
+  };
 }

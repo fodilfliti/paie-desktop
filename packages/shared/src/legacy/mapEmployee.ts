@@ -1,6 +1,12 @@
+import {
+  isKnownInactiveCareer,
+  resolveCareerState,
+  type CareerState,
+} from '../personnel/careerState';
 import { anonymizePersonnel } from './anonymize';
 import { contentHash, legacyPk } from './hash';
 import {
+  employmentTypeFromFiliere,
   mapFiliere,
   mapGender,
   newUuidFromLegacy,
@@ -31,9 +37,34 @@ export function personnelHashFields(row: LegacyPersonnelRow): Record<string, unk
     femme: row.femme,
     filiere: row.filiere,
     etat: row.etat,
+    type_etat: row.type_etat,
+    statut_emp: row.statut_emp,
     date_entre_emp: row.date_entre_emp,
     cnas_emp: row.cnas_emp,
   };
+}
+
+/** Resolve career_state from type_etat, with statut_emp as career-token fallback. */
+export function careerStateFromPersonnel(source: LegacyPersonnelRow): CareerState {
+  const fromType = String(source.type_etat ?? '').trim();
+  if (fromType) return resolveCareerState(fromType);
+  const fromStatut = String(source.statut_emp ?? '').trim();
+  if (isKnownInactiveCareer(fromStatut)) return resolveCareerState(fromStatut);
+  return 'employé';
+}
+
+/** Marital only when statut_emp is not a career token. */
+export function maritalFromPersonnel(source: LegacyPersonnelRow): string | null {
+  const statutRaw = source.statut_emp != null ? String(source.statut_emp).trim() : null;
+  if (!statutRaw) return null;
+  if (isKnownInactiveCareer(statutRaw)) return null;
+  return statutRaw;
+}
+
+export function statusCodeFromPersonnel(source: LegacyPersonnelRow, career: CareerState): string {
+  const etat = String(source.etat ?? '1').trim() || '1';
+  if (career !== 'employé') return '0';
+  return etat;
 }
 
 export async function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): Promise<MapResult> {
@@ -65,7 +96,10 @@ export async function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): Pro
   // Only عاطل(ة) / O (Paie_old femme_foyer) counts as unemployed spouse — not any non-empty value
   const spouseUnemployed =
     femmeRaw.includes('عاطل') || femmeRaw === 'O' || femmeRaw.toLowerCase() === 'oui' ? 1 : 0;
-  const maritalStatus = source.statut_emp != null ? String(source.statut_emp).trim() : null;
+  const careerState = careerStateFromPersonnel(source);
+  const maritalStatus = maritalFromPersonnel(source);
+  const employmentType = employmentTypeFromFiliere(source.filiere);
+  const statusCode = statusCodeFromPersonnel(source, careerState);
   const careerFrom =
     (source.date_grade as string) ||
     (source.date_entre_emp as string) ||
@@ -79,7 +113,7 @@ export async function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): Pro
       sql: `INSERT INTO employees (
         id, matricule, nin, last_name_ar, first_name_ar, last_name_fr, first_name_fr,
         birth_date, birth_place, address, phone, cnas_number, hire_date, employment_type,
-        filiere_code, status_code, marital_status, spouse_unemployed, children_count,
+        filiere_code, status_code, career_state, marital_status, spouse_unemployed, children_count,
         children_over_10, gender, service_id, payment_method_id, bank_id, bank_account_enc,
         is_handicapped, created_at, updated_at, is_deleted, is_synced
       ) VALUES (
@@ -88,8 +122,9 @@ export async function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): Pro
         ${sqlStr(source.nom_fr)}, ${sqlStr(source.prenom_fr)},
         ${sqlStr(source.date_nais_emp)}, ${sqlStr(source.lieu_nais_emp)},
         ${sqlStr(source.adr_emp)}, ${sqlStr(source.num_tel_emp)}, ${sqlStr(source.cnas_emp)},
-        ${sqlStr(source.date_entre_emp)}, ${sqlStr(source.type_etat)},
-        ${sqlStr(mapFiliere(source.filiere))}, ${sqlStr(source.etat)}, ${sqlStr(maritalStatus)},
+        ${sqlStr(source.date_entre_emp)}, ${sqlStr(employmentType)},
+        ${sqlStr(mapFiliere(source.filiere))}, ${sqlStr(statusCode)}, ${sqlStr(careerState)},
+        ${sqlStr(maritalStatus)},
         ${spouseUnemployed}, ${children}, ${children10}, ${sqlStr(mapGender(source.sexe))},
         ${sqlStr(serviceId)}, ${sqlStr(paymentMethodId)}, ${sqlStr(bankId)},
         ${sqlStr(accountEnc)}, ${source.sante && String(source.sante) !== '0' ? 1 : 0},
@@ -106,8 +141,9 @@ export async function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): Pro
         birth_date=${sqlStr(source.date_nais_emp)}, birth_place=${sqlStr(source.lieu_nais_emp)},
         address=${sqlStr(source.adr_emp)}, phone=${sqlStr(source.num_tel_emp)},
         cnas_number=${sqlStr(source.cnas_emp)}, hire_date=${sqlStr(source.date_entre_emp)},
-        employment_type=${sqlStr(source.type_etat)}, filiere_code=${sqlStr(mapFiliere(source.filiere))},
-        status_code=${sqlStr(source.etat)}, marital_status=${sqlStr(maritalStatus)},
+        employment_type=${sqlStr(employmentType)}, filiere_code=${sqlStr(mapFiliere(source.filiere))},
+        status_code=${sqlStr(statusCode)}, career_state=${sqlStr(careerState)},
+        marital_status=${sqlStr(maritalStatus)},
         spouse_unemployed=${spouseUnemployed},
         children_count=${children}, children_over_10=${children10},
         gender=${sqlStr(mapGender(source.sexe))}, service_id=${sqlStr(serviceId)},

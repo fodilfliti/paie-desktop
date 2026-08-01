@@ -144,6 +144,14 @@ export class ApiClient {
       query: { institutionId },
     });
   }
+
+  devices(institutionId: string) {
+    return this.request({
+      method: 'GET',
+      path: '/api/sync/devices',
+      query: { institutionId },
+    });
+  }
 }
 
 /** Factory — wire getBaseUrl/getAppSecret from encrypted SQLite settings later. */
