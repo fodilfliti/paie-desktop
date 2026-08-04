@@ -13,6 +13,7 @@ export type AppPage =
   | 'payroll-tresor'
   | 'payroll-declarations'
   | 'payroll-matrices'
+  | 'payroll-rappels'
   | 'references'
   | 'reports'
   | 'admin'

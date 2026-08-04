@@ -89,7 +89,7 @@ export async function loadWorkerForCalc(employeeId: string): Promise<WorkerCalcR
 export function calcForWorker(
   w: WorkerCalcRow,
   adj: SlipAdj,
-  extras?: { rendementMensuel?: number },
+  extras?: { rendementMensuel?: number; valeurPoint?: number },
 ): PayslipCalcResult {
   const married = isMarriedForAllowances(w.marital_status);
   return calculatePayslipReference({
@@ -110,6 +110,7 @@ export function calcForWorker(
     autresPrelevements: adj.other_deduction_da,
     absenceDays: adj.absence_days,
     rendementMensuel: extras?.rendementMensuel ?? 0,
+    valeurPoint: extras?.valeurPoint,
   });
 }
 

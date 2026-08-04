@@ -211,6 +211,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                     },
                   ]
                 : []),
+              ...(canAccess('payroll-rappels')
+                ? [
+                    {
+                      id: 'rappels',
+                      label: t('menu.openRappels'),
+                      onClick: () => goPage('payroll-rappels'),
+                    },
+                  ]
+                : []),
               ...(canPayrollReports
                 ? [
                     { id: 'sep-print', label: '', separator: true as const },

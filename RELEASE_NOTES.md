@@ -1,5 +1,9 @@
 # OjorDesk release notes
 
+## Docs — 2026-08-04 (RAP)
+
+- **Rappels (epic RAP v1):** menu **الرواتب → التذكيرات** — état modificatif from **old vs new valeur du point** over a month range (engine delta on SP / primes / net). Not a full historical multi-barème archive.
+
 ## Docs — 2026-08-04 (BUD)
 
 - **LOLF / engagement imputation (epic BUD v1):** Admin Trésor adds **chapitre**; états matrices + fiche d’engagement take chapitre / articles / program codes from those settings (no longer placeholders). Not a full LOLF budget app; état des effectifs deferred.

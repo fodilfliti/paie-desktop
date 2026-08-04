@@ -21,6 +21,7 @@
     "openTresorDossier": "Dossier Trésor",
     "openDeclarations": "Déclarations",
     "openMatrices": "États matrices",
+    "openRappels": "Rappels",
     "openReferences": "Référentiels et paramètres",
     "openReports": "Rapports",
     "appLogins": "Comptes de connexion",
@@ -976,6 +977,27 @@
     "noData": "Aucune donnée pour ce mois",
     "noChanges": "Aucun mouvement vs mois précédent",
     "printOk": "{{count}} ligne(s) imprimée(s)",
+    "printBlocked": "Impression impossible"
+  },
+  "rap": {
+    "pageTitle": "Rappels (états modificatifs)",
+    "pageSubtitle": "Écart de valeur du point sur une plage de mois — impression",
+    "params": "Paramètres",
+    "from": "Du mois",
+    "to": "Au mois",
+    "oldPoint": "Ancienne valeur du point",
+    "newPoint": "Nouvelle valeur du point",
+    "printLocale": "Langue d’impression",
+    "print": "Imprimer",
+    "printing": "Impression…",
+    "hint": "Recalcule chaque mois avec les deux valeurs du point. Pas d’archive multi-barème depuis 1989.",
+    "noRun": "Aucun mois de paie",
+    "badPoints": "Valeurs du point invalides",
+    "samePoints": "Même valeur du point — aucun écart",
+    "badRange": "Plage de mois invalide",
+    "noData": "Aucune donnée sur cette plage",
+    "noDelta": "Aucun écart net après calcul",
+    "printOk": "{{count}} bénéficiaire(s) — Δ net {{net}}",
     "printBlocked": "Impression impossible"
   }
 }

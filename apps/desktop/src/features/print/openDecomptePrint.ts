@@ -66,8 +66,10 @@ import {
   buildDeclarationDasHtml,
   type MatrixDocument,
   type FicheEngagementDocument,
+  type RappelDocument,
   buildEtatsMatricesHtml,
   buildFicheEngagementHtml,
+  buildRappelHtml,
   FR3_OVERLAY_MAPS,
   fr3OverlayCss,
   fr3OverlayHtml,
@@ -635,6 +637,22 @@ export async function openFicheEngagementPrint(
   const html = buildFicheEngagementHtml(doc, locale);
   const title = locale === 'fr' ? "Fiche d'engagement" : 'بطاقة الالتزام';
   storePrintPayload({ html, title, locale, kind: 'ficheEngagement' });
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open RAP — état modificatif des rappels. */
+export async function openRappelPrint(
+  doc: RappelDocument,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildRappelHtml(doc, locale);
+  const title = locale === 'fr' ? 'État modificatif des rappels' : 'حالة تعديل الرواتب';
+  storePrintPayload({ html, title, locale, kind: 'rappels' });
   if (isTauriRuntime()) {
     const ok = await openTauriPrintWindow(title);
     if (ok) return true;
