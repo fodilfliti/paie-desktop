@@ -1,5 +1,9 @@
 # OjorDesk release notes
 
+## Docs — 2026-08-04 (EFF)
+
+- **État des effectifs (epic EFF):** under **الرواتب → الحالات المصفوفة**, kind **تعداد الموظفين** — headcount by grade × مرسم/متعاقد for a payroll month, with LOLF/chapitre from Admin Trésor.
+
 ## Docs — 2026-08-04 (RAP)
 
 - **Rappels (epic RAP v1):** menu **الرواتب → التذكيرات** — état modificatif from **old vs new valeur du point** over a month range (engine delta on SP / primes / net). Not a full historical multi-barème archive.

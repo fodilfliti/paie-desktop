@@ -114,6 +114,7 @@ export function EtatsMatricesPage() {
                 <option value="initiale">{t('em.kindInitiale')}</option>
                 <option value="complementaire">{t('em.kindComp')}</option>
                 <option value="engagement">{t('em.kindEngagement')}</option>
+                <option value="effectifs">{t('em.kindEffectifs')}</option>
               </ToolbarSelect>
             </label>
             <label className="flex flex-col gap-0.5">
@@ -140,7 +141,7 @@ export function EtatsMatricesPage() {
                 <option value="fr">Français</option>
               </ToolbarSelect>
             </label>
-            {kind === 'engagement' ? (
+            {kind === 'engagement' || kind === 'effectifs' ? (
               <>
                 <label className="flex flex-col gap-0.5">
                   <span className="font-medium text-ink">{t('em.chapitre')}</span>
@@ -150,14 +151,16 @@ export function EtatsMatricesPage() {
                     dir="ltr"
                   />
                 </label>
-                <label className="flex flex-col gap-0.5">
-                  <span className="font-medium text-ink">{t('em.article')}</span>
-                  <TextField
-                    value={article}
-                    onChange={(e) => setArticle(e.target.value)}
-                    dir="ltr"
-                  />
-                </label>
+                {kind === 'engagement' ? (
+                  <label className="flex flex-col gap-0.5">
+                    <span className="font-medium text-ink">{t('em.article')}</span>
+                    <TextField
+                      value={article}
+                      onChange={(e) => setArticle(e.target.value)}
+                      dir="ltr"
+                    />
+                  </label>
+                ) : null}
               </>
             ) : null}
           </div>

@@ -67,9 +67,11 @@ import {
   type MatrixDocument,
   type FicheEngagementDocument,
   type RappelDocument,
+  type EffectifDocument,
   buildEtatsMatricesHtml,
   buildFicheEngagementHtml,
   buildRappelHtml,
+  buildEtatEffectifsHtml,
   FR3_OVERLAY_MAPS,
   fr3OverlayCss,
   fr3OverlayHtml,
@@ -653,6 +655,22 @@ export async function openRappelPrint(
   const html = buildRappelHtml(doc, locale);
   const title = locale === 'fr' ? 'État modificatif des rappels' : 'حالة تعديل الرواتب';
   storePrintPayload({ html, title, locale, kind: 'rappels' });
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open EFF — état des effectifs. */
+export async function openEtatEffectifsPrint(
+  doc: EffectifDocument,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildEtatEffectifsHtml(doc, locale);
+  const title = locale === 'fr' ? 'État des effectifs' : 'حالة تعداد الموظفين';
+  storePrintPayload({ html, title, locale, kind: 'etatEffectifs' });
   if (isTauriRuntime()) {
     const ok = await openTauriPrintWindow(title);
     if (ok) return true;

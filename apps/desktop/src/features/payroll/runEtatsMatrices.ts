@@ -2,6 +2,7 @@
  * Epic EM — build & print états matrices + fiche d'engagement.
  */
 import {
+  buildEtatEffectifs,
   buildFicheEngagement,
   buildMatriceComplementaire,
   buildMatriceInitiale,
@@ -16,6 +17,7 @@ import { loadBankAsciiConfig } from '../export/loadBankAsciiConfig';
 import { loadOrgHeader } from '../print/loadOrgHeader';
 import { loadTresorMeta } from '../print/loadTresorMeta';
 import {
+  openEtatEffectifsPrint,
   openEtatsMatricesPrint,
   openFicheEngagementPrint,
   savePrintLocale,
@@ -31,7 +33,7 @@ import { listPayrollRuns } from './runPayrollReport';
 
 export { listPayrollRuns };
 
-export type MatrixReportKind = 'initiale' | 'complementaire' | 'engagement';
+export type MatrixReportKind = 'initiale' | 'complementaire' | 'engagement' | 'effectifs';
 
 export interface EtatsMatricesOptions {
   kind: MatrixReportKind;
@@ -191,6 +193,23 @@ export async function runEtatsMatrices(
     if (!doc) return fail('em.noChanges');
     if (!(await openEtatsMatricesPrint(doc, options.locale))) return fail('em.printBlocked');
     return ok('em.printOk', { count: doc.headcount });
+  }
+
+  if (options.kind === 'effectifs') {
+    const doc = buildEtatEffectifs({
+      people: current.map((s) => ({
+        gradeLabel: s.gradeLabel,
+        isContractuel: s.isContractuel,
+      })),
+      year: options.year,
+      month: options.month,
+      ordonnateurCode,
+      programCodes,
+      chapitre: options.chapitre?.trim() || imput.chapitre,
+    });
+    if (!doc) return fail('em.noData');
+    if (!(await openEtatEffectifsPrint(doc, options.locale))) return fail('em.printBlocked');
+    return ok('em.printOk', { count: doc.totalAll });
   }
 
   // engagement from initiale totals + Admin Trésor imputation
