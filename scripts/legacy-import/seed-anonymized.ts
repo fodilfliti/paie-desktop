@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import crypto from 'node:crypto';
 import {
   applyLegacyBundle,
+  buildBankResolvers,
   type IdMapEntry,
 } from '../../packages/shared/src/legacy/index.ts';
 import { createCliEncodeField } from './encodeFieldForCli.ts';
@@ -169,16 +170,32 @@ async function main() {
         if (fr) serviceByName.set(fr.trim().toLowerCase(), id);
       }
   }
-  const bankByCode = new Map<string, { bankId: string; pmId: string | null }>();
+  const bankRows: {
+    id: string;
+    code: string | null;
+    abr_fr: string | null;
+    abr_ar: string | null;
+    legacy_code: string | null;
+    payment_method_id: string | null;
+  }[] = [];
   {
-    const r = db.exec('SELECT id, code, abr_fr, payment_method_id FROM ref_bank');
+    const r = db.exec(
+      'SELECT id, code, abr_fr, abr_ar, legacy_code, payment_method_id FROM ref_bank',
+    );
     if (r[0])
       for (const row of r[0].values) {
-        const [id, code, abr, pm] = row as (string | null)[];
-        if (code) bankByCode.set(String(code).toUpperCase(), { bankId: id!, pmId: pm });
-        if (abr) bankByCode.set(String(abr).toUpperCase(), { bankId: id!, pmId: pm });
+        const [id, code, abr, abrAr, legacy, pm] = row as (string | null)[];
+        bankRows.push({
+          id: id!,
+          code,
+          abr_fr: abr,
+          abr_ar: abrAr,
+          legacy_code: legacy,
+          payment_method_id: pm,
+        });
       }
   }
+  const bankResolvers = buildBankResolvers(bankRows);
 
   const map = new Map<string, IdMapEntry>();
   const bundle = fetchLegacyViaSqlcmd({ limitEmployees: limit });
@@ -193,10 +210,8 @@ async function main() {
         resolveGradeId: (l) => (l ? (gradeByName.get(l.trim()) ?? null) : null),
         resolveServiceId: (l) =>
           l ? (serviceByName.get(l.trim().toLowerCase()) ?? null) : null,
-        resolveBankId: (t) =>
-          t ? (bankByCode.get(String(t).trim().toUpperCase())?.bankId ?? null) : null,
-        resolvePaymentMethodId: (t) =>
-          t ? (bankByCode.get(String(t).trim().toUpperCase())?.pmId ?? null) : null,
+        resolveBankId: bankResolvers.resolveBankId,
+        resolvePaymentMethodId: bankResolvers.resolvePaymentMethodId,
         encodeField: await createCliEncodeField(),
         anonymize: true,
       },

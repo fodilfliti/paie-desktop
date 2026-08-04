@@ -10,6 +10,7 @@ import crypto from 'node:crypto';
 import initSqlJs, { type Database } from 'sql.js';
 import {
   applyLegacyBundle,
+  buildBankResolvers,
   type IdMapEntry,
   type ImportMode,
 } from '../../packages/shared/src/legacy/index.ts';
@@ -141,29 +142,39 @@ function buildResolvers(db: Database) {
       if (fr) serviceByName.set(String(fr).trim().toLowerCase(), id);
     }
   }
-  const bankByCode = new Map<string, { bankId: string; pmId: string | null }>();
-  const banks = db.exec('SELECT id, code, abr_fr, payment_method_id FROM ref_bank');
+  const banks = db.exec(
+    'SELECT id, code, abr_fr, abr_ar, legacy_code, payment_method_id FROM ref_bank',
+  );
+  const bankRows: {
+    id: string;
+    code: string | null;
+    abr_fr: string | null;
+    abr_ar: string | null;
+    legacy_code: string | null;
+    payment_method_id: string | null;
+  }[] = [];
   if (banks[0]) {
     for (const row of banks[0].values) {
-      const [id, code, abr, pm] = row as (string | null)[];
-      if (code) bankByCode.set(String(code).toUpperCase(), { bankId: id!, pmId: pm });
-      if (abr) bankByCode.set(String(abr).toUpperCase(), { bankId: id!, pmId: pm });
+      const [id, code, abr, abrAr, legacy, pm] = row as (string | null)[];
+      bankRows.push({
+        id: id!,
+        code,
+        abr_fr: abr,
+        abr_ar: abrAr,
+        legacy_code: legacy,
+        payment_method_id: pm,
+      });
     }
   }
+  const bankResolvers = buildBankResolvers(bankRows);
 
   return {
     resolveGradeId: (label: string | null | undefined) =>
       label ? (gradeByName.get(label.trim()) ?? null) : null,
     resolveServiceId: (label: string | null | undefined) =>
       label ? (serviceByName.get(label.trim().toLowerCase()) ?? null) : null,
-    resolveBankId: (typeCompte: string | null | undefined) =>
-      typeCompte
-        ? (bankByCode.get(String(typeCompte).trim().toUpperCase())?.bankId ?? null)
-        : null,
-    resolvePaymentMethodId: (typeCompte: string | null | undefined) =>
-      typeCompte
-        ? (bankByCode.get(String(typeCompte).trim().toUpperCase())?.pmId ?? null)
-        : null,
+    resolveBankId: bankResolvers.resolveBankId,
+    resolvePaymentMethodId: bankResolvers.resolvePaymentMethodId,
   };
 }
 

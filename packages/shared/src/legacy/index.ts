@@ -3,6 +3,7 @@ export * from './hash';
 export * from './anonymize';
 export * from './sql';
 export * from './payslipColumns';
+export * from './bankResolve';
 export * from './mapEmployee';
 export * from './mapDependent';
 export * from './mapCareerEvents';

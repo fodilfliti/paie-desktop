@@ -9,6 +9,6 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "test": "tsx --test src/payroll/engine.test.ts src/payroll/payrollScope.test.ts src/payroll/bankAsciiExport.test.ts src/payroll/settlementDecompte.test.ts src/payroll/paymentListReports.test.ts src/payroll/tresorDossier.test.ts src/payroll/declarationReports.test.ts src/payroll/etatsMatrices.test.ts src/payroll/etatEffectifs.test.ts src/payroll/rappels.test.ts src/config/deployment.test.ts src/config/personnelAccess.test.ts src/crypto/aesGcm.test.ts src/sync/lww.test.ts src/sync/usersSync.test.ts src/print/fr3Parse.test.ts src/print/pageGeometry.test.ts src/legacy/mapEmployee.test.ts"
+    "test": "tsx --test src/payroll/engine.test.ts src/payroll/payrollScope.test.ts src/payroll/bankAsciiExport.test.ts src/payroll/settlementDecompte.test.ts src/payroll/paymentListReports.test.ts src/payroll/tresorDossier.test.ts src/payroll/declarationReports.test.ts src/payroll/etatsMatrices.test.ts src/payroll/etatEffectifs.test.ts src/payroll/rappels.test.ts src/config/deployment.test.ts src/config/personnelAccess.test.ts src/crypto/aesGcm.test.ts src/sync/lww.test.ts src/sync/usersSync.test.ts src/print/fr3Parse.test.ts src/print/pageGeometry.test.ts src/legacy/mapEmployee.test.ts src/legacy/bankResolve.test.ts"
   }
 }

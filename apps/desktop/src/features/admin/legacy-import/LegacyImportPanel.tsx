@@ -7,6 +7,7 @@ import { useTranslation } from 'react-i18next';
 import { invoke } from '@tauri-apps/api/core';
 import {
   applyLegacyBundle,
+  buildBankResolvers,
   dedupePaieRows,
   type IdMapEntry,
   type ImportMode,
@@ -74,23 +75,18 @@ async function buildResolvers() {
     id: string;
     code: string;
     abr_fr: string;
+    abr_ar: string | null;
+    legacy_code: string | null;
     payment_method_id: string | null;
-  }>('SELECT id, code, abr_fr, payment_method_id FROM ref_bank');
-  const bankByCode = new Map<string, { bankId: string; pmId: string | null }>();
-  for (const b of banks) {
-    if (b.code) bankByCode.set(b.code.toUpperCase(), { bankId: b.id, pmId: b.payment_method_id });
-    if (b.abr_fr)
-      bankByCode.set(b.abr_fr.toUpperCase(), { bankId: b.id, pmId: b.payment_method_id });
-  }
+  }>('SELECT id, code, abr_fr, abr_ar, legacy_code, payment_method_id FROM ref_bank');
+  const bankResolvers = buildBankResolvers(banks);
   return {
     resolveGradeId: (l: string | null | undefined) =>
       l ? (gradeByName.get(l.trim()) ?? null) : null,
     resolveServiceId: (l: string | null | undefined) =>
       l ? (serviceByName.get(l.trim().toLowerCase()) ?? null) : null,
-    resolveBankId: (t: string | null | undefined) =>
-      t ? (bankByCode.get(String(t).trim().toUpperCase())?.bankId ?? null) : null,
-    resolvePaymentMethodId: (t: string | null | undefined) =>
-      t ? (bankByCode.get(String(t).trim().toUpperCase())?.pmId ?? null) : null,
+    resolveBankId: bankResolvers.resolveBankId,
+    resolvePaymentMethodId: bankResolvers.resolvePaymentMethodId,
   };
 }
 
