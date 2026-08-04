@@ -1,5 +1,9 @@
 # OjorDesk release notes
 
+## Docs — 2026-08-04 (BUD)
+
+- **LOLF / engagement imputation (epic BUD v1):** Admin Trésor adds **chapitre**; états matrices + fiche d’engagement take chapitre / articles / program codes from those settings (no longer placeholders). Not a full LOLF budget app; état des effectifs deferred.
+
 ## Docs — 2026-08-04 (EM)
 
 - **États matrices (epic EM):** menu **الرواتب → الحالات المصفوفة** — matrice initiale, complémentaire (entrée/sortie/régularisation vs mois précédent), fiche d’engagement with chapitre/article placeholders. Practical HTML (Instruction 1995), not pixel FR3.

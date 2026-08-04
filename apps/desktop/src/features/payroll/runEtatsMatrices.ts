@@ -5,7 +5,7 @@ import {
   buildFicheEngagement,
   buildMatriceComplementaire,
   buildMatriceInitiale,
-  formatTresorProgramCodes,
+  engagementImputationFromMeta,
   isMarriedForAllowances,
   isSingleForAllowances,
   type MatrixSlipInput,
@@ -158,6 +158,8 @@ export async function runEtatsMatrices(
   if (slips.length === 0) return fail('em.noData');
   const current = await buildMatrixInputs(slips, options.year, options.month);
   if (current.length === 0) return fail('em.noData');
+  const imput = engagementImputationFromMeta(tresor);
+  const programCodes = imput.programCodes;
 
   if (options.kind === 'initiale') {
     const doc = buildMatriceInitiale({
@@ -165,6 +167,7 @@ export async function runEtatsMatrices(
       year: options.year,
       month: options.month,
       ordonnateurCode,
+      programCodes,
     });
     if (!doc) return fail('em.noData');
     if (!(await openEtatsMatricesPrint(doc, options.locale))) return fail('em.printBlocked');
@@ -183,18 +186,20 @@ export async function runEtatsMatrices(
       priorYear: prior.year,
       priorMonth: prior.month,
       ordonnateurCode,
+      programCodes,
     });
     if (!doc) return fail('em.noChanges');
     if (!(await openEtatsMatricesPrint(doc, options.locale))) return fail('em.printBlocked');
     return ok('em.printOk', { count: doc.headcount });
   }
 
-  // engagement from initiale totals
+  // engagement from initiale totals + Admin Trésor imputation
   const init = buildMatriceInitiale({
     slips: current,
     year: options.year,
     month: options.month,
     ordonnateurCode,
+    programCodes,
   });
   if (!init) return fail('em.noData');
   const fiche = buildFicheEngagement({
@@ -208,9 +213,12 @@ export async function runEtatsMatrices(
     totalIrg: init.totalIrg,
     totalNet: init.totalNet,
     ordonnateurCode,
-    chapitre: options.chapitre?.trim() || '31',
-    article: options.article?.trim() || tresor.article_salary || '11210/11200',
-    programCodes: formatTresorProgramCodes(tresor),
+    chapitre: options.chapitre?.trim() || imput.chapitre,
+    article: options.article?.trim() || imput.article,
+    articleSalaryCode: options.article?.trim() || imput.articleSalaryCode,
+    articleIndemnityCode: imput.articleIndemnityCode,
+    articleFamilyCode: imput.articleFamilyCode,
+    programCodes,
   });
   if (!fiche) return fail('em.noData');
   if (!(await openFicheEngagementPrint(fiche, options.locale))) return fail('em.printBlocked');

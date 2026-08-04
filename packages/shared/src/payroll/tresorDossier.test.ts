@@ -7,6 +7,7 @@ import {
   DEFAULT_TRESOR_META,
   resolveTresorMeta,
   formatTresorProgramCodes,
+  engagementImputationFromMeta,
   TRESOR_SETTING_KEYS,
 } from '../config/tresorSettings';
 import {
@@ -55,6 +56,7 @@ describe('tresorSettings', () => {
     const m = resolveTresorMeta({});
     assert.equal(m.ordonnateur_code, DEFAULT_TRESOR_META.ordonnateur_code);
     assert.equal(m.compte_tresor, DEFAULT_TRESOR_META.compte_tresor);
+    assert.equal(m.chapitre, '31');
     assert.equal(
       formatTresorProgramCodes(m),
       '005/019/2013/02/000',
@@ -68,6 +70,14 @@ describe('tresorSettings', () => {
     });
     assert.equal(m.treasurer_ar, 'أمين تجريبي');
     assert.equal(m.ordonnateur_code, '999001');
+  });
+
+  it('engagementImputationFromMeta maps chapitre and articles', () => {
+    const m = resolveTresorMeta({});
+    const i = engagementImputationFromMeta(m);
+    assert.equal(i.chapitre, '31');
+    assert.equal(i.article, m.article_salary);
+    assert.equal(i.programCodes, '005/019/2013/02/000');
   });
 });
 
@@ -221,11 +231,15 @@ describe('tresor pack R1+R2+R3 shared حوالة (QA3)', () => {
         subject_fr,
       },
     });
-    assert.ok(r1.length >= 1);
+    // R1 = one page per bank within the BANKS slice (same رقم الحوالة)
+    assert.equal(r1.length, 2);
+    const banks = r1.map((d) => d.bankLabel_fr).sort();
+    assert.deepEqual(banks, ['BEA', 'BNA']);
     for (const d of r1) {
       assert.equal(d.pack?.mandatNo, mandatNo);
       assert.equal(d.pack?.mandatDate, mandatDate);
       assert.equal(d.workerKind, 'contractuel');
+      assert.equal(d.rows.length, 1);
     }
 
     const r2 = buildTresorMandatRecap({

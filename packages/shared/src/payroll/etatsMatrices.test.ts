@@ -35,12 +35,15 @@ describe('etatsMatrices', () => {
       year: 2026,
       month: 7,
       slips: [slip({ employeeId: 'a' }), slip({ employeeId: 'b', net: 8000 })],
+      programCodes: '005/019/2013/02/000',
     });
     assert.ok(doc);
     assert.equal(doc!.kind, 'initiale');
     assert.equal(doc!.headcount, 2);
     assert.equal(doc!.totalNet, 17000);
+    assert.equal(doc!.programCodes, '005/019/2013/02/000');
     assert.match(buildEtatsMatricesHtml(doc!, 'ar'), /المصفوفة/);
+    assert.match(buildEtatsMatricesHtml(doc!, 'ar'), /005\/019/);
   });
 
   it('complementaire detects entree sortie regularisation', () => {
@@ -96,6 +99,8 @@ describe('etatsMatrices', () => {
     });
     assert.ok(f);
     assert.equal(f!.chapitre, '31');
+    assert.equal(f!.articleSalaryCode, '11210');
+    assert.match(buildFicheEngagementHtml(f!, 'fr'), /11210/);
     assert.match(buildFicheEngagementHtml(f!, 'fr'), /engagement/i);
   });
 });

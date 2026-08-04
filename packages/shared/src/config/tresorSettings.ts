@@ -17,6 +17,7 @@ export const TRESOR_SETTING_KEYS = {
   articleSalary: 'tresor.article_salary',
   articleIndemnity: 'tresor.article_indemnity',
   articleFamily: 'tresor.article_family',
+  chapitre: 'tresor.chapitre',
 } as const;
 
 export type TresorSettingKey = (typeof TRESOR_SETTING_KEYS)[keyof typeof TRESOR_SETTING_KEYS];
@@ -39,6 +40,8 @@ export interface TresorMeta {
   article_salary: string;
   article_indemnity: string;
   article_family: string;
+  /** Budget chapter for engagement / CNAS-style prints */
+  chapitre: string;
   /** From export.ordonnateur_code */
   ordonnateur_code: string;
 }
@@ -59,6 +62,7 @@ export const DEFAULT_TRESOR_META: TresorMeta = {
   article_salary: '11210/11200',
   article_indemnity: '12210/12200',
   article_family: '15110/15000',
+  chapitre: '31',
   ordonnateur_code: '107413',
 };
 
@@ -78,6 +82,7 @@ const KEY_TO_FIELD: Partial<Record<TresorSettingKey, keyof TresorMeta>> = {
   [TRESOR_SETTING_KEYS.articleSalary]: 'article_salary',
   [TRESOR_SETTING_KEYS.articleIndemnity]: 'article_indemnity',
   [TRESOR_SETTING_KEYS.articleFamily]: 'article_family',
+  [TRESOR_SETTING_KEYS.chapitre]: 'chapitre',
 };
 
 export function resolveTresorMeta(
@@ -118,6 +123,7 @@ export function tresorMetaDefaultsAsMap(): Record<string, string> {
     [TRESOR_SETTING_KEYS.articleSalary]: d.article_salary,
     [TRESOR_SETTING_KEYS.articleIndemnity]: d.article_indemnity,
     [TRESOR_SETTING_KEYS.articleFamily]: d.article_family,
+    [TRESOR_SETTING_KEYS.chapitre]: d.chapitre,
     'export.ordonnateur_code': d.ordonnateur_code,
   };
 }
@@ -130,6 +136,25 @@ export function formatTresorProgramCodes(meta: TresorMeta): string {
     meta.activity,
     meta.sub_activity,
   ].join('/');
+}
+
+/** Default engagement imputation from Admin Trésor settings (epic BUD). */
+export function engagementImputationFromMeta(meta: TresorMeta): {
+  chapitre: string;
+  article: string;
+  programCodes: string;
+  articleSalaryCode: string;
+  articleIndemnityCode: string;
+  articleFamilyCode: string;
+} {
+  return {
+    chapitre: meta.chapitre || DEFAULT_TRESOR_META.chapitre,
+    article: meta.article_salary || DEFAULT_TRESOR_META.article_salary,
+    programCodes: formatTresorProgramCodes(meta),
+    articleSalaryCode: meta.article_salary,
+    articleIndemnityCode: meta.article_indemnity,
+    articleFamilyCode: meta.article_family,
+  };
 }
 
 /** Runtime options for one Trésor pack print. */

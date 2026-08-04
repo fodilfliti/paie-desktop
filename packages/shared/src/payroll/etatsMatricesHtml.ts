@@ -47,6 +47,7 @@ export function buildEtatsMatricesHtml(
         total: 'Total',
         head: 'Lignes',
         ord: 'Ordonnateur',
+        prog: 'LOLF',
       }
     : {
         mat: 'الرقم',
@@ -65,6 +66,7 @@ export function buildEtatsMatricesHtml(
         total: 'المجموع',
         head: 'الأسطر',
         ord: 'الآمر بالصرف',
+        prog: 'رموز البرنامج',
       };
 
   const body = doc.rows
@@ -120,6 +122,7 @@ ${printPaperHintHtml(locale, 'a3-landscape')}
   <h1>${esc(title)}</h1>
   <div class="meta">
     <span>${esc(L.ord)}: <strong>${esc(doc.ordonnateurCode)}</strong></span>
+    ${doc.programCodes ? `<span>${esc(L.prog)}: <strong>${esc(doc.programCodes)}</strong></span>` : ''}
     <span>${esc(L.head)}: <strong>${doc.headcount}</strong></span>
     <span>${esc(doc.printDate)}</span>
   </div>
@@ -168,8 +171,10 @@ export function buildFicheEngagementHtml(
     ? {
         period: 'Période',
         ord: 'Ordonnateur',
-        chap: 'Chapitre (placeholder)',
-        art: 'Article (placeholder)',
+        chap: 'Chapitre',
+        art: 'Article (traitement)',
+        artInd: 'Article (indemnités)',
+        artFam: 'Article (AF)',
         prog: 'Codes programme',
         head: 'Effectif',
         sp: 'Salaires principaux',
@@ -178,14 +183,16 @@ export function buildFicheEngagementHtml(
         ss: 'SS salarié',
         irg: 'IRG',
         net: 'Net à payer',
-        hint: 'Chapitre/article depuis Admin Trésor (articles) jusqu’à epic BUD.',
+        hint: 'Imputation depuis Admin → Organisation (bloc Trésor).',
         stamps: 'ENGAGEMENT → LIQUIDATION → MANDATEMENT',
       }
     : {
         period: 'الفترة',
         ord: 'الآمر بالصرف',
-        chap: 'الباب (مؤقت)',
-        art: 'البند (مؤقت)',
+        chap: 'الباب',
+        art: 'البند (راتب)',
+        artInd: 'البند (تعويضات)',
+        artFam: 'البند (منح عائلية)',
         prog: 'رموز البرنامج',
         head: 'العدد',
         sp: 'الأجور الأساسية',
@@ -194,7 +201,7 @@ export function buildFicheEngagementHtml(
         ss: 'الضمان (أجير)',
         irg: 'الضريبة',
         net: 'الصافي للدفع',
-        hint: 'الباب/البند من إعدادات الخزينة حتى epic BUD.',
+        hint: 'التخصيص من الإدارة → المؤسسة (كتلة الخزينة).',
         stamps: 'التزام ← تصفية ← حوالة',
       };
 
@@ -228,7 +235,9 @@ ${printPaperHintHtml(locale, 'a4-portrait')}
     ${row(L.period, period)}
     ${row(L.ord, doc.ordonnateurCode)}
     ${row(L.chap, doc.chapitre)}
-    ${row(L.art, doc.article)}
+    ${row(L.art, `${doc.articleSalaryCode} — ${fmtDa(doc.totalSp)}`)}
+    ${row(L.artInd, `${doc.articleIndemnityCode} — ${fmtDa(doc.totalPrimes)}`)}
+    ${row(L.artFam, doc.articleFamilyCode)}
     ${doc.programCodes ? row(L.prog, doc.programCodes) : ''}
     ${row(L.head, String(doc.headcount))}
     ${row(L.sp, fmtDa(doc.totalSp))}

@@ -69,6 +69,7 @@ const TRESOR_FIELDS: {
   { key: TRESOR_SETTING_KEYS.articleSalary, labelKey: 'admin.tresorArtSalary', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.articleIndemnity, labelKey: 'admin.tresorArtIndemnity', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.articleFamily, labelKey: 'admin.tresorArtFamily', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.chapitre, labelKey: 'admin.tresorChapitre', dir: 'ltr' },
 ];
 
 async function upsertSetting(key: string, value: string) {

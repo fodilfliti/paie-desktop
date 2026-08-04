@@ -15,6 +15,7 @@ import {
 import { useAuth } from '../auth/types';
 import { loadPrintLocale, savePrintLocale } from '../print/openDecomptePrint';
 import type { DocumentLocale } from '../../types/printTemplate';
+import { loadTresorMeta } from '../print/loadTresorMeta';
 import {
   listPayrollRuns,
   runEtatsMatrices,
@@ -49,6 +50,9 @@ export function EtatsMatricesPage() {
       const list = await listPayrollRuns();
       setRuns(list);
       if (list[0]) setRunKey(`${list[0].year}-${list[0].month}`);
+      const meta = await loadTresorMeta();
+      if (meta.chapitre) setChapitre(meta.chapitre);
+      if (meta.article_salary) setArticle(meta.article_salary);
     })();
   }, []);
 

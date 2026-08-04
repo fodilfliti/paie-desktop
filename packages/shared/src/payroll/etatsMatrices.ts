@@ -58,6 +58,8 @@ export interface MatrixDocument {
   totalNet: number;
   title_ar: string;
   title_fr: string;
+  /** LOLF path from Admin Trésor (BUD) */
+  programCodes: string;
 }
 
 function round2(n: number): number {
@@ -126,6 +128,7 @@ export function buildMatriceInitiale(opts: {
   month: number;
   ordonnateurCode?: string;
   printDate?: string;
+  programCodes?: string;
 }): MatrixDocument | null {
   if (opts.slips.length === 0) return null;
   const rows = sortSlips(opts.slips).map((s, i) => toRow(s, i + 1, 'stable'));
@@ -142,6 +145,7 @@ export function buildMatriceInitiale(opts: {
     ...T,
     title_ar: `الحالة المصفوفة الأولية — ${String(opts.month).padStart(2, '0')}/${opts.year}`,
     title_fr: `État matrice initiale — ${String(opts.month).padStart(2, '0')}/${opts.year}`,
+    programCodes: opts.programCodes ?? '',
   };
 }
 
@@ -169,6 +173,7 @@ export function buildMatriceComplementaire(opts: {
   priorMonth: number;
   ordonnateurCode?: string;
   printDate?: string;
+  programCodes?: string;
 }): MatrixDocument | null {
   const curMap = new Map(opts.current.map((s) => [s.employeeId, s]));
   const priorMap = new Map(opts.prior.map((s) => [s.employeeId, s]));
@@ -211,6 +216,7 @@ export function buildMatriceComplementaire(opts: {
     headcount: rows.length,
     title_ar: `الحالة المصفوفة التكميلية — ${String(opts.month).padStart(2, '0')}/${opts.year} (مقابل ${String(opts.priorMonth).padStart(2, '0')}/${opts.priorYear})`,
     title_fr: `État matrice complémentaire — ${String(opts.month).padStart(2, '0')}/${opts.year} (vs ${String(opts.priorMonth).padStart(2, '0')}/${opts.priorYear})`,
+    programCodes: opts.programCodes ?? '',
   };
 }
 
@@ -220,7 +226,11 @@ export interface FicheEngagementDocument {
   printDate: string;
   ordonnateurCode: string;
   chapitre: string;
+  /** Primary article (salary) — also shown as articleSalaryCode */
   article: string;
+  articleSalaryCode: string;
+  articleIndemnityCode: string;
+  articleFamilyCode: string;
   programCodes: string;
   headcount: number;
   totalSp: number;
@@ -233,7 +243,7 @@ export interface FicheEngagementDocument {
   title_fr: string;
 }
 
-/** Fiche d'engagement from matrix (or month) totals + budget placeholders. */
+/** Fiche d'engagement from matrix totals + Admin Trésor imputation (BUD). */
 export function buildFicheEngagement(opts: {
   year: number;
   month: number;
@@ -247,17 +257,24 @@ export function buildFicheEngagement(opts: {
   ordonnateurCode?: string;
   chapitre?: string;
   article?: string;
+  articleSalaryCode?: string;
+  articleIndemnityCode?: string;
+  articleFamilyCode?: string;
   programCodes?: string;
   printDate?: string;
 }): FicheEngagementDocument | null {
   if (opts.headcount <= 0) return null;
+  const article = opts.article ?? opts.articleSalaryCode ?? '………';
   return {
     year: opts.year,
     month: opts.month,
     printDate: opts.printDate ?? todayPrint(),
     ordonnateurCode: opts.ordonnateurCode ?? '107413',
     chapitre: opts.chapitre ?? '………',
-    article: opts.article ?? '………',
+    article,
+    articleSalaryCode: opts.articleSalaryCode ?? article,
+    articleIndemnityCode: opts.articleIndemnityCode ?? '………',
+    articleFamilyCode: opts.articleFamilyCode ?? '………',
     programCodes: opts.programCodes ?? '',
     headcount: opts.headcount,
     totalSp: round2(opts.totalSp),
