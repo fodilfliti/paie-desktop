@@ -10,6 +10,8 @@ import { PayrollPage, PayslipDetailPage } from './features/payroll/PayrollPages'
 import { PayrollReportProvider } from './features/payroll/PayrollReportProvider';
 import { DecomptesPage } from './features/payroll/DecomptesPage';
 import { RendementPage } from './features/payroll/RendementPage';
+import { TresorDossierPage } from './features/payroll/TresorDossierPage';
+import { DeclarationsPage } from './features/payroll/DeclarationsPage';
 import { ReferencesPage } from './features/references/ReferencesPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import {
@@ -20,6 +22,7 @@ import {
 import { AdminBackupPage } from './features/admin/AdminBackupPage';
 import { AutoBackupHost } from './features/admin/AutoBackupHost';
 import { AdminOrgPage } from './features/admin/AdminOrgPage';
+import { AccessGateHost } from './features/access';
 
 function Router() {
   const { user, locked, nav, go } = useAuth();
@@ -45,6 +48,12 @@ function Router() {
       break;
     case 'payroll-decomptes':
       page = <DecomptesPage />;
+      break;
+    case 'payroll-tresor':
+      page = <TresorDossierPage />;
+      break;
+    case 'payroll-declarations':
+      page = <DeclarationsPage />;
       break;
     case 'references':
       page = <ReferencesPage />;
@@ -82,6 +91,7 @@ function Router() {
           {page}
         </PageErrorBoundary>
       </AppShell>
+      <AccessGateHost />
       {locked && <LockOverlay />}
     </>
   );

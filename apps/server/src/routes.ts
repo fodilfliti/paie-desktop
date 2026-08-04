@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { Router, type Request, type Response } from 'express';
 import {
   shouldAcceptPush,
@@ -11,10 +12,28 @@ import {
 } from '@paie/shared';
 import type { ServerEnv } from './env.ts';
 import { getPool } from './db.ts';
+import {
+  clientIp,
+  evaluateAccess,
+  normalizeIp,
+  recordSighting,
+} from './access.ts';
 
 function institutionAllowed(env: ServerEnv, id: string): boolean {
   if (env.allowedInstitutionIds.length === 0) return true;
   return env.allowedInstitutionIds.includes(id);
+}
+
+function respondBlocked(res: Response, evalResult: Awaited<ReturnType<typeof evaluateAccess>>) {
+  res.status(403).json({
+    error: 'access-blocked',
+    ok: false,
+    blocked: true,
+    institutionLocked: evalResult.institutionLocked,
+    reason: evalResult.reason,
+    lockUntil: evalResult.lockUntil,
+    clientIp: evalResult.clientIp,
+  });
 }
 
 export function createSyncRouter(env: ServerEnv): Router {
@@ -58,7 +77,7 @@ export function createSyncRouter(env: ServerEnv): Router {
     }
   });
 
-  /** Devices that appeared in sync_records (not live presence). */
+  /** Devices that appeared in sync_records (not live presence) + last sighted IP. */
   router.get('/api/sync/devices', async (req: Request, res: Response) => {
     try {
       const institutionId = String(req.query.institutionId ?? '').trim();
@@ -74,23 +93,66 @@ export function createSyncRouter(env: ServerEnv): Router {
         device_id: string;
         last_seen: Date;
         pushes: string;
+        last_ip: string | null;
       }>(
-        `SELECT device_id,
-                MAX(updated_at) AS last_seen,
-                COUNT(*)::text AS pushes
-         FROM sync_records
-         WHERE institution_id=$1 AND device_id IS NOT NULL AND TRIM(device_id) <> ''
-         GROUP BY device_id
+        `SELECT r.device_id,
+                MAX(r.updated_at) AS last_seen,
+                COUNT(*)::text AS pushes,
+                (
+                  SELECT s.client_ip FROM access_sightings s
+                  WHERE s.institution_id = r.institution_id AND s.device_id = r.device_id
+                  LIMIT 1
+                ) AS last_ip
+         FROM sync_records r
+         WHERE r.institution_id=$1 AND r.device_id IS NOT NULL AND TRIM(r.device_id) <> ''
+         GROUP BY r.institution_id, r.device_id
          ORDER BY last_seen DESC`,
         [institutionId],
       );
-      res.json({
-        institutionId,
-        devices: q.rows.map((r) => ({
+      // Also include sightings without sync pushes yet
+      const sightQ = await pool.query<{
+        device_id: string;
+        client_ip: string;
+        last_seen: Date;
+      }>(
+        `SELECT device_id, client_ip, last_seen FROM access_sightings
+         WHERE institution_id=$1
+         ORDER BY last_seen DESC`,
+        [institutionId],
+      );
+      const byDevice = new Map<
+        string,
+        { deviceId: string; lastSeen: string; pushes: number; lastIp: string | null }
+      >();
+      for (const r of q.rows) {
+        byDevice.set(r.device_id, {
           deviceId: r.device_id,
           lastSeen: r.last_seen.toISOString(),
           pushes: Number(r.pushes ?? 0),
-        })),
+          lastIp: r.last_ip,
+        });
+      }
+      for (const s of sightQ.rows) {
+        const existing = byDevice.get(s.device_id);
+        if (existing) {
+          if (!existing.lastIp) existing.lastIp = s.client_ip;
+          if (new Date(s.last_seen) > new Date(existing.lastSeen)) {
+            existing.lastSeen = s.last_seen.toISOString();
+          }
+        } else {
+          byDevice.set(s.device_id, {
+            deviceId: s.device_id,
+            lastSeen: s.last_seen.toISOString(),
+            pushes: 0,
+            lastIp: s.client_ip,
+          });
+        }
+      }
+      res.json({
+        institutionId,
+        devices: [...byDevice.values()].sort((a, b) =>
+          a.lastSeen < b.lastSeen ? 1 : -1,
+        ),
         serverTime: new Date().toISOString(),
       });
     } catch (e) {
@@ -107,6 +169,21 @@ export function createSyncRouter(env: ServerEnv): Router {
       }
       if (!institutionAllowed(env, batch.institutionId)) {
         res.status(403).json({ error: 'institution-not-allowed' });
+        return;
+      }
+
+      const ip = clientIp(req);
+      const deviceId = String(batch.deviceId ?? batch.items[0]?.deviceId ?? '').trim();
+      if (deviceId) {
+        await recordSighting(pool, batch.institutionId, deviceId, ip).catch(() => {});
+      }
+      const access = await evaluateAccess(pool, {
+        institutionId: batch.institutionId,
+        deviceId,
+        clientIp: ip,
+      });
+      if (access.blocked) {
+        respondBlocked(res, access);
         return;
       }
 
@@ -192,6 +269,20 @@ export function createSyncRouter(env: ServerEnv): Router {
       if (institutionId) {
         if (!institutionAllowed(env, institutionId)) {
           res.status(403).json({ error: 'institution-not-allowed' });
+          return;
+        }
+        const ip = clientIp(req);
+        const deviceId = String(req.query.deviceId ?? req.get('x-paie-device') ?? '').trim();
+        if (deviceId) {
+          await recordSighting(pool, institutionId, deviceId, ip).catch(() => {});
+        }
+        const access = await evaluateAccess(pool, {
+          institutionId,
+          deviceId,
+          clientIp: ip,
+        });
+        if (access.blocked) {
+          respondBlocked(res, access);
           return;
         }
         sql += ` AND institution_id=$2`;
@@ -366,6 +457,275 @@ export function createSyncRouter(env: ServerEnv): Router {
         count: records.length,
       };
       res.json(response);
+    } catch (e) {
+      res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  // --- Epic K: remote access control (HMAC; desktop gates mutate UI to admin/super) ---
+
+  router.get('/api/access/check', async (req: Request, res: Response) => {
+    try {
+      const institutionId = String(req.query.institutionId ?? '').trim();
+      const deviceId = String(req.query.deviceId ?? '').trim();
+      if (!institutionId) {
+        res.status(400).json({ error: 'institutionId-required' });
+        return;
+      }
+      if (!institutionAllowed(env, institutionId)) {
+        res.status(403).json({ error: 'institution-not-allowed' });
+        return;
+      }
+      const ip = clientIp(req);
+      if (deviceId) {
+        await recordSighting(pool, institutionId, deviceId, ip).catch(() => {});
+      }
+      const access = await evaluateAccess(pool, {
+        institutionId,
+        deviceId,
+        clientIp: ip,
+      });
+      res.json({
+        ok: !access.blocked,
+        blocked: access.blocked,
+        institutionLocked: access.institutionLocked,
+        reason: access.reason,
+        lockUntil: access.lockUntil,
+        matchedBlockId: access.matchedBlockId,
+        clientIp: access.clientIp,
+        serverTime: new Date().toISOString(),
+      });
+    } catch (e) {
+      res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  router.get('/api/access/blocks', async (req: Request, res: Response) => {
+    try {
+      const institutionId = String(req.query.institutionId ?? '').trim();
+      if (!institutionId) {
+        res.status(400).json({ error: 'institutionId-required' });
+        return;
+      }
+      if (!institutionAllowed(env, institutionId)) {
+        res.status(403).json({ error: 'institution-not-allowed' });
+        return;
+      }
+      const includeCleared = String(req.query.includeCleared ?? '') === '1';
+      const q = await pool.query<{
+        id: string;
+        ip: string | null;
+        device_id: string | null;
+        reason: string | null;
+        blocked_by: string | null;
+        created_at: Date;
+        cleared_at: Date | null;
+        cleared_by: string | null;
+      }>(
+        includeCleared
+          ? `SELECT id, ip, device_id, reason, blocked_by, created_at, cleared_at, cleared_by
+             FROM access_blocks WHERE institution_id=$1
+             ORDER BY created_at DESC LIMIT 200`
+          : `SELECT id, ip, device_id, reason, blocked_by, created_at, cleared_at, cleared_by
+             FROM access_blocks WHERE institution_id=$1 AND cleared_at IS NULL
+             ORDER BY created_at DESC LIMIT 200`,
+        [institutionId],
+      );
+      const lockQ = await pool.query<{
+        lock_until: Date;
+        reason: string | null;
+        set_by: string | null;
+        updated_at: Date;
+      }>(
+        `SELECT lock_until, reason, set_by, updated_at FROM institution_locks
+         WHERE institution_id=$1 LIMIT 1`,
+        [institutionId],
+      );
+      const lock = lockQ.rows[0];
+      res.json({
+        institutionId,
+        blocks: q.rows.map((r) => ({
+          id: r.id,
+          ip: r.ip,
+          deviceId: r.device_id,
+          reason: r.reason,
+          blockedBy: r.blocked_by,
+          createdAt: r.created_at.toISOString(),
+          clearedAt: r.cleared_at ? r.cleared_at.toISOString() : null,
+          clearedBy: r.cleared_by,
+          active: !r.cleared_at,
+        })),
+        institutionLock: lock
+          ? {
+              lockUntil: lock.lock_until.toISOString(),
+              reason: lock.reason,
+              setBy: lock.set_by,
+              updatedAt: lock.updated_at.toISOString(),
+              active: lock.lock_until.getTime() > Date.now(),
+            }
+          : null,
+        serverTime: new Date().toISOString(),
+      });
+    } catch (e) {
+      res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  router.post('/api/access/blocks', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        institutionId?: string;
+        ip?: string | null;
+        deviceId?: string | null;
+        reason?: string | null;
+        actorUsername?: string | null;
+      };
+      const institutionId = String(body.institutionId ?? '').trim();
+      const ip = normalizeIp(body.ip) || null;
+      const deviceId = String(body.deviceId ?? '').trim() || null;
+      const reason = String(body.reason ?? '').trim() || null;
+      const actor = String(body.actorUsername ?? '').trim() || null;
+      if (!institutionId) {
+        res.status(400).json({ error: 'institutionId-required' });
+        return;
+      }
+      if (!institutionAllowed(env, institutionId)) {
+        res.status(403).json({ error: 'institution-not-allowed' });
+        return;
+      }
+      if (!ip && !deviceId) {
+        res.status(400).json({ error: 'ip-or-deviceId-required' });
+        return;
+      }
+      const id = randomUUID();
+      await pool.query(
+        `INSERT INTO access_blocks (
+          id, institution_id, ip, device_id, reason, blocked_by, created_at
+        ) VALUES ($1,$2,$3,$4,$5,$6,NOW())`,
+        [id, institutionId, ip, deviceId, reason, actor],
+      );
+      res.json({
+        ok: true,
+        block: {
+          id,
+          institutionId,
+          ip,
+          deviceId,
+          reason,
+          blockedBy: actor,
+          createdAt: new Date().toISOString(),
+          active: true,
+        },
+      });
+    } catch (e) {
+      res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  router.post('/api/access/blocks/:id/clear', async (req: Request, res: Response) => {
+    try {
+      const id = String(req.params.id ?? '').trim();
+      const body = (req.body ?? {}) as {
+        institutionId?: string;
+        actorUsername?: string | null;
+      };
+      const institutionId = String(body.institutionId ?? '').trim();
+      const actor = String(body.actorUsername ?? '').trim() || null;
+      if (!id || !institutionId) {
+        res.status(400).json({ error: 'id-and-institutionId-required' });
+        return;
+      }
+      if (!institutionAllowed(env, institutionId)) {
+        res.status(403).json({ error: 'institution-not-allowed' });
+        return;
+      }
+      const q = await pool.query(
+        `UPDATE access_blocks
+         SET cleared_at = NOW(), cleared_by = $3
+         WHERE id=$1 AND institution_id=$2 AND cleared_at IS NULL
+         RETURNING id`,
+        [id, institutionId, actor],
+      );
+      if (!q.rows[0]) {
+        res.status(404).json({ error: 'not-found-or-already-cleared' });
+        return;
+      }
+      res.json({ ok: true, id, cleared: true });
+    } catch (e) {
+      res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  /** K1 — institution lock until date (set / clear). */
+  router.post('/api/access/lock', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        institutionId?: string;
+        lockUntil?: string;
+        reason?: string | null;
+        actorUsername?: string | null;
+      };
+      const institutionId = String(body.institutionId ?? '').trim();
+      const lockUntil = String(body.lockUntil ?? '').trim();
+      const reason = String(body.reason ?? '').trim() || null;
+      const actor = String(body.actorUsername ?? '').trim() || null;
+      if (!institutionId || !lockUntil) {
+        res.status(400).json({ error: 'institutionId-and-lockUntil-required' });
+        return;
+      }
+      if (!institutionAllowed(env, institutionId)) {
+        res.status(403).json({ error: 'institution-not-allowed' });
+        return;
+      }
+      const until = new Date(lockUntil);
+      if (Number.isNaN(until.getTime())) {
+        res.status(400).json({ error: 'bad-lockUntil' });
+        return;
+      }
+      await pool.query(
+        `INSERT INTO institution_locks (institution_id, lock_until, reason, set_by, updated_at)
+         VALUES ($1, $2::timestamptz, $3, $4, NOW())
+         ON CONFLICT (institution_id) DO UPDATE SET
+           lock_until = EXCLUDED.lock_until,
+           reason = EXCLUDED.reason,
+           set_by = EXCLUDED.set_by,
+           updated_at = NOW()`,
+        [institutionId, until.toISOString(), reason, actor],
+      );
+      res.json({
+        ok: true,
+        institutionLock: {
+          institutionId,
+          lockUntil: until.toISOString(),
+          reason,
+          setBy: actor,
+          active: until.getTime() > Date.now(),
+        },
+      });
+    } catch (e) {
+      res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
+    }
+  });
+
+  router.post('/api/access/lock/clear', async (req: Request, res: Response) => {
+    try {
+      const body = (req.body ?? {}) as {
+        institutionId?: string;
+        actorUsername?: string | null;
+      };
+      const institutionId = String(body.institutionId ?? '').trim();
+      if (!institutionId) {
+        res.status(400).json({ error: 'institutionId-required' });
+        return;
+      }
+      if (!institutionAllowed(env, institutionId)) {
+        res.status(403).json({ error: 'institution-not-allowed' });
+        return;
+      }
+      await pool.query(`DELETE FROM institution_locks WHERE institution_id=$1`, [
+        institutionId,
+      ]);
+      res.json({ ok: true, cleared: true, institutionId });
     } catch (e) {
       res.status(500).json({ error: e instanceof Error ? e.message : String(e) });
     }

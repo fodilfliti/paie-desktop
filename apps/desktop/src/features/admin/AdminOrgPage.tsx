@@ -1,5 +1,5 @@
 /**
- * Admin — print header institution texts (own Save; not mixed with sync).
+ * Admin — print header institution texts + Trésor dossier meta.
  */
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -9,7 +9,12 @@ import {
   orgHeaderDefaultsAsMap,
   orgHeaderToSettingsMap,
   resolveOrgHeader,
+  TRESOR_SETTING_KEYS,
+  TRESOR_SETTING_KEY_LIST,
+  tresorMetaDefaultsAsMap,
+  resolveTresorMeta,
   type OrgSettingKey,
+  type TresorSettingKey,
 } from '@paie/shared';
 import { Button, CommandBar, CommandSep, PageFrame, StatusMsg } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
@@ -43,6 +48,29 @@ const ORG_FIELD_PAIRS: {
   { ar: ORG_SETTING_KEYS.placeAr, fr: ORG_SETTING_KEYS.placeFr, labelKey: 'admin.orgPlace' },
 ];
 
+const TRESOR_FIELDS: {
+  key: TresorSettingKey | 'export.ordonnateur_code';
+  labelKey: string;
+  dir?: 'rtl' | 'ltr';
+}[] = [
+  { key: TRESOR_SETTING_KEYS.treasurerAr, labelKey: 'admin.tresorTreasurerAr', dir: 'rtl' },
+  { key: TRESOR_SETTING_KEYS.treasurerFr, labelKey: 'admin.tresorTreasurerFr', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.compteTresor, labelKey: 'admin.tresorCompte', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.rit, labelKey: 'admin.tresorRit', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.nif, labelKey: 'admin.tresorNif', dir: 'ltr' },
+  { key: 'export.ordonnateur_code', labelKey: 'admin.tresorOrdonnateur', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.programPortfolio, labelKey: 'admin.tresorProgPortfolio', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.program, labelKey: 'admin.tresorProgram', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.subProgram, labelKey: 'admin.tresorSubProgram', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.activity, labelKey: 'admin.tresorActivity', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.subActivity, labelKey: 'admin.tresorSubActivity', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.cosAccount, labelKey: 'admin.tresorCosAccount', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.cnasAccount, labelKey: 'admin.tresorCnasAccount', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.articleSalary, labelKey: 'admin.tresorArtSalary', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.articleIndemnity, labelKey: 'admin.tresorArtIndemnity', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.articleFamily, labelKey: 'admin.tresorArtFamily', dir: 'ltr' },
+];
+
 async function upsertSetting(key: string, value: string) {
   const existing = await queryAll<{ id: string }>(
     `SELECT id FROM app_settings WHERE key=? AND is_deleted=0 LIMIT 1`,
@@ -68,6 +96,8 @@ async function upsertSetting(key: string, value: string) {
   scheduleAfterMutation('app_settings', settingId);
 }
 
+type TresorDraft = Record<string, string>;
+
 export function AdminOrgPage() {
   const { t } = useTranslation();
   const { go } = useAuth();
@@ -75,6 +105,8 @@ export function AdminOrgPage() {
   const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
   const [orgDraft, setOrgDraft] = useState<Record<OrgSettingKey, string>>(orgHeaderDefaultsAsMap);
   const [loadedOrg, setLoadedOrg] = useState<Record<OrgSettingKey, string>>(orgHeaderDefaultsAsMap);
+  const [tresorDraft, setTresorDraft] = useState<TresorDraft>(tresorMetaDefaultsAsMap);
+  const [loadedTresor, setLoadedTresor] = useState<TresorDraft>(tresorMetaDefaultsAsMap);
 
   useEffect(() => {
     void (async () => {
@@ -83,13 +115,27 @@ export function AdminOrgPage() {
       );
       const map: Record<string, string | null> = {};
       for (const r of rows) {
-        if (ORG_SETTING_KEY_LIST.includes(r.key as OrgSettingKey)) {
-          map[r.key] = r.value_plain;
-        }
+        map[r.key] = r.value_plain;
       }
-      const orgMap = orgHeaderToSettingsMap(resolveOrgHeader(map));
+      const orgMap = orgHeaderToSettingsMap(
+        resolveOrgHeader(
+          Object.fromEntries(
+            ORG_SETTING_KEY_LIST.map((k) => [k, map[k] ?? null]),
+          ),
+        ),
+      );
       setOrgDraft(orgMap);
       setLoadedOrg(orgMap);
+
+      const tresorResolved = resolveTresorMeta(map);
+      const defaults = tresorMetaDefaultsAsMap();
+      const td: TresorDraft = { ...defaults };
+      for (const key of TRESOR_SETTING_KEY_LIST) {
+        if (map[key] != null) td[key] = String(map[key]);
+      }
+      td['export.ordonnateur_code'] = tresorResolved.ordonnateur_code;
+      setTresorDraft(td);
+      setLoadedTresor({ ...td });
     })();
   }, []);
 
@@ -98,7 +144,11 @@ export function AdminOrgPage() {
       for (const key of ORG_SETTING_KEY_LIST) {
         await upsertSetting(key, orgDraft[key] ?? '');
       }
+      for (const field of TRESOR_FIELDS) {
+        await upsertSetting(field.key, tresorDraft[field.key] ?? '');
+      }
       setLoadedOrg({ ...orgDraft });
+      setLoadedTresor({ ...tresorDraft });
       setMsg(t('admin.saved'));
       setMsgTone('ok');
     } catch (e) {
@@ -109,12 +159,17 @@ export function AdminOrgPage() {
 
   function discard() {
     setOrgDraft({ ...loadedOrg });
+    setTresorDraft({ ...loadedTresor });
     setMsg(t('common.discard'));
     setMsgTone('ok');
   }
 
   function setOrgField(key: OrgSettingKey, value: string) {
     setOrgDraft((prev) => ({ ...prev, [key]: value }));
+  }
+
+  function setTresorField(key: string, value: string) {
+    setTresorDraft((prev) => ({ ...prev, [key]: value }));
   }
 
   return (
@@ -138,7 +193,7 @@ export function AdminOrgPage() {
       }
     >
       <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
-        <section className="max-w-3xl border border-desk p-3">
+        <section className="mb-3 max-w-3xl border border-desk p-3">
           <h2 className="mb-0.5 text-sm font-semibold text-ink">{t('admin.orgHeaderTitle')}</h2>
           <p className="mb-3 text-[11px] text-ink-muted">{t('admin.orgHeaderHint')}</p>
           <div className="space-y-3">
@@ -169,6 +224,27 @@ export function AdminOrgPage() {
                   />
                 </label>
               </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="max-w-3xl border border-desk p-3">
+          <h2 className="mb-0.5 text-sm font-semibold text-ink">{t('admin.tresorTitle')}</h2>
+          <p className="mb-3 text-[11px] text-ink-muted">{t('admin.tresorHint')}</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {TRESOR_FIELDS.map((field) => (
+              <label
+                key={field.key}
+                className="flex min-w-0 flex-col gap-0.5 text-xs text-ink-secondary"
+              >
+                <span className="font-medium leading-tight text-ink">{t(field.labelKey)}</span>
+                <input
+                  className="desk-control py-1.5"
+                  dir={field.dir ?? 'ltr'}
+                  value={tresorDraft[field.key] ?? ''}
+                  onChange={(e) => setTresorField(field.key, e.target.value)}
+                />
+              </label>
             ))}
           </div>
         </section>

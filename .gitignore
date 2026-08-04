@@ -13,8 +13,15 @@ src-tauri/Cargo.lock
 .env.*
 !.env.example
 !**/.env.example
+!.env.production.example
+!**/.env.production.example
+!.env.development.example
+!**/.env.development.example
 *.pem
 *.key
+
+# ojor CLI saved defaults (mode/host) — machine-local
+scripts/ojor/.ojor-local.json
 
 # IDE / OS
 .DS_Store

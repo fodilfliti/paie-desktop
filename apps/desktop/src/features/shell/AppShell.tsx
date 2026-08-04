@@ -184,6 +184,24 @@ export function AppShell({ children }: { children: ReactNode }) {
                     },
                   ]
                 : []),
+              ...(canAccess('payroll-tresor')
+                ? [
+                    {
+                      id: 'tresor',
+                      label: t('menu.openTresorDossier'),
+                      onClick: () => goPage('payroll-tresor'),
+                    },
+                  ]
+                : []),
+              ...(canAccess('payroll-declarations')
+                ? [
+                    {
+                      id: 'declarations',
+                      label: t('menu.openDeclarations'),
+                      onClick: () => goPage('payroll-declarations'),
+                    },
+                  ]
+                : []),
               ...(canPayrollReports
                 ? [
                     { id: 'sep-print', label: '', separator: true as const },

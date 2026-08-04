@@ -17,6 +17,7 @@ export const MIGRATIONS = [
   { version: 16, name: '016_sync_outbox_envelope', file: '016_sync_outbox_envelope.sql' },
   { version: 17, name: '017_sync_conflict_log', file: '017_sync_conflict_log.sql' },
   { version: 18, name: '018_accountant_personnel_crud', file: '018_accountant_personnel_crud.sql' },
+  { version: 19, name: '019_tresor_dossier_settings', file: '019_tresor_dossier_settings.sql' },
 ] as const;
 
 export type MigrationMeta = (typeof MIGRATIONS)[number];

@@ -31,7 +31,9 @@ function pageAllowed(roles: RoleCode[], page: AppPage): boolean {
     page === 'payroll' ||
     page === 'payroll-slip' ||
     page === 'payroll-rendement' ||
-    page === 'payroll-decomptes'
+    page === 'payroll-decomptes' ||
+    page === 'payroll-tresor' ||
+    page === 'payroll-declarations'
   ) {
     return roles.some((r) => r === 'admin' || r === 'accountant');
   }

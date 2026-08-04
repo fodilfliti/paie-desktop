@@ -91,6 +91,7 @@ export function AdminHomePanel({ stats }: { stats: AdminHomeStats }) {
           <thead>
             <tr className="border-b border-desk bg-desk-panel text-left">
               <th className="px-2 py-1 font-medium">{t('home.deviceId')}</th>
+              <th className="px-2 py-1 font-medium">{t('home.deviceIp')}</th>
               <th className="px-2 py-1 font-medium">{t('home.deviceLastSeen')}</th>
               <th className="px-2 py-1 font-medium">{t('home.devicePushes')}</th>
             </tr>
@@ -99,6 +100,7 @@ export function AdminHomePanel({ stats }: { stats: AdminHomeStats }) {
             {devices.map((d) => (
               <tr key={d.deviceId} className="border-b border-desk">
                 <td className="px-2 py-1 font-mono text-[11px]">{d.deviceId}</td>
+                <td className="px-2 py-1 font-mono text-[11px]">{d.lastIp || '—'}</td>
                 <td className="px-2 py-1">{d.lastSeen}</td>
                 <td className="px-2 py-1">{d.pushes}</td>
               </tr>

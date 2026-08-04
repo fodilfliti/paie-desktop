@@ -1,4 +1,15 @@
-import 'dotenv/config';
+import dotenv from 'dotenv';
+import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+
+// Load `.env` then overlay `.env.production` when NODE_ENV=production
+dotenv.config();
+if ((process.env.NODE_ENV || '').toLowerCase() === 'production') {
+  const prodPath = resolve(process.cwd(), '.env.production');
+  if (existsSync(prodPath)) {
+    dotenv.config({ path: prodPath, override: true });
+  }
+}
 
 export interface ServerEnv {
   port: number;

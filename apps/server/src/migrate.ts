@@ -11,9 +11,16 @@ export async function migrate(): Promise<void> {
   const client = new pg.Client({ connectionString: env.databaseUrl });
   await client.connect();
   try {
-    const sqlPath = path.join(__dirname, '../db/001_sync_records.sql');
-    const sql = fs.readFileSync(sqlPath, 'utf8');
-    await client.query(sql);
+    const dbDir = path.join(__dirname, '../db');
+    const files = fs
+      .readdirSync(dbDir)
+      .filter((f) => /^\d+_.*\.sql$/i.test(f))
+      .sort();
+    for (const f of files) {
+      const sql = fs.readFileSync(path.join(dbDir, f), 'utf8');
+      await client.query(sql);
+      console.info(`[ojor-server] applied ${f}`);
+    }
     console.info('[ojor-server] migrations applied');
   } finally {
     await client.end();

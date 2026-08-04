@@ -56,6 +56,14 @@ import {
   type SettlementIrgDocument,
   type SettlementListDocument,
   type SettlementSsDocument,
+  type TresorRecapDocument,
+  buildTresorMandatRecapHtml,
+  type Declaration301Document,
+  type DeclarationG50Document,
+  type DeclarationDasDocument,
+  buildDeclaration301Html,
+  buildDeclarationG50Html,
+  buildDeclarationDasHtml,
   FR3_OVERLAY_MAPS,
   fr3OverlayCss,
   fr3OverlayHtml,
@@ -518,6 +526,76 @@ export async function openPaieListPrint(
     if (ok) return true;
   }
 
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open R2 — mandat récap Trésorerie. */
+export async function openTresorRecapPrint(
+  docs: TresorRecapDocument | TresorRecapDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+
+  const html = buildTresorMandatRecapHtml(list, locale);
+  const title =
+    locale === 'fr' ? 'Mandat récap Trésorerie' : 'حوالة ملخص الخزينة';
+  storePrintPayload({ html, title, locale, kind: 'tresorRecap' });
+
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open DECL1 — 301 bis IRG list. */
+export async function openDeclaration301Print(
+  doc: Declaration301Document,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildDeclaration301Html(doc, locale);
+  const title = locale === 'fr' ? 'État IRG 301 bis' : 'حالة IRG 301 مكرر';
+  storePrintPayload({ html, title, locale, kind: 'decl301' });
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open DECL3 — G50 IRG remittance. */
+export async function openDeclarationG50Print(
+  doc: DeclarationG50Document,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildDeclarationG50Html(doc, locale);
+  const title = locale === 'fr' ? 'Récap IRG G50' : 'ملخص IRG G50';
+  storePrintPayload({ html, title, locale, kind: 'declG50' });
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open DECL2 — DAS annuelle summary. */
+export async function openDeclarationDasPrint(
+  doc: DeclarationDasDocument,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildDeclarationDasHtml(doc, locale);
+  const title = locale === 'fr' ? 'DAS annuelle' : 'التصريح السنوي DAS';
+  storePrintPayload({ html, title, locale, kind: 'declDas' });
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
   if (printViaBrowserWindow(html, title)) return true;
   return printViaIframe(html);
 }

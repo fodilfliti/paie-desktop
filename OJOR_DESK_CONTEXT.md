@@ -5,7 +5,8 @@
 Use this file at the start of **any new chat** (especially small tasks). Read it first; open deeper docs only if needed.
 
 **Ops / commands / env / prod:** always also check [`README.md`](./README.md).  
-**Dev control panel:** from `paie-desktop/` run `npm run ojor` (menu) or `npm run ojor -- help` — app / server / kill / migrate / build profiles.
+**Dev control panel:** from `paie-desktop/` run `npm run ojor` (menu) or `npm run ojor -- help`.  
+Default **dev** for `app`/`stack`; **prod** for `build`. Full control: `--mode` + `--host` (save with `env set`).
 
 ---
 
@@ -52,6 +53,8 @@ paie-desktop/
 | `cloud_pending` | Local + outbox; sync off until server ready |
 | `cloud_active` | Push/pull to Express+PG (internet / cPanel / remote) |
 | `lan_hub` | Same P5 sync as `cloud_active`; hub = `apps/server` on office LAN IP |
+
+**Remote lockdown (K):** in live modes, Admin + `ojor_super` can block client IP / `device_id` (and optional institution lock-until) on the sync server. Clients phone-home on open + Home; blocked → full-screen lock. Standalone: N/A.
 
 **App logins sync (S2):** `users` + `user_roles` are in `SYNC_TABLES`. They enqueue only when the mode queues outbox (`cloud_pending` / `cloud_active` / `lan_hub`). Password hashes travel inside AES-GCM envelopes only. Hidden super (`ojor_super` / `VITE_OJOR_HIDDEN_ADMIN_USERNAME`) stays **per-PC local** (never push/pull). Static `roles` seed stays local.
 

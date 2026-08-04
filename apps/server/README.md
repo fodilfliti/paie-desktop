@@ -41,11 +41,28 @@ Signed routes require headers matching desktop `apiClient.ts`:
 | Method | Path | Role |
 |--------|------|------|
 | GET | `/api/sync/status?institutionId=` | Probe empty vs already-synced (metadata only) |
-| POST | `/api/sync/push` | Upload encrypted outbox batch (LWW) |
-| GET | `/api/sync/pull?since=&institutionId=` | Changes since cursor |
+| GET | `/api/sync/devices?institutionId=` | Devices seen in sync + last client IP (sightings) |
+| POST | `/api/sync/push` | Upload encrypted outbox batch (LWW); rejects if IP/device blocked |
+| GET | `/api/sync/pull?since=&institutionId=` | Changes since cursor; rejects if blocked |
 | POST | `/api/sync/upload-media` | Encrypted media blob |
 | GET | `/api/sync/download-media/:fileId` | Download media ciphertext |
 | POST | `/api/admin/rehydrate` | Full institution dump for second PC |
+| GET | `/api/access/check?institutionId=&deviceId=` | Remote lockdown phone-home (`blocked`, `lockUntil`) |
+| GET | `/api/access/blocks?institutionId=` | List active blocks (+ institution lock) |
+| POST | `/api/access/blocks` | Create IP and/or device block |
+| POST | `/api/access/blocks/:id/clear` | Clear a block |
+| POST | `/api/access/lock` | K1 institution lock-until date |
+| POST | `/api/access/lock/clear` | Clear institution lock |
+
+Migrations: `db/001_sync_records.sql`, `db/002_access_control.sql` (applied in order by `npm run migrate`).
+
+### Remote lockdown (Epic K)
+
+- Server-authoritative `access_blocks` / `institution_locks` (not in E2EE sync envelopes).
+- Desktop Admin → النشر والإعدادات → control panel (admin + `ojor_super` only).
+- Clients in `cloud_active` / `lan_hub` call `/api/access/check` after login and every Home visit.
+- **Offline policy:** if last check was blocked → stay blocked when server unreachable; else allow with banner.
+- Standalone: no phone-home.
 
 ## Security
 

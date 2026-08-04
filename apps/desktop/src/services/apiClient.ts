@@ -152,6 +152,56 @@ export class ApiClient {
       query: { institutionId },
     });
   }
+
+  accessCheck(institutionId: string, deviceId: string) {
+    return this.request({
+      method: 'GET',
+      path: '/api/access/check',
+      query: { institutionId, deviceId },
+    });
+  }
+
+  accessBlocks(institutionId: string, includeCleared?: boolean) {
+    return this.request({
+      method: 'GET',
+      path: '/api/access/blocks',
+      query: {
+        institutionId,
+        includeCleared: includeCleared ? '1' : undefined,
+      },
+    });
+  }
+
+  createAccessBlock(body: {
+    institutionId: string;
+    ip?: string | null;
+    deviceId?: string | null;
+    reason?: string | null;
+    actorUsername?: string | null;
+  }) {
+    return this.request({ method: 'POST', path: '/api/access/blocks', body });
+  }
+
+  clearAccessBlock(id: string, body: { institutionId: string; actorUsername?: string | null }) {
+    return this.request({
+      method: 'POST',
+      path: `/api/access/blocks/${encodeURIComponent(id)}/clear`,
+      body,
+    });
+  }
+
+  setInstitutionLock(body: {
+    institutionId: string;
+    lockUntil: string;
+    reason?: string | null;
+    actorUsername?: string | null;
+  }) {
+    return this.request({ method: 'POST', path: '/api/access/lock', body });
+  }
+
+  clearInstitutionLock(body: { institutionId: string; actorUsername?: string | null }) {
+    return this.request({ method: 'POST', path: '/api/access/lock/clear', body });
+  }
 }
 
 /** Factory — wire getBaseUrl/getAppSecret from encrypted SQLite settings later. */

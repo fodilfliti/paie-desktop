@@ -2,12 +2,17 @@
 /**
  * OjorDesk root control panel — run from paie-desktop/
  *
+ * Default runtime = **dev**. Builds default to **prod**.
+ *
  *   npm run ojor
  *   npm run ojor -- help
- *   npm run ojor -- build --profile lan_hub
- *   .\ojor.cmd app
+ *   npm run ojor -- env set --mode lan_hub --host http://192.168.1.50:8787
+ *   npm run ojor -- build --mode cloud_active --host https://sync.example.dz
+ *   npm run ojor -- app --mode lan_hub --host http://192.168.1.50:8787
+ *   .\ojor.cmd build --prod --mode standalone
  */
 import { spawn, execSync } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import { createInterface } from 'node:readline';
 import {
   copyFileSync,
@@ -15,6 +20,7 @@ import {
   readdirSync,
   readFileSync,
   unlinkSync,
+  writeFileSync,
 } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,8 +29,13 @@ import { homedir } from 'node:os';
 const __dirname = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(__dirname, '..', '..');
 const PROFILES_DIR = join(__dirname, 'profiles');
+const LOCAL_CFG_PATH = join(__dirname, '.ojor-local.json');
+const DESKTOP_ENV_PROD = join(ROOT, 'apps', 'desktop', '.env.production');
+const SERVER_ENV_PROD = join(ROOT, 'apps', 'server', '.env.production');
 const SYNC_PORT = 8787;
 const isWin = process.platform === 'win32';
+
+const DEPLOY_MODES = ['standalone', 'cloud_pending', 'cloud_active', 'lan_hub'];
 
 function log(msg) {
   console.log(msg);
@@ -73,6 +84,133 @@ function loadProfile(id) {
   return data;
 }
 
+function loadLocalCfg() {
+  if (!existsSync(LOCAL_CFG_PATH)) return {};
+  try {
+    const data = JSON.parse(readFileSync(LOCAL_CFG_PATH, 'utf8'));
+    return data && typeof data === 'object' ? data : {};
+  } catch {
+    return {};
+  }
+}
+
+function saveLocalCfg(patch) {
+  const next = { ...loadLocalCfg() };
+  for (const [k, v] of Object.entries(patch)) {
+    if (v === undefined || v === null) delete next[k];
+    else next[k] = v;
+  }
+  writeFileSync(LOCAL_CFG_PATH, `${JSON.stringify(next, null, 2)}\n`, 'utf8');
+  return next;
+}
+
+function clearLocalCfg() {
+  if (existsSync(LOCAL_CFG_PATH)) unlinkSync(LOCAL_CFG_PATH);
+}
+
+function normalizeEnvName(raw) {
+  if (!raw) return null;
+  const v = String(raw).trim().toLowerCase();
+  if (v === 'dev' || v === 'development') return 'dev';
+  if (v === 'prod' || v === 'production') return 'prod';
+  throw new Error(`Invalid --env "${raw}" (use dev|prod)`);
+}
+
+function normalizeMode(raw) {
+  if (!raw) return null;
+  const v = String(raw).trim().toLowerCase();
+  if (!DEPLOY_MODES.includes(v)) {
+    throw new Error(`Invalid --mode "${raw}". Use: ${DEPLOY_MODES.join(' | ')}`);
+  }
+  return v;
+}
+
+function normalizeHost(raw) {
+  if (raw === undefined || raw === null) return null;
+  return String(raw).trim();
+}
+
+/**
+ * Resolve CLI + saved + profile overlays.
+ * @param {object} flags
+ * @param {{ defaultEnv?: 'dev'|'prod' }} opts — app/stack default **dev**; build default **prod**
+ */
+function resolveRuntime(flags, { defaultEnv = 'dev' } = {}) {
+  const local = loadLocalCfg();
+  const ojorEnv =
+    normalizeEnvName(flags.env) ||
+    normalizeEnvName(local.env) ||
+    defaultEnv;
+
+  let profile = null;
+  const overlay = {};
+
+  if (flags.profile) {
+    profile = loadProfile(flags.profile);
+    for (const [k, v] of Object.entries(profile.env)) {
+      overlay[k] = v == null ? '' : String(v);
+    }
+  }
+
+  const mode =
+    normalizeMode(flags.mode) ||
+    normalizeMode(local.mode) ||
+    normalizeMode(overlay.VITE_OJOR_DEPLOY_MODE) ||
+    null;
+
+  // Explicit --host wins; else saved; else profile URL (if any)
+  let host;
+  if (flags.host !== undefined) host = normalizeHost(flags.host);
+  else if (local.host !== undefined) host = normalizeHost(local.host);
+  else if (overlay.VITE_OJOR_SYNC_BASE_URL !== undefined) {
+    host = normalizeHost(overlay.VITE_OJOR_SYNC_BASE_URL);
+  } else {
+    host = null;
+  }
+
+  if (mode) {
+    overlay.VITE_OJOR_DEPLOY_MODE = mode;
+    overlay.OJOR_DEPLOY_MODE = mode;
+  }
+  if (host !== null) {
+    overlay.VITE_OJOR_SYNC_BASE_URL = host;
+    overlay.OJOR_PUBLIC_BASE_URL = host;
+  }
+
+  if (ojorEnv === 'prod') {
+    overlay.NODE_ENV = 'production';
+    overlay.VITE_OJOR_SHOW_ADVANCED_TOOLS = 'false';
+  } else {
+    if (!overlay.NODE_ENV) overlay.NODE_ENV = 'development';
+  }
+
+  return { ojorEnv, mode, host, overlay, profile };
+}
+
+function mergeProcessEnv(overlay) {
+  const env = { ...process.env };
+  for (const [k, v] of Object.entries(overlay)) {
+    env[k] = v == null ? '' : String(v);
+  }
+  return env;
+}
+
+function printResolved(runtime, { title = 'Effective config' } = {}) {
+  log(title);
+  log(`  env     = ${runtime.ojorEnv}`);
+  log(`  mode    = ${runtime.mode || '(from .env / app_settings)'}`);
+  log(`  host    = ${runtime.host === null ? '(from .env / app_settings)' : runtime.host || '(empty)'}`);
+  if (runtime.profile) log(`  profile = ${runtime.profile.id}`);
+  const keys = Object.keys(runtime.overlay).sort();
+  if (keys.length) {
+    log('  overlay:');
+    for (const k of keys) {
+      const v = runtime.overlay[k];
+      log(`    ${k}=${v === '' ? '(empty)' : v}`);
+    }
+  }
+}
+
 function printHelp() {
   log(`
 OjorDesk control panel (from paie-desktop/)
@@ -81,24 +219,36 @@ OjorDesk control panel (from paie-desktop/)
   npm run ojor -- <command>
   .\\ojor.cmd <command>         Windows shortcut
 
+Default: **dev** for app/web/server/stack. **prod** for build (NSIS).
+
 Commands:
   help                 This text
   menu                 Interactive menu
-  app | dev            Tauri native window (tauri:dev)
-  web                  Vite browser UI only
+  env [show]           Show saved + effective CLI config (default env=dev)
+  env set …            Save defaults (--env / --mode / --host)
+  env init-prod        Generate real prod keys/users into .env.production (desktop+server)
+  env clear            Clear saved CLI defaults (scripts/ojor/.ojor-local.json)
+  app | dev            Tauri native window (tauri:dev)  [env=dev]
+  web                  Vite browser UI only             [env=dev]
   server               Sync API (dev:server) → :${SYNC_PORT}
   stack                Server + app together
   kill-server          Free TCP port ${SYNC_PORT}
   migrate-server       Postgres migrations for apps/server
-                       (Desktop SQLite migrates on app start)
-  reset-server confirm Wipe sync Postgres tables (first empty state)
+  reset-server confirm Wipe sync Postgres tables
   reset-local confirm  Kill OjorDesk + delete local ojordesk.db
-  build --profile <id> NSIS build with deploy bootstrap profile
-  profiles             List build profiles
+  build …              NSIS installer                   [env=prod]
+  profiles             List shortcut profiles
   test                 Shared + server tests
-  status               Port ${SYNC_PORT} + quick hints
+  status               Port ${SYNC_PORT} + current CLI env
 
-Build profiles (edit scripts/ojor/profiles/*.json once):
+Flags (most commands):
+  --env dev|prod       Runtime/build flavor (alias: --dev / --prod)
+  --mode <mode>        standalone | cloud_pending | cloud_active | lan_hub
+  --host <url>         Sync URL (alias: --url)  e.g. http://192.168.1.10:8787
+  --profile <id>       Optional shortcut from scripts/ojor/profiles/
+  --yes / confirm      Required for destructive reset-*
+
+Saved profiles (optional shortcuts — prefer --mode/--host for control):
 ${listProfileIds()
   .map((id) => {
     try {
@@ -113,12 +263,16 @@ ${listProfileIds()
   .join('\n')}
 
 Examples:
-  npm run ojor -- build --profile standalone
-  npm run ojor -- build --profile lan_hub
-  npm run ojor -- build --profile cloud_active
-  npm run ojor -- reset-server confirm
-  npm run ojor -- reset-local confirm
-  .\\ojor.cmd reset-local --yes
+  npm run ojor -- env set --mode lan_hub --host http://192.168.1.50:8787
+  npm run ojor -- env init-prod
+  npm run ojor -- env show
+  npm run ojor -- app
+  npm run ojor -- app --mode lan_hub --host http://192.168.1.50:8787
+  npm run ojor -- build --mode standalone
+  npm run ojor -- build --mode cloud_active --host https://sync.wilaya.dz
+  npm run ojor -- build --mode lan_hub --host http://192.168.1.10:8787
+  npm run ojor -- build --profile lan_hub --host http://192.168.1.55:8787
+  npm run ojor -- stack --mode cloud_active --host http://127.0.0.1:8787
 `);
 }
 
@@ -127,10 +281,6 @@ function pidsOnPort(port) {
   try {
     if (isWin) {
       const out = execSync(`netstat -ano -p tcp`, { encoding: 'utf8' });
-      const re = new RegExp(`[:.]${port}\\s+.+?LISTENING\\s+(\\d+)`, 'gi');
-      let m;
-      while ((m = re.exec(out)) !== null) pids.add(m[1]);
-      // Also match 0.0.0.0:8787 / 127.0.0.1:8787 style
       for (const line of out.split(/\r?\n/)) {
         if (!/LISTENING/i.test(line)) continue;
         if (!line.includes(`:${port}`) && !line.includes(`.${port}`)) continue;
@@ -176,8 +326,9 @@ function killServer() {
   }
 }
 
-function status() {
+function status(flags = {}) {
   const pids = pidsOnPort(SYNC_PORT);
+  const runtime = resolveRuntime(flags, { defaultEnv: 'dev' });
   log(`OjorDesk status (cwd=${ROOT})`);
   log(
     pids.length
@@ -185,13 +336,14 @@ function status() {
       : `  Sync port :${SYNC_PORT}  free`,
   );
   log(`  Profiles: ${listProfileIds().join(', ')}`);
+  log(`  Local cfg: ${existsSync(LOCAL_CFG_PATH) ? LOCAL_CFG_PATH : '(none — defaults)'}`);
+  printResolved(runtime, { title: '  CLI effective (default env=dev):' });
   log('');
   log('Typical flow:');
-  log('  1) npm run ojor -- migrate-server');
-  log('  2) npm run ojor -- server');
-  log('  3) npm run ojor -- app');
-  log('  Or: npm run ojor -- stack');
-  log('  Build: npm run ojor -- build --profile standalone|lan_hub|cloud_active');
+  log('  1) npm run ojor -- env set --mode lan_hub --host http://<hub-ip>:8787');
+  log('  2) npm run ojor -- migrate-server');
+  log('  3) npm run ojor -- stack');
+  log('  Build prod: npm run ojor -- build --mode <mode> --host <url>');
 }
 
 function parseArgs(argv) {
@@ -204,25 +356,44 @@ function parseArgs(argv) {
       flags.profile = args.shift();
     } else if (a.startsWith('--profile=')) {
       flags.profile = a.slice('--profile='.length);
+    } else if (a === '--env' || a === '-e') {
+      flags.env = args.shift();
+    } else if (a.startsWith('--env=')) {
+      flags.env = a.slice('--env='.length);
+    } else if (a === '--prod' || a === '--production') {
+      flags.env = 'prod';
+    } else if (a === '--dev' || a === '--development') {
+      flags.env = 'dev';
+    } else if (a === '--mode' || a === '-m') {
+      flags.mode = args.shift();
+    } else if (a.startsWith('--mode=')) {
+      flags.mode = a.slice('--mode='.length);
+    } else if (a === '--host' || a === '--url' || a === '-u') {
+      flags.host = args.shift();
+    } else if (a.startsWith('--host=')) {
+      flags.host = a.slice('--host='.length);
+    } else if (a.startsWith('--url=')) {
+      flags.host = a.slice('--url='.length);
+    } else if (a === '--force' || a === '-f') {
+      flags.force = true;
+      flags.yes = true;
     } else if (
       a === '--yes' ||
       a === '-y' ||
       a === '--confirm' ||
-      a === '--force' ||
       a.toLowerCase() === 'confirm' ||
       a.toLowerCase() === 'yes' ||
       a.toLowerCase() === 'force'
     ) {
       flags.yes = true;
+      if (a.toLowerCase() === 'force') flags.force = true;
     } else {
       flags._ = flags._ || [];
       flags._.push(a);
     }
   }
-  // npm may swallow --yes / --confirm as its own CLI config and not forward argv
   for (const key of ['npm_config_yes', 'npm_config_confirm', 'npm_config_force']) {
-    const v = process.env[key];
-    if (v !== undefined) flags.yes = true;
+    if (process.env[key] !== undefined) flags.yes = true;
   }
   return { cmd, flags };
 }
@@ -232,14 +403,12 @@ function localDbPath() {
     const appdata = process.env.APPDATA || join(homedir(), 'AppData', 'Roaming');
     return join(appdata, 'dz.wilaya.ojordesk', 'ojordesk.db');
   }
-  // Tauri app_data_dir on Linux/macOS
   if (process.platform === 'darwin') {
     return join(homedir(), 'Library', 'Application Support', 'dz.wilaya.ojordesk', 'ojordesk.db');
   }
   return join(homedir(), '.local', 'share', 'dz.wilaya.ojordesk', 'ojordesk.db');
 }
 
-/** Force-close desktop / Tauri processes that lock ojordesk.db */
 function killOjorDeskApps() {
   const names = isWin
     ? ['OjorDesk.exe', 'ojordesk.exe', 'ojor-desk.exe']
@@ -259,7 +428,6 @@ function killOjorDeskApps() {
       /* not running */
     }
   }
-  // Dev Vite on Tauri port — does not hold DB, but stop stray tauri:dev stack noise
   for (const port of [1420]) {
     for (const pid of pidsOnPort(port)) {
       try {
@@ -341,42 +509,222 @@ async function cmdResetServer(flags) {
   await runNpm(['run', 'reset', '-w', '@paie/server', '--', '--confirm']);
 }
 
-async function cmdBuild(flags) {
-  const id = flags.profile;
-  if (!id) {
-    err('build requires --profile <id>');
-    err(`Available: ${listProfileIds().join(', ')}`);
+function genHex32() {
+  return randomBytes(32).toString('hex');
+}
+
+function genPass(prefix) {
+  return `${prefix}-${randomBytes(6).toString('base64url')}`;
+}
+
+function cmdEnvInitProd(flags) {
+  const force = Boolean(flags.yes || flags.force);
+  if (!force && (existsSync(DESKTOP_ENV_PROD) || existsSync(SERVER_ENV_PROD))) {
+    err('Prod env already exists. Re-generate with:');
+    err('  npm run ojor -- env init-prod --force');
+    err(`  desktop: ${DESKTOP_ENV_PROD}`);
+    err(`  server:  ${SERVER_ENV_PROD}`);
     process.exitCode = 1;
     return;
   }
-  const profile = loadProfile(id);
-  if (profile.tip) log(`Tip: ${profile.tip}`);
-  log(`Building with profile "${profile.id}" (${profile.label || ''})`);
-  for (const [k, v] of Object.entries(profile.env)) {
-    log(`  ${k}=${v === '' ? '(empty)' : v}`);
+
+  const hmac = genHex32();
+  const e2ee = genHex32();
+  const superPass = genPass('OjorSuper');
+  const adminPass = genPass('OjorAdmin');
+  const acctPass = genPass('OjorAcct');
+  const persPass = genPass('OjorPers');
+
+  // Keep existing Postgres URL if present (dev or prior prod)
+  let databaseUrl =
+    'postgres://ojor:CHANGE_ME@127.0.0.1:5432/ojordesk_sync';
+  for (const p of [
+    SERVER_ENV_PROD,
+    join(ROOT, 'apps', 'server', '.env'),
+  ]) {
+    if (!existsSync(p)) continue;
+    const m = readFileSync(p, 'utf8').match(/^DATABASE_URL=(.+)$/m);
+    if (m?.[1]?.trim()) {
+      databaseUrl = m[1].trim();
+      break;
+    }
   }
-  const env = { ...process.env, ...profile.env };
-  // Ensure string values
-  for (const [k, v] of Object.entries(profile.env)) {
-    env[k] = v == null ? '' : String(v);
+
+  const desktop = `# OjorDesk desktop — PRODUCTION (gitignored)
+# Generated by: npm run ojor -- env init-prod
+# CLI --mode / --host still override deploy mode + sync URL per build.
+#
+# Fresh SQLite seeds CHANGE_ME_* from migration 005 until you change passwords
+# in Admin → App logins (use the passwords below as targets).
+
+VITE_OJOR_DEPLOY_MODE=standalone
+VITE_OJOR_SYNC_BASE_URL=
+
+VITE_OJOR_INSTITUTION_ID=wilaya-prod
+VITE_OJOR_DEVICE_LABEL=wilaya-pc
+
+VITE_OJOR_HMAC_APP_SECRET=${hmac}
+VITE_OJOR_E2EE_MASTER_KEY_HEX=${e2ee}
+
+VITE_OJOR_HIDDEN_ADMIN_USERNAME=ojor_super
+VITE_OJOR_HIDDEN_ADMIN_PASSWORD=${superPass}
+
+OJOR_SEED_ADMIN_PASSWORD=${adminPass}
+OJOR_SEED_ACCOUNTANT_PASSWORD=${acctPass}
+OJOR_SEED_PERSONNEL_PASSWORD=${persPass}
+OJOR_SEED_EMPLOYEE_LIMIT=0
+
+VITE_OJOR_SYNC_AUTO=false
+VITE_OJOR_ALLOW_MODE_OVERRIDE_IN_UI=true
+VITE_OJOR_SHOW_ADVANCED_TOOLS=false
+`;
+
+  const server = `# OjorDesk sync server — PRODUCTION (gitignored)
+# Generated by: npm run ojor -- env init-prod
+# HMAC + institution match desktop .env.production
+
+NODE_ENV=production
+PORT=8787
+OJOR_DEPLOY_MODE=cloud_active
+OJOR_PUBLIC_BASE_URL=http://127.0.0.1:8787
+
+OJOR_ALLOWED_USER_AGENT=PaieDesktop/1.0 (Tauri; Local-First)
+
+OJOR_HMAC_APP_SECRET=${hmac}
+OJOR_HMAC_MAX_SKEW_SEC=30
+
+DATABASE_URL=${databaseUrl}
+
+OJOR_HIDDEN_ADMIN_USERNAME=ojor_super
+OJOR_HIDDEN_ADMIN_PASSWORD=${superPass}
+
+OJOR_ALLOWED_INSTITUTION_IDS=wilaya-prod
+`;
+
+  writeFileSync(DESKTOP_ENV_PROD, desktop, 'utf8');
+  writeFileSync(SERVER_ENV_PROD, server, 'utf8');
+
+  log(`Wrote ${DESKTOP_ENV_PROD}`);
+  log(`Wrote ${SERVER_ENV_PROD}`);
+  log('');
+  log('Prod credentials (save offline — not committed):');
+  log(`  institution     = wilaya-prod`);
+  log(`  ojor_super      = ${superPass}`);
+  log(`  admin (target)  = ${adminPass}`);
+  log(`  accountant      = ${acctPass}`);
+  log(`  personnel       = ${persPass}`);
+  log(`  HMAC            = ${hmac.slice(0, 12)}… (${hmac.length} hex)`);
+  log(`  E2EE            = ${e2ee.slice(0, 12)}… (${e2ee.length} hex)`);
+  log('');
+  log('Build: npm run ojor -- build --mode standalone');
+  log('Cloud: npm run ojor -- build --mode cloud_active --host https://…');
+  log('First login on fresh DB is still CHANGE_ME_* until Admin password change.');
+}
+
+async function cmdEnv(flags) {
+  const sub = (flags._?.[0] || 'show').toLowerCase();
+
+  if (sub === 'clear') {
+    clearLocalCfg();
+    log(`Cleared ${LOCAL_CFG_PATH}`);
+    log('Next commands use only .env files + per-invocation flags.');
+    return;
   }
+
+  if (sub === 'init-prod' || sub === 'initprod' || sub === 'prod') {
+    flags.force = flags.force || flags.yes;
+    // also accept bare --force as leftover in _
+    if ((flags._ || []).some((a) => a === '--force' || a === '-f')) flags.force = true;
+    cmdEnvInitProd(flags);
+    return;
+  }
+
+  if (sub === 'set') {
+    const patch = {};
+    if (flags.env !== undefined) patch.env = normalizeEnvName(flags.env);
+    if (flags.mode !== undefined) patch.mode = normalizeMode(flags.mode);
+    if (flags.host !== undefined) patch.host = normalizeHost(flags.host);
+    if (flags.profile !== undefined) patch.profile = flags.profile;
+
+    if (!Object.keys(patch).length) {
+      err('env set needs at least one of: --env --mode --host [--profile]');
+      process.exitCode = 1;
+      return;
+    }
+    const saved = saveLocalCfg(patch);
+    log(`Saved ${LOCAL_CFG_PATH}`);
+    log(JSON.stringify(saved, null, 2));
+    printResolved(resolveRuntime({}, { defaultEnv: 'dev' }), {
+      title: 'Effective now (dev default):',
+    });
+    return;
+  }
+
+  if (sub !== 'show') {
+    err(`Unknown env subcommand: ${sub} (use show | set | clear | init-prod)`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const local = loadLocalCfg();
+  log('Saved CLI defaults (scripts/ojor/.ojor-local.json):');
+  if (!Object.keys(local).length) log('  (none)');
+  else log(JSON.stringify(local, null, 2));
+  log('');
+  printResolved(resolveRuntime(flags, { defaultEnv: 'dev' }), {
+    title: 'Effective for app/stack (default env=dev):',
+  });
+  log('');
+  printResolved(resolveRuntime(flags, { defaultEnv: 'prod' }), {
+    title: 'Effective for build (default env=prod):',
+  });
+  log('');
+  log(`Desktop prod: ${existsSync(DESKTOP_ENV_PROD) ? DESKTOP_ENV_PROD : '(missing — run env init-prod)'}`);
+  log(`Server prod:  ${existsSync(SERVER_ENV_PROD) ? SERVER_ENV_PROD : '(missing — run env init-prod)'}`);
+}
+
+async function cmdBuild(flags) {
+  const runtime = resolveRuntime(flags, { defaultEnv: 'prod' });
+  if (runtime.profile?.tip) log(`Tip: ${runtime.profile.tip}`);
+  printResolved(runtime, { title: 'Building NSIS with:' });
+
+  if (!runtime.mode && !flags.profile) {
+    log('');
+    log('Note: no --mode/--profile — Vite will use apps/desktop/.env.production (+ .env).');
+    log('Prefer: npm run ojor -- build --mode standalone');
+    log('     or: npm run ojor -- build --mode lan_hub --host http://192.168.x.x:8787');
+  }
+
+  if (
+    (runtime.mode === 'cloud_active' || runtime.mode === 'lan_hub') &&
+    (runtime.host === null || runtime.host === '')
+  ) {
+    err(`mode=${runtime.mode} needs a sync host. Pass --host <url> or: env set --host …`);
+    process.exitCode = 1;
+    return;
+  }
+
+  const env = mergeProcessEnv(runtime.overlay);
   await runNpm(['run', 'tauri:build'], { env });
 }
 
-async function cmdStack() {
+async function cmdStack(flags) {
+  const runtime = resolveRuntime(flags, { defaultEnv: 'dev' });
+  printResolved(runtime, { title: 'Starting stack with:' });
+  const env = mergeProcessEnv(runtime.overlay);
+
   log(`Starting sync server on :${SYNC_PORT} …`);
   const server = spawn(isWin ? 'npm.cmd' : 'npm', ['run', 'dev:server'], {
     cwd: ROOT,
-    env: process.env,
+    env,
     stdio: 'inherit',
     shell: isWin,
   });
-  // brief delay so migrate/listen can start
   await new Promise((r) => setTimeout(r, 1500));
   log('Starting Tauri app …');
   const app = spawn(isWin ? 'npm.cmd' : 'npm', ['run', 'tauri:dev'], {
     cwd: ROOT,
-    env: process.env,
+    env,
     stdio: 'inherit',
     shell: isWin,
   });
@@ -422,7 +770,7 @@ async function cmdStack() {
 }
 
 function printProfiles() {
-  log('Build profiles (scripts/ojor/profiles/):\n');
+  log('Shortcut profiles (scripts/ojor/profiles/) — optional; prefer --mode/--host:\n');
   for (const id of listProfileIds()) {
     const p = loadProfile(id);
     log(`  ${id}`);
@@ -432,8 +780,15 @@ function printProfiles() {
     if (p.tip) log(`    tip: ${p.tip}`);
     log('');
   }
-  log('Edit JSON files to set your LAN hub IP once, then:');
-  log('  npm run ojor -- build --profile lan_hub');
+  log('Examples:');
+  log('  npm run ojor -- build --mode lan_hub --host http://192.168.1.10:8787');
+  log('  npm run ojor -- env set --mode cloud_active --host https://sync.example.dz');
+}
+
+async function runWithDevEnv(flags, npmArgs) {
+  const runtime = resolveRuntime(flags, { defaultEnv: 'dev' });
+  printResolved(runtime, { title: 'Running with:' });
+  await runNpm(npmArgs, { env: mergeProcessEnv(runtime.overlay) });
 }
 
 async function runCommand(cmd, flags) {
@@ -447,18 +802,21 @@ async function runCommand(cmd, flags) {
     case '--help':
       printHelp();
       break;
+    case 'env':
+      await cmdEnv(flags);
+      break;
     case 'app':
     case 'dev':
-      await runNpm(['run', 'tauri:dev']);
+      await runWithDevEnv(flags, ['run', 'tauri:dev']);
       break;
     case 'web':
-      await runNpm(['run', 'dev']);
+      await runWithDevEnv(flags, ['run', 'dev']);
       break;
     case 'server':
-      await runNpm(['run', 'dev:server']);
+      await runWithDevEnv(flags, ['run', 'dev:server']);
       break;
     case 'stack':
-      await cmdStack();
+      await cmdStack(flags);
       break;
     case 'kill-server':
     case 'kill':
@@ -486,7 +844,7 @@ async function runCommand(cmd, flags) {
       await runNpm(['test']);
       break;
     case 'status':
-      status();
+      status(flags);
       break;
     default:
       err(`Unknown command: ${cmd}`);
@@ -508,8 +866,35 @@ async function interactiveMenu() {
     { key: '5', label: 'Kill sync server (:8787)', run: () => runCommand('kill-server', {}) },
     { key: '6', label: 'Migrate server (Postgres)', run: () => runCommand('migrate-server', {}) },
     {
+      key: 'e',
+      label: 'Env show / set (mode + host)',
+      run: async () => {
+        const rl2 = createInterface({ input: process.stdin, output: process.stdout });
+        log('  s) show   m) set mode+host   c) clear');
+        const sub = (await ask(rl2, 'Env action: ')).trim().toLowerCase();
+        if (sub === 'c') {
+          rl2.close();
+          await runCommand('env', { _: ['clear'] });
+          return;
+        }
+        if (sub === 'm' || sub === 'set') {
+          const mode = (await ask(rl2, `Mode (${DEPLOY_MODES.join('|')}): `)).trim();
+          const host = (await ask(rl2, 'Host URL (empty OK for standalone): ')).trim();
+          rl2.close();
+          const flags = { _: ['set'] };
+          if (mode) flags.mode = mode;
+          if (host !== '') flags.host = host;
+          else if (mode === 'standalone' || mode === 'cloud_pending') flags.host = '';
+          await runCommand('env', flags);
+          return;
+        }
+        rl2.close();
+        await runCommand('env', { _: ['show'] });
+      },
+    },
+    {
       key: 'r',
-      label: 'Reset sync server DB (needs --yes confirm in prompt)',
+      label: 'Reset sync server DB (needs YES)',
       run: async () => {
         const rl2 = createInterface({ input: process.stdin, output: process.stdout });
         const ans = (await ask(rl2, 'Type YES to wipe sync Postgres: ')).trim();
@@ -538,18 +923,23 @@ async function interactiveMenu() {
     },
     {
       key: '7',
-      label: 'Build NSIS (pick profile)',
+      label: 'Build NSIS prod (mode + host)',
       run: async () => {
-        const ids = listProfileIds();
-        log('Profiles:');
-        ids.forEach((id, i) => log(`  ${i + 1}) ${id}`));
         const rl2 = createInterface({ input: process.stdin, output: process.stdout });
-        const ans = (await ask(rl2, 'Profile number or id: ')).trim();
+        log(`Modes: ${DEPLOY_MODES.join(', ')}`);
+        log(`Profiles: ${listProfileIds().join(', ')} (optional)`);
+        const modeOrProfile = (
+          await ask(rl2, 'Mode or profile id [standalone]: ')
+        ).trim();
+        const host = (await ask(rl2, 'Host URL (required for cloud/lan; empty=standalone): ')).trim();
         rl2.close();
-        let profile = ans;
-        const n = Number(ans);
-        if (Number.isInteger(n) && n >= 1 && n <= ids.length) profile = ids[n - 1];
-        await runCommand('build', { profile });
+        const flags = { env: 'prod' };
+        const id = modeOrProfile || 'standalone';
+        if (DEPLOY_MODES.includes(id)) flags.mode = id;
+        else flags.profile = id;
+        if (host !== '') flags.host = host;
+        else if (flags.mode === 'standalone' || flags.mode === 'cloud_pending') flags.host = '';
+        await runCommand('build', flags);
       },
     },
     { key: '8', label: 'List profiles', run: () => runCommand('profiles', {}) },
@@ -580,7 +970,6 @@ async function interactiveMenu() {
 async function main() {
   process.chdir(ROOT);
   const argv = process.argv.slice(2);
-  // npm run ojor -- app  → argv = ['app']
   const { cmd, flags } = parseArgs(argv);
   try {
     await runCommand(cmd, flags);

@@ -71,35 +71,74 @@ npm run ojor -- help         # full command list
 | Migrate Postgres (sync DB) | `npm run ojor -- migrate-server` |
 | Wipe sync Postgres (first state) | `npm run ojor -- reset-server confirm` |
 | Delete local `ojordesk.db` | `npm run ojor -- reset-local confirm` (force-closes app) |
-| List build profiles | `npm run ojor -- profiles` |
+| Show / set CLI env (mode+host) | `npm run ojor -- env show` · `env set --mode … --host …` |
+| List shortcut profiles | `npm run ojor -- profiles` |
 | Port / hints | `npm run ojor -- status` |
 | Tests | `npm run ojor -- test` |
-| NSIS installer (with mode) | `npm run ojor -- build --profile <id>` |
+| NSIS **prod** installer | `npm run ojor -- build --mode <mode> [--host <url>]` |
 
 Desktop SQLite migrations run automatically when the app starts (no separate migrate-app command).
 
 Aliases: `npm run menu` · `npm run migrate:server` · `npm run kill:server`.
 
-### Build profiles (standalone / cloud / LAN)
+### Dev vs prod + mode/host (CLI control)
 
-Profiles set **bootstrap** deploy mode + sync URL for that installer only. They do **not** rewrite `apps/desktop/.env`. Admin can still change mode/URL later in the UI when override is enabled.
+| | Default | Override |
+|--|---------|----------|
+| `app` / `web` / `server` / `stack` | **dev** | `--env prod` / `--prod` |
+| `build` (NSIS) | **prod** | `--env dev` if you really need a “dev” installer |
 
-Files: [`scripts/ojor/profiles/`](./scripts/ojor/profiles/)
-
-| Profile | Bootstrap mode | Default sync URL |
-|---------|----------------|------------------|
-| `standalone` | `standalone` | (empty) |
-| `cloud_pending` | `cloud_pending` | (empty) |
-| `cloud_active` | `cloud_active` | `http://127.0.0.1:8787` |
-| `lan_hub` | `lan_hub` | `http://192.168.1.10:8787` — **edit this IP once** |
+Flags on almost every command:
 
 ```bash
-npm run ojor -- build --profile standalone
-npm run ojor -- build --profile cloud_active
-npm run ojor -- build --profile lan_hub
+--env dev|prod          # or --dev / --prod
+--mode standalone|cloud_pending|cloud_active|lan_hub
+--host <url>            # alias --url  (sync base URL)
+--profile <id>          # optional shortcut JSON (then --host/--mode still win)
 ```
 
-Do **not** put production HMAC/E2EE secrets in profile JSON — keep those in local `.env` / OS keyring.
+**Save defaults** (machine-local, gitignored `scripts/ojor/.ojor-local.json`):
+
+```bash
+npm run ojor -- env set --mode lan_hub --host http://192.168.1.50:8787
+npm run ojor -- env show
+npm run ojor -- env clear
+```
+
+**Generate prod secrets** (HMAC, E2EE, users → gitignored `.env.production` for desktop + server):
+
+```bash
+npm run ojor -- env init-prod          # first time
+npm run ojor -- env init-prod --force  # rotate keys/passwords
+```
+
+| File | Role |
+|------|------|
+| `apps/desktop/.env` | Daily **dev** (from `.env.example`) |
+| `apps/desktop/.env.production` | Prod bootstrap for builds (real keys; from `env init-prod`) |
+| `apps/server/.env.production` | Prod sync server (matching HMAC + institution) |
+| CLI `--mode` / `--host` | Wins over both for that run |
+
+**Daily (dev):**
+
+```bash
+npm run ojor -- app
+npm run ojor -- stack --mode cloud_active --host http://127.0.0.1:8787
+```
+
+**Ship (prod NSIS)** — uses `.env.production` keys; mode + host from CLI:
+
+```bash
+npm run ojor -- build --mode standalone
+npm run ojor -- build --mode lan_hub --host http://192.168.1.10:8787
+npm run ojor -- build --mode cloud_active --host https://sync.wilaya.dz
+```
+
+Do **not** put production HMAC/E2EE secrets in profile JSON or commit `.env.production`. Cloud/lan builds need a real host (`--host`); CLI refuses empty host for `cloud_active` / `lan_hub`.
+
+Fresh DB still logs in with migration `CHANGE_ME_*` until you set Admin passwords to the prod targets from `.env.production`.
+
+Optional shortcut profiles still live in [`scripts/ojor/profiles/`](./scripts/ojor/profiles/) (`standalone`, `cloud_pending`, `cloud_active`, `lan_hub`).
 
 Typical daily flow:
 
@@ -121,7 +160,7 @@ Run from `paie-desktop/`:
 | **Control panel (preferred)** | `npm run ojor` — see [above](#control-panel-ojor) |
 | Browser UI only | `npm run dev` → http://localhost:1420 |
 | Native Tauri window | `npm run tauri:dev` (needs MSVC env on Windows) |
-| Production desktop build (NSIS) | `npm run ojor -- build --profile <standalone\|lan_hub\|cloud_active>` or `npm run tauri:build` |
+| Production desktop build (NSIS) | `npm run ojor -- build --mode <standalone\|lan_hub\|cloud_active> [--host <url>]` |
 | Sync API (local) | `npm run dev:server` → http://127.0.0.1:8787 |
 | Migrate sync DB | `npm run migrate:server` |
 | Kill sync API | `npm run kill:server` |
@@ -142,17 +181,20 @@ npx tauri dev
 
 ### Build Windows installer (NSIS)
 
-From `paie-desktop/` (needs Node + Rust + MSVC on the **build** PC only). Prefer a **profile** so bootstrap deploy mode is baked in:
+From `paie-desktop/` (needs Node + Rust + MSVC on the **build** PC only). Prefer CLI **mode + host** (defaults to **prod**):
 
 ```bash
-npm run ojor -- build --profile standalone
-npm run ojor -- build --profile lan_hub      # edit scripts/ojor/profiles/lan_hub.json IP first
-npm run ojor -- build --profile cloud_active
-# or plain (uses apps/desktop/.env as-is):
+npm run ojor -- build --mode standalone
+npm run ojor -- build --mode lan_hub --host http://192.168.1.10:8787
+npm run ojor -- build --mode cloud_active --host https://sync.example.dz
+# optional shortcut profile (still override with --host):
+npm run ojor -- build --profile lan_hub --host http://192.168.1.55:8787
+# or plain (uses apps/desktop/.env.production + .env as-is):
 npm run tauri:build
 ```
 
 - Bundle target: **NSIS** (`src-tauri/tauri.conf.json` → `bundle.targets: ["nsis"]`). MSI is not built by default; set `targets` to `["msi"]` or `["nsis","msi"]` if you need WiX.
+- App icon: PNGs/ICO in `src-tauri/icons/` are generated from `apps/desktop/src/assets/ojordesk-logo.svg` via `npm run icons:generate` (run again after logo changes, before `tauri:build`).
 - Installer artifact (x64 host, default target):
 
 ```text
@@ -183,8 +225,10 @@ Browser-only `npm run dev` cannot call SQL Server; use CLI or Tauri.
 
 | File | Role |
 |------|------|
-| [`apps/desktop/.env.example`](./apps/desktop/.env.example) | Template — copy to `.env` |
-| `apps/desktop/.env` | Your local values (**gitignored**) |
+| [`apps/desktop/.env.example`](./apps/desktop/.env.example) | Dev template — copy to `.env` |
+| [`apps/desktop/.env.production.example`](./apps/desktop/.env.production.example) | Prod build template — copy to `.env.production` |
+| `apps/desktop/.env` | Your local **dev** values (**gitignored**) |
+| `apps/desktop/.env.production` | Prod bootstrap for NSIS (**gitignored**) |
 | [`scripts/legacy-import/.env.example`](./scripts/legacy-import/.env.example) | Legacy SQL Server host/DB |
 | [`apps/server/.env.example`](./apps/server/.env.example) | Sync server Express + Postgres + HMAC |
 | [`.env.example`](./.env.example) | Monorepo overview of names |
@@ -222,8 +266,15 @@ Windows integrated auth is used by default (PowerShell SqlClient).
 
 ### Switch deploy mode
 
-1. Edit `VITE_OJOR_DEPLOY_MODE` in `apps/desktop/.env`
-2. Restart Vite / Tauri  
+**Preferred (CLI, no file edit):**
+
+```bash
+npm run ojor -- env set --mode lan_hub --host http://192.168.1.50:8787
+# or one-shot:
+npm run ojor -- app --mode cloud_active --host http://127.0.0.1:8787
+```
+
+Or edit `VITE_OJOR_DEPLOY_MODE` / `VITE_OJOR_SYNC_BASE_URL` in `apps/desktop/.env` and restart Vite / Tauri.  
 Later: hidden admin can override via `app_settings` without rebuild.
 
 ---
@@ -316,6 +367,16 @@ Admin → App logins / Deploy settings / Legacy pull. Reports nav lists `.fr3` c
 7. Second PC: **استعادة من الخادم** (rehydrate) then enable sync auto — shared `admin`/`accountant`/`personnel` logins appear after pull; keep a **local** `ojor_super` separately on each PC.
 
 HMAC secrets must match; E2EE master key stays on clients only. Plaintext passwords are never logged; server never holds the E2EE master key.
+
+### Remote lockdown (IP / device block)
+
+In **`cloud_active` / `lan_hub` only**, Admin + hidden super (`ojor_super`) can block a client **IP** and/or **`device_id`** on the sync server (Admin → النشر والإعدادات → access panel). Blocks live in PostgreSQL (`access_blocks`) — not in local `app_settings` / sync envelopes.
+
+- Live clients **phone home** via HMAC `GET /api/access/check` after login and **every Home visit**.
+- If blocked → full-screen AR/FR lock (quit session only) for normal roles. **`ojor_super` on the same PC bypasses the lock** (banner only) so they can open Admin → access panel and unblock. Regular admin on a blocked PC stays locked — use another PC or the hidden super.
+- Push/pull also return 403 when blocked (server-side).
+- **Offline policy:** if the last successful check was blocked → stay blocked when the server is unreachable; otherwise allow work with an amber “server unreachable” banner.
+- **Standalone:** no phone-home (N/A). Optional **institution lock-until date** (K1) uses the same check endpoint.
 
 ### Which mode?
 

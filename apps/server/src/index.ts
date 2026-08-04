@@ -42,7 +42,7 @@ async function main() {
       'Access-Control-Allow-Headers',
       'Content-Type, Authorization, User-Agent, X-Paie-Timestamp, X-Paie-Signature, X-Paie-Client',
     );
-    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.setHeader('Access-Control-Allow-Methods', 'GET,POST,DELETE,OPTIONS');
     if (req.method === 'OPTIONS') {
       res.status(204).end();
       return;

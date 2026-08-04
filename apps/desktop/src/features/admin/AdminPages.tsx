@@ -48,6 +48,7 @@ import {
   SyncConflictReviewPanel,
   type SyncProgress,
 } from '../sync';
+import { AdminAccessPanel } from '../access';
 
 const ROLE_IDS = {
   admin: '11111111-1111-4111-8111-111111111101',
@@ -1069,6 +1070,7 @@ export function AdminSettingsPage() {
               </div>
             ) : null}
             <SyncConflictReviewPanel />
+            <AdminAccessPanel />
           </div>
 
           <Dialog

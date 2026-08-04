@@ -41,6 +41,10 @@ export interface CosDocument {
   amountInWords_fr: string;
   headcount: number;
   legacyFr3: string;
+  mandatNo?: string;
+  mandatDate?: string;
+  subject_ar?: string;
+  subject_fr?: string;
 }
 
 function round2(n: number): number {
@@ -80,6 +84,10 @@ function buildOne(
     ordonnateurCode: string;
     chapitre: string;
     accountNo: string;
+    mandatNo?: string;
+    mandatDate?: string;
+    subject_ar?: string;
+    subject_fr?: string;
   },
 ): CosDocument | null {
   const withOs = slips.filter((s) => round2(s.oeuvreSocial) > 0);
@@ -114,6 +122,10 @@ function buildOne(
     amountInWords_fr: amountInWords(total, 'fr'),
     headcount: rows.length,
     legacyFr3: 'r_cos.fr3',
+    mandatNo: opts.mandatNo,
+    mandatDate: opts.mandatDate,
+    subject_ar: opts.subject_ar,
+    subject_fr: opts.subject_fr,
   };
 }
 
@@ -127,6 +139,10 @@ export function buildCosDocuments(opts: {
   ordonnateurCode?: string;
   chapitre?: string;
   accountNo?: string;
+  mandatNo?: string;
+  mandatDate?: string;
+  subject_ar?: string;
+  subject_fr?: string;
 }): CosDocument[] {
   const org: OrgHeader = { ...DEFAULT_ORG_HEADER, ...opts.org };
   const printDate =
@@ -155,6 +171,10 @@ export function buildCosDocuments(opts: {
       ordonnateurCode,
       chapitre,
       accountNo,
+      mandatNo: opts.mandatNo,
+      mandatDate: opts.mandatDate,
+      subject_ar: opts.subject_ar,
+      subject_fr: opts.subject_fr,
     });
     if (doc) out.push(doc);
   }

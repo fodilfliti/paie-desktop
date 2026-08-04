@@ -19,6 +19,7 @@
     "build:desktop": "npm run build -w @paie/desktop",
     "tauri:dev": "tauri dev",
     "tauri:build": "tauri build",
+    "icons:generate": "tauri icon apps/desktop/src/assets/ojordesk-logo.svg",
     "legacy:pull": "tsx scripts/legacy-import/pull.ts",
     "legacy:seed-anonymized": "tsx scripts/legacy-import/seed-anonymized.ts",
     "test": "npm run test -w @paie/shared && npm run test -w @paie/server",

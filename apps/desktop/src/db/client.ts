@@ -16,6 +16,7 @@ import migration015 from '../../../../packages/shared/db/migrations/015_sick_lea
 import migration016 from '../../../../packages/shared/db/migrations/016_sync_outbox_envelope.sql?raw';
 import migration017 from '../../../../packages/shared/db/migrations/017_sync_conflict_log.sql?raw';
 import migration018 from '../../../../packages/shared/db/migrations/018_accountant_personnel_crud.sql?raw';
+import migration019 from '../../../../packages/shared/db/migrations/019_tresor_dossier_settings.sql?raw';
 import { runMigrations, type MigrationFile, type SqlExecutor } from '@paie/shared';
 import initSqlJs, { type Database as SqlJsDatabase, type SqlJsStatic } from 'sql.js';
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
@@ -39,6 +40,7 @@ export const BUNDLED_MIGRATIONS: MigrationFile[] = [
   { version: 16, name: '016_sync_outbox_envelope', sql: migration016 },
   { version: 17, name: '017_sync_conflict_log', sql: migration017 },
   { version: 18, name: '018_accountant_personnel_crud', sql: migration018 },
+  { version: 19, name: '019_tresor_dossier_settings', sql: migration019 },
 ];
 
 export type DbBackend = 'tauri-sqlite' | 'sqljs';

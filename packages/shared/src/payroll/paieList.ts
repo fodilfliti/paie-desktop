@@ -60,6 +60,17 @@ export interface PaieListTotals {
   af: number;
 }
 
+/** Optional Trésor pack header (R1 بيان الراتب). */
+export interface PaieListPackMeta {
+  mandatNo?: string;
+  mandatDate?: string;
+  treasurer_ar?: string;
+  treasurer_fr?: string;
+  programCodes?: string;
+  subject_ar?: string;
+  subject_fr?: string;
+}
+
 export interface PaieListDocument {
   variant: PaieListVariant;
   workerKind: PaieListWorkerKind;
@@ -80,6 +91,8 @@ export interface PaieListDocument {
   amountInWords_fr: string;
   headcount: number;
   legacyFr3: string;
+  /** Filled when printing as Trésor dossier R1 */
+  pack?: PaieListPackMeta;
 }
 
 function round2(n: number): number {
@@ -163,6 +176,7 @@ function buildPage(
     ordonnateurCode: string;
     bankLabel_ar: string;
     bankLabel_fr: string;
+    pack?: PaieListPackMeta;
   },
 ): PaieListDocument | null {
   if (slips.length === 0) return null;
@@ -206,6 +220,13 @@ function buildPage(
       ? PAIE_LIST_FR.employeesContractuel
       : PAIE_LIST_FR.employeesTitulaire;
 
+  const subject_ar =
+    opts.pack?.subject_ar ??
+    `${PAIE_LIST_AR.subjectPrefix}${opts.month} ${opts.year}`;
+  const subject_fr =
+    opts.pack?.subject_fr ??
+    `${PAIE_LIST_FR.subjectPrefix}${opts.month} ${opts.year}`;
+
   return {
     variant: opts.variant,
     workerKind: opts.workerKind,
@@ -213,8 +234,8 @@ function buildPage(
     month: opts.month,
     printDate: opts.printDate,
     ordonnateurCode: opts.ordonnateurCode,
-    subject_ar: `${PAIE_LIST_AR.subjectPrefix}${opts.month} ${opts.year}`,
-    subject_fr: `${PAIE_LIST_FR.subjectPrefix}${opts.month} ${opts.year}`,
+    subject_ar,
+    subject_fr,
     bankLabel_ar: opts.bankLabel_ar,
     bankLabel_fr: opts.bankLabel_fr,
     employeesLabel_ar: empAr,
@@ -226,6 +247,7 @@ function buildPage(
     amountInWords_fr: amountInWords(totals.net, 'fr'),
     headcount: slips.length,
     legacyFr3: opts.variant === 'global' ? 'r_paie_global.fr3' : 'r_paie_tresor.fr3',
+    pack: opts.pack,
   };
 }
 
@@ -238,6 +260,7 @@ function groupAndBuild(
     org: OrgHeader;
     printDate: string;
     ordonnateurCode: string;
+    pack?: PaieListPackMeta;
   },
 ): PaieListDocument[] {
   const out: PaieListDocument[] = [];
@@ -274,6 +297,7 @@ function baseOpts(opts: {
   org?: Partial<OrgHeader>;
   printDate?: string;
   ordonnateurCode?: string;
+  pack?: PaieListPackMeta;
 }) {
   return {
     year: opts.year,
@@ -283,6 +307,7 @@ function baseOpts(opts: {
       opts.printDate ??
       new Date().toISOString().slice(0, 10).replace(/-/g, '/'),
     ordonnateurCode: opts.ordonnateurCode ?? PAIE_LIST_AR.defaultOrdonnateurCode,
+    pack: opts.pack,
   };
 }
 
@@ -294,6 +319,7 @@ export function buildPaieListDocuments(opts: {
   org?: Partial<OrgHeader>;
   printDate?: string;
   ordonnateurCode?: string;
+  pack?: PaieListPackMeta;
 }): PaieListDocument[] {
   return groupAndBuild(opts.slips, {
     ...baseOpts(opts),
@@ -309,6 +335,7 @@ export function buildPaieGlobalListDocuments(opts: {
   org?: Partial<OrgHeader>;
   printDate?: string;
   ordonnateurCode?: string;
+  pack?: PaieListPackMeta;
 }): PaieListDocument[] {
   return groupAndBuild(opts.slips, {
     ...baseOpts(opts),

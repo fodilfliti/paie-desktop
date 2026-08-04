@@ -80,15 +80,19 @@ function docPageHtml(
   </header>
 
   <div class="meta">
-    <div class="box"><span class="lab">${esc(L.preambuleNo)}</span><br/></div>
-    <div class="box"><span class="lab">${esc(L.mandatNo)}</span><br/></div>
-    <div class="box"><span class="lab">${esc(L.date)}</span><br/><strong>${esc(doc.printDate)}</strong></div>
+    <div class="box"><span class="lab">${esc(L.preambuleNo)}</span><br/>${doc.pack?.programCodes ? `<strong>${esc(doc.pack.programCodes)}</strong>` : ''}</div>
+    <div class="box"><span class="lab">${esc(L.mandatNo)}</span><br/>${doc.pack?.mandatNo ? `<strong>${esc(doc.pack.mandatNo)}</strong>` : ''}</div>
+    <div class="box"><span class="lab">${esc(L.date)}</span><br/><strong>${esc(doc.pack?.mandatDate || doc.printDate)}</strong></div>
     <div class="box"><span class="lab">${esc(L.employeesSection)}</span><br/><strong>${esc(employees)}</strong></div>
     <div class="box"><span class="lab">${esc(L.paymentMode)}</span><br/><strong>${esc(bank)}</strong></div>
     <div class="box"><span class="lab">${esc(L.matrix)}</span><br/><strong>${pageNo}</strong></div>
     <div class="box"><span class="lab">${esc(L.fiscalYear)}</span><br/><strong>${doc.year}</strong></div>
     <div class="box"><span class="lab">${esc(L.ordonnateur)}</span><br/><strong>${esc(doc.ordonnateurCode)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.branch)}</span><br/></div>
+    <div class="box"><span class="lab">${esc(fr ? 'Trésorier' : 'أمين الخزينة')}</span><br/>${
+      (fr ? doc.pack?.treasurer_fr : doc.pack?.treasurer_ar)
+        ? `<strong>${esc((fr ? doc.pack?.treasurer_fr : doc.pack?.treasurer_ar) ?? '')}</strong>`
+        : ''
+    }</div>
     <div class="box"><span class="lab">${esc(L.month)}</span><br/><strong>${doc.month}</strong></div>
     <div class="box"><span class="lab">${esc(L.bankInstitution)}</span><br/><strong>${esc(bank)}</strong></div>
     <div class="box wide"><span class="lab">${esc(L.subject)}</span><br/><strong>${esc(subject)}</strong></div>

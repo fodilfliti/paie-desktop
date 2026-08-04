@@ -9,6 +9,7 @@ export interface SyncDeviceRow {
   deviceId: string;
   lastSeen: string;
   pushes: number;
+  lastIp?: string | null;
 }
 
 export async function fetchSyncDevices(): Promise<{

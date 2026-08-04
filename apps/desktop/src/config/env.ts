@@ -7,11 +7,11 @@ import {
 } from '@paie/shared';
 
 /**
- * Bootstrap config from Vite env (`apps/desktop/.env`).
+ * Bootstrap config from Vite env (`apps/desktop/.env` / `.env.production`).
  * Hidden admin / app_settings override these at runtime (see STRATEGY §8).
  *
- * Copy `apps/desktop/.env.example` → `.env` and change VITE_OJOR_DEPLOY_MODE
- * to switch modes without rebuilding code.
+ * Prefer CLI (no file edit): `npm run ojor -- env set --mode … --host …`
+ * or one-shot flags on `app` / `build`. Copy `.env.example` → `.env` for daily **dev**.
  */
 
 export interface DesktopBootstrapConfig {

@@ -34,6 +34,11 @@ export interface CnasDocument {
   amountInWords_ar: string;
   amountInWords_fr: string;
   legacyFr3: string;
+  /** Trésor pack R3 */
+  mandatNo?: string;
+  mandatDate?: string;
+  subject_ar?: string;
+  subject_fr?: string;
 }
 
 function round2(n: number): number {
@@ -67,6 +72,10 @@ function buildOne(
     ordonnateurCode: string;
     chapitre: string;
     accountNo: string;
+    mandatNo?: string;
+    mandatDate?: string;
+    subject_ar?: string;
+    subject_fr?: string;
   },
 ): CnasDocument | null {
   if (slips.length === 0) return null;
@@ -96,6 +105,10 @@ function buildOne(
     amountInWords_ar: amountInWords(total, 'ar'),
     amountInWords_fr: amountInWords(total, 'fr'),
     legacyFr3: 'r_cnas_global.fr3',
+    mandatNo: opts.mandatNo,
+    mandatDate: opts.mandatDate,
+    subject_ar: opts.subject_ar,
+    subject_fr: opts.subject_fr,
   };
 }
 
@@ -109,6 +122,10 @@ export function buildCnasDocuments(opts: {
   ordonnateurCode?: string;
   chapitre?: string;
   accountNo?: string;
+  mandatNo?: string;
+  mandatDate?: string;
+  subject_ar?: string;
+  subject_fr?: string;
 }): CnasDocument[] {
   const org: OrgHeader = { ...DEFAULT_ORG_HEADER, ...opts.org };
   const printDate =
@@ -137,6 +154,10 @@ export function buildCnasDocuments(opts: {
       ordonnateurCode,
       chapitre,
       accountNo,
+      mandatNo: opts.mandatNo,
+      mandatDate: opts.mandatDate,
+      subject_ar: opts.subject_ar,
+      subject_fr: opts.subject_fr,
     });
     if (doc) out.push(doc);
   }

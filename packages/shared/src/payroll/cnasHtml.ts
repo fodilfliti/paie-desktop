@@ -63,6 +63,19 @@ function docPageHtml(doc: CnasDocument, locale: DocumentLocale, pageBreak: boole
     <div class="box"><strong>${esc(doc.chapitre)}</strong></div>
     <div class="box"></div>
   </div>
+  ${
+    doc.mandatNo
+      ? `<div class="pack-meta" dir="${fr ? 'ltr' : 'rtl'}">
+    <span>${esc(fr ? 'N° mandat' : 'رقم الحوالة')}: <strong>${esc(doc.mandatNo)}</strong></span>
+    ${doc.mandatDate ? `<span>${esc(fr ? 'Date' : 'التاريخ')}: <strong>${esc(doc.mandatDate)}</strong></span>` : ''}
+    ${
+      (fr ? doc.subject_fr : doc.subject_ar)
+        ? `<span>${esc((fr ? doc.subject_fr : doc.subject_ar) ?? '')}</span>`
+        : ''
+    }
+  </div>`
+      : ''
+  }
 
   <div class="banner"><strong>${esc(L.individualSubs)}</strong></div>
   <div class="banner sub"></div>
@@ -209,6 +222,15 @@ ${AMOUNT_WORDS_CSS}
   text-align: center;
   font-size: 9pt;
   color: #444;
+}
+.pack-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  margin: 6px 0 8px;
+  font-size: 9pt;
+  border: 1px solid #000;
+  padding: 4px 8px;
 }
 @media print {
   body { background: #fff; }

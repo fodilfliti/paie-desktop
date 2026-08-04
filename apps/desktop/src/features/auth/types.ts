@@ -10,6 +10,8 @@ export type AppPage =
   | 'payroll-slip'
   | 'payroll-rendement'
   | 'payroll-decomptes'
+  | 'payroll-tresor'
+  | 'payroll-declarations'
   | 'references'
   | 'reports'
   | 'admin'

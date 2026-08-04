@@ -1,7 +1,17 @@
 # OjorDesk release notes
 
+## Docs — 2026-08-04 (DECL)
+
+- **Déclarations (epic DECL):** menu **الرواتب → التصاريح** — 301 bis (monthly IRG list), G50-style IRG remittance, DAS annuelle. Print HTML + Excel SpreadsheetML from payroll engine. Not DGI portal files; DECL4 précomptes deferred.
+
+## Docs — 2026-08-04
+
+- **Dossier Trésor (epic TD):** wizard **الرواتب → دوسية الخزينة** — one pack per non-empty slice (`مرسم|متعاقد` × `CCP|TRESOR|BANKS`): R1 بيان الراتب, R2 mandat récap, R3 CNAS/COS. Shared رقم الحوالة per slice (optional auto-increment). Admin org page: Trésor meta (treasurer, RIT, LOLF codes, COS account, articles). Migration `019_tresor_dossier_settings`.
+
 ## Docs — 2026-08-01 (post 0.2.0)
 
+- **Remote lockdown (epic K):** Admin + `ojor_super` can block client IP / `device_id` on the sync server; live clients check on open + every Home visit. Offline: stay blocked if last check was blocked, else allow + banner. Institution lock-until (K1) on same `/api/access/check`. See [README.md § Remote lockdown](./README.md#remote-lockdown-ip--device-block) and [`apps/server/README.md`](./apps/server/README.md).
+- **CLI env control:** default **dev** for `app`/`stack`; **prod** for `build`. Full control via `--mode` + `--host` / `env set` (saved in `scripts/ojor/.ojor-local.json`). Templates: `.env.production.example`, `.env.development.example`.
 - **Upgrade / reinstall (epic U):** operator runbook — backup → NSIS install-over (same Windows user) → migrations → verify counts / decrypt / sync settings. AppData + keyring survive by default; uninstall “Delete app data” is the wipe path. See [README.md § Upgrade / reinstall](./README.md#upgrade--reinstall-keep-data--config).
 - Short AR/FR hint on the backup page pointing at that upgrade path.
 
