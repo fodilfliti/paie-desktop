@@ -38,6 +38,8 @@ export * from './payroll/declarationG50';
 export * from './payroll/declarationG50Html';
 export * from './payroll/declarationDas';
 export * from './payroll/declarationDasHtml';
+export * from './payroll/etatsMatrices';
+export * from './payroll/etatsMatricesHtml';
 export * from './payroll/settlementDecompte';
 export * from './payroll/settlementList';
 export * from './payroll/settlementListHtml';

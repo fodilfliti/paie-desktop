@@ -20,6 +20,7 @@
     "openDecomptes": "Décomptes",
     "openTresorDossier": "Dossier Trésor",
     "openDeclarations": "Déclarations",
+    "openMatrices": "États matrices",
     "openReferences": "Référentiels et paramètres",
     "openReports": "Rapports",
     "appLogins": "Comptes de connexion",
@@ -954,5 +955,26 @@
     "excelOk": "Excel exporté ({{count}} ligne(s))",
     "printBlocked": "Impression impossible",
     "exportCancelled": "Export annulé"
+  },
+  "em": {
+    "pageTitle": "États matrices et engagement",
+    "pageSubtitle": "Matrice initiale / complémentaire et fiche d’engagement (Instruction 1995 — format pratique)",
+    "params": "Paramètres",
+    "kind": "Rapport",
+    "kindInitiale": "Matrice initiale",
+    "kindComp": "Matrice complémentaire",
+    "kindEngagement": "Fiche d’engagement",
+    "month": "Mois de paie",
+    "printLocale": "Langue d’impression",
+    "chapitre": "Chapitre",
+    "article": "Article",
+    "print": "Imprimer",
+    "printing": "Impression…",
+    "hint": "La complémentaire compare au mois précédent (entrée / sortie / régularisation). Chapitre/article provisoires jusqu’à BUD.",
+    "noRun": "Aucun mois de paie",
+    "noData": "Aucune donnée pour ce mois",
+    "noChanges": "Aucun mouvement vs mois précédent",
+    "printOk": "{{count}} ligne(s) imprimée(s)",
+    "printBlocked": "Impression impossible"
   }
 }

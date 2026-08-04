@@ -20,6 +20,7 @@
     "openDecomptes": "التسويات",
     "openTresorDossier": "دوسية الخزينة",
     "openDeclarations": "التصاريح",
+    "openMatrices": "الحالات المصفوفة",
     "openReferences": "المراجع والمعاملات",
     "openReports": "التقارير",
     "appLogins": "حسابات الدخول",
@@ -954,5 +955,26 @@
     "excelOk": "تم تصدير Excel ({{count}} سطر)",
     "printBlocked": "تعذرت الطباعة",
     "exportCancelled": "أُلغي التصدير"
+  },
+  "em": {
+    "pageTitle": "الحالات المصفوفة والالتزام",
+    "pageSubtitle": "مصفوفة أولية / تكميلية وبطاقة التزام (تعليمة 1995 — تنسيق عملي)",
+    "params": "المعاملات",
+    "kind": "التقرير",
+    "kindInitiale": "المصفوفة الأولية",
+    "kindComp": "المصفوفة التكميلية",
+    "kindEngagement": "بطاقة الالتزام",
+    "month": "شهر الرواتب",
+    "printLocale": "لغة الطباعة",
+    "chapitre": "الباب",
+    "article": "البند",
+    "print": "طباعة",
+    "printing": "جاري الطباعة…",
+    "hint": "التكميلية تقارن بالشهر السابق (دخول / خروج / تسوية). الباب والبند مؤقتان حتى BUD.",
+    "noRun": "لا شهر رواتب",
+    "noData": "لا بيانات لهذا الشهر",
+    "noChanges": "لا حركات مقابل الشهر السابق",
+    "printOk": "طُبع {{count}} سطر",
+    "printBlocked": "تعذرت الطباعة"
   }
 }

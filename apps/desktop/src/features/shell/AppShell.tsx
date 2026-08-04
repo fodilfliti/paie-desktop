@@ -202,6 +202,15 @@ export function AppShell({ children }: { children: ReactNode }) {
                     },
                   ]
                 : []),
+              ...(canAccess('payroll-matrices')
+                ? [
+                    {
+                      id: 'matrices',
+                      label: t('menu.openMatrices'),
+                      onClick: () => goPage('payroll-matrices'),
+                    },
+                  ]
+                : []),
               ...(canPayrollReports
                 ? [
                     { id: 'sep-print', label: '', separator: true as const },

@@ -12,6 +12,7 @@ import { DecomptesPage } from './features/payroll/DecomptesPage';
 import { RendementPage } from './features/payroll/RendementPage';
 import { TresorDossierPage } from './features/payroll/TresorDossierPage';
 import { DeclarationsPage } from './features/payroll/DeclarationsPage';
+import { EtatsMatricesPage } from './features/payroll/EtatsMatricesPage';
 import { ReferencesPage } from './features/references/ReferencesPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import {
@@ -54,6 +55,9 @@ function Router() {
       break;
     case 'payroll-declarations':
       page = <DeclarationsPage />;
+      break;
+    case 'payroll-matrices':
+      page = <EtatsMatricesPage />;
       break;
     case 'references':
       page = <ReferencesPage />;

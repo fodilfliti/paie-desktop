@@ -1,5 +1,9 @@
 # OjorDesk release notes
 
+## Docs — 2026-08-04 (EM)
+
+- **États matrices (epic EM):** menu **الرواتب → الحالات المصفوفة** — matrice initiale, complémentaire (entrée/sortie/régularisation vs mois précédent), fiche d’engagement with chapitre/article placeholders. Practical HTML (Instruction 1995), not pixel FR3.
+
 ## Docs — 2026-08-04 (DECL)
 
 - **Déclarations (epic DECL):** menu **الرواتب → التصاريح** — 301 bis (monthly IRG list), G50-style IRG remittance, DAS annuelle. Print HTML + Excel SpreadsheetML from payroll engine. Not DGI portal files; DECL4 précomptes deferred.

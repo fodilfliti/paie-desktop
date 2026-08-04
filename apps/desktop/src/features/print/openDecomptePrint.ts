@@ -64,6 +64,10 @@ import {
   buildDeclaration301Html,
   buildDeclarationG50Html,
   buildDeclarationDasHtml,
+  type MatrixDocument,
+  type FicheEngagementDocument,
+  buildEtatsMatricesHtml,
+  buildFicheEngagementHtml,
   FR3_OVERLAY_MAPS,
   fr3OverlayCss,
   fr3OverlayHtml,
@@ -592,6 +596,45 @@ export async function openDeclarationDasPrint(
   const html = buildDeclarationDasHtml(doc, locale);
   const title = locale === 'fr' ? 'DAS annuelle' : 'التصريح السنوي DAS';
   storePrintPayload({ html, title, locale, kind: 'declDas' });
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open EM — état matrice. */
+export async function openEtatsMatricesPrint(
+  doc: MatrixDocument,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildEtatsMatricesHtml(doc, locale);
+  const title =
+    locale === 'fr'
+      ? doc.kind === 'complementaire'
+        ? 'Matrice complémentaire'
+        : 'Matrice initiale'
+      : doc.kind === 'complementaire'
+        ? 'المصفوفة التكميلية'
+        : 'المصفوفة الأولية';
+  storePrintPayload({ html, title, locale, kind: 'etatsMatrices' });
+  if (isTauriRuntime()) {
+    const ok = await openTauriPrintWindow(title);
+    if (ok) return true;
+  }
+  if (printViaBrowserWindow(html, title)) return true;
+  return printViaIframe(html);
+}
+
+/** Open EM — fiche d'engagement. */
+export async function openFicheEngagementPrint(
+  doc: FicheEngagementDocument,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildFicheEngagementHtml(doc, locale);
+  const title = locale === 'fr' ? "Fiche d'engagement" : 'بطاقة الالتزام';
+  storePrintPayload({ html, title, locale, kind: 'ficheEngagement' });
   if (isTauriRuntime()) {
     const ok = await openTauriPrintWindow(title);
     if (ok) return true;
