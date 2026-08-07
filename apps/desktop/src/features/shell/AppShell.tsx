@@ -13,6 +13,7 @@ import { PAYROLL_REPORTS } from '../payroll/payrollReports';
 import { RENDEMENT_REPORTS } from '../payroll/rendementReports';
 import { usePayrollReport } from '../payroll/PayrollReportProvider';
 import { countUnreviewedConflicts, isSyncRunning, subscribeSyncProgress } from '../sync';
+import { openAccountantGuide } from '../help/openAccountantGuide';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
@@ -458,6 +459,18 @@ export function AppShell({ children }: { children: ReactNode }) {
       >
         <p className="text-sm font-semibold text-navy">{t('app.name')}</p>
         <p className="mt-1 text-xs text-admin-600">{t('app.subtitle')}</p>
+        <div className="mt-4 border-t border-admin-200 pt-3">
+          <p className="text-sm font-semibold text-ink">{t('about.guidesTitle')}</p>
+          <p className="mt-1 text-xs text-admin-600">{t('about.guidesHint')}</p>
+          <div className="mt-3 flex flex-wrap gap-2">
+            <Button variant="secondary" onClick={() => openAccountantGuide('ar')}>
+              {t('about.guideAr')}
+            </Button>
+            <Button variant="secondary" onClick={() => openAccountantGuide('fr')}>
+              {t('about.guideFr')}
+            </Button>
+          </div>
+        </div>
       </Dialog>
     </div>
   );

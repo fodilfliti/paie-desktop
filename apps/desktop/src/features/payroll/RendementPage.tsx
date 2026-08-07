@@ -34,9 +34,11 @@ import {
 import {
   calcForWorker,
   loadWorkerForCalc,
+  mapWorkerCalcRow,
   parseDa,
+  WORKER_CALC_FROM_SQL,
+  WORKER_CALC_SELECT_SQL,
   type SlipAdj,
-  type WorkerCalcRow,
 } from './payrollCalc';
 import { usePayrollReport } from './PayrollReportProvider';
 import type { RendementReportKind } from './rendementReports';
@@ -249,23 +251,13 @@ export function RendementPage() {
     if (!canEdit || !period || immutable) return;
     setBusy(true);
     try {
-      const workersRaw = await queryAll<WorkerCalcRow>(
-        `SELECT e.id, e.children_count, e.children_over_10, e.spouse_unemployed, e.filiere_code,
-                e.employment_type, e.marital_status, e.is_handicapped, e.status_code, e.career_state,
-                pm.code AS payment_method_code,
-                c.category_no, c.echelon_index, c.base_index, c.poste_superieur_index,
-                g.name_ar AS grade_name_ar
-         FROM employees e
-         LEFT JOIN employee_career c ON c.id = (
-           SELECT c2.id FROM employee_career c2
-           WHERE c2.employee_id = e.id AND c2.is_deleted=0 AND c2.effective_to IS NULL
-           ORDER BY c2.updated_at DESC
-           LIMIT 1
-         )
-         LEFT JOIN ref_grade g ON g.id = c.grade_id AND g.is_deleted=0
-         LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
-         WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'`,
-      );
+      const workersRaw = (
+        await queryAll(
+          `${WORKER_CALC_SELECT_SQL}
+           ${WORKER_CALC_FROM_SQL}
+           WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'`,
+        )
+      ).map(mapWorkerCalcRow);
       // Guard: one row per employee even if career join ever duplicates
       const deduped = [...new Map(workersRaw.map((w) => [w.id, w])).values()].filter(
         isActiveForPayroll,

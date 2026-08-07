@@ -29,9 +29,33 @@ export const APP_SETTING_KEYS = {
   hiddenAdminSeeded: 'hidden_admin_seeded',
   /** When true, accountant role may create/edit workers (personnel CRUD). Default false. */
   accountantCanEditPersonnel: 'accountant_can_edit_personnel',
+  /**
+   * Local field encryption for `*_enc` columns (`0` off / `1` on).
+   * Default off — plaintext in those columns for calc/report speed.
+   */
+  localFieldCrypto: 'local_field_crypto',
 } as const;
 
 export type AppSettingKey = (typeof APP_SETTING_KEYS)[keyof typeof APP_SETTING_KEYS];
+
+/** Default: local field crypto off (plaintext in `*_enc` columns). */
+export const DEFAULT_LOCAL_FIELD_CRYPTO = false;
+
+/** Parse app_settings / env value for local field crypto (`0`/`1`/`true`/`false`). */
+export function parseLocalFieldCrypto(
+  value: string | undefined | null,
+  fallback: boolean = DEFAULT_LOCAL_FIELD_CRYPTO,
+): boolean {
+  if (value == null || value.trim() === '') return fallback;
+  const v = value.trim().toLowerCase();
+  if (['1', 'true', 'yes', 'on'].includes(v)) return true;
+  if (['0', 'false', 'no', 'off'].includes(v)) return false;
+  return fallback;
+}
+
+export function localFieldCryptoSettingValue(enabled: boolean): '0' | '1' {
+  return enabled ? '1' : '0';
+}
 
 export function isDeployMode(value: string): value is DeployMode {
   return (DEPLOY_MODES as readonly string[]).includes(value);

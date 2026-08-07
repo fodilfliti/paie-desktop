@@ -1,5 +1,6 @@
 /**
  * HTML for سند الإيرادات COS — r_cos.fr3 (A4 portrait, employee rows).
+ * TD R3: same A4 portrait geometry as CNAS (`r_cos.fr3`).
  */
 import type { CosDocument } from './cos';
 import { cosLabels } from './cosFr3';
@@ -212,6 +213,7 @@ table.body {
   border-collapse: collapse;
   margin-bottom: 8px;
 }
+thead { display: table-header-group; }
 table.body th, table.body td {
   border: 1px solid #000;
   padding: 4px 6px;

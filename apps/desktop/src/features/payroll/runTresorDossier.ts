@@ -245,7 +245,9 @@ function buildPackForSlice(
   const lab = sliceLabel(slice);
   const subject_ar = `دفع مرتب شهر ${opts.month} ${opts.year} — ${lab.ar}`;
   const subject_fr = `Paiement salaires ${opts.month}/${opts.year} — ${lab.fr}`;
-  const paymentMode = paymentModeLabel(slice.channel, 'fr');
+  const paymentMode_ar = paymentModeLabel(slice.channel, 'ar');
+  const paymentMode_fr = paymentModeLabel(slice.channel, 'fr');
+  const paymentMode = paymentMode_fr;
   const programCodes = formatTresorProgramCodes(opts.meta);
 
   const paieInputs: PaieListSlipInput[] = filtered.map((s) => ({
@@ -273,6 +275,8 @@ function buildPackForSlice(
       programCodes,
       subject_ar,
       subject_fr,
+      paymentMode_ar,
+      paymentMode_fr,
     },
   });
 

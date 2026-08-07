@@ -7,6 +7,8 @@ import {
   calculatePrimePoste,
   isMarriedForAllowances,
   isSingleForAllowances,
+  resolvePayIndices,
+  type CategoryScaleRow,
   type Filiere,
   type PayslipCalcResult,
 } from '@paie/shared';
@@ -39,11 +41,14 @@ export interface WorkerCalcRow {
   status_code?: string | null;
   career_state?: string | null;
   category_no: number | null;
+  echelon: number | null;
   echelon_index: number | null;
   base_index: number | null;
   poste_superieur_index: number | null;
   grade_name_ar: string | null;
   bank_account_enc?: string | null;
+  /** Joined scale row when available (for NULL career index fallback). */
+  scale?: CategoryScaleRow | null;
 }
 
 export interface SlipAdj {
@@ -63,14 +68,8 @@ export function marriedOf(marital: string | null | undefined): boolean {
   return isMarriedForAllowances(marital);
 }
 
-export async function loadWorkerForCalc(employeeId: string): Promise<WorkerCalcRow | null> {
-  const rows = await queryAll<WorkerCalcRow>(
-    `SELECT e.id, e.children_count, e.children_over_10, e.spouse_unemployed, e.filiere_code,
-            e.employment_type, e.marital_status, e.is_handicapped, e.bank_account_enc,
-            e.status_code, e.career_state,
-            pm.code AS payment_method_code,
-            c.category_no, c.echelon_index, c.base_index, c.poste_superieur_index,
-            g.name_ar AS grade_name_ar
+/** SQL fragment: current career + grade + payment + category scale for calc. */
+export const WORKER_CALC_FROM_SQL = `
      FROM employees e
      LEFT JOIN employee_career c ON c.id = (
        SELECT c2.id FROM employee_career c2
@@ -80,10 +79,88 @@ export async function loadWorkerForCalc(employeeId: string): Promise<WorkerCalcR
      )
      LEFT JOIN ref_grade g ON g.id = c.grade_id AND g.is_deleted=0
      LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
+     LEFT JOIN ref_category_scale s ON s.category_no = c.category_no AND s.is_deleted=0`;
+
+export const WORKER_CALC_SELECT_SQL = `
+SELECT e.id, e.children_count, e.children_over_10, e.spouse_unemployed, e.filiere_code,
+       e.employment_type, e.marital_status, e.is_handicapped, e.bank_account_enc,
+       e.status_code, e.career_state,
+       pm.code AS payment_method_code,
+       c.category_no, c.echelon, c.echelon_index, c.base_index, c.poste_superieur_index,
+       g.name_ar AS grade_name_ar,
+       s.base_index AS scale_base_index,
+       s.e1 AS scale_e1, s.e2 AS scale_e2, s.e3 AS scale_e3, s.e4 AS scale_e4,
+       s.e5 AS scale_e5, s.e6 AS scale_e6, s.e7 AS scale_e7, s.e8 AS scale_e8,
+       s.e9 AS scale_e9, s.e10 AS scale_e10, s.e11 AS scale_e11, s.e12 AS scale_e12
+`;
+
+type WorkerCalcSqlRow = Omit<WorkerCalcRow, 'scale'> & {
+  scale_base_index?: number | null;
+  scale_e1?: number | null;
+  scale_e2?: number | null;
+  scale_e3?: number | null;
+  scale_e4?: number | null;
+  scale_e5?: number | null;
+  scale_e6?: number | null;
+  scale_e7?: number | null;
+  scale_e8?: number | null;
+  scale_e9?: number | null;
+  scale_e10?: number | null;
+  scale_e11?: number | null;
+  scale_e12?: number | null;
+};
+
+export function mapWorkerCalcRow(row: WorkerCalcSqlRow): WorkerCalcRow {
+  const scale: CategoryScaleRow | null =
+    row.category_no != null && row.scale_base_index != null
+      ? {
+          category_no: Number(row.category_no),
+          base_index: Number(row.scale_base_index),
+          e1: row.scale_e1 ?? null,
+          e2: row.scale_e2 ?? null,
+          e3: row.scale_e3 ?? null,
+          e4: row.scale_e4 ?? null,
+          e5: row.scale_e5 ?? null,
+          e6: row.scale_e6 ?? null,
+          e7: row.scale_e7 ?? null,
+          e8: row.scale_e8 ?? null,
+          e9: row.scale_e9 ?? null,
+          e10: row.scale_e10 ?? null,
+          e11: row.scale_e11 ?? null,
+          e12: row.scale_e12 ?? null,
+        }
+      : null;
+  return {
+    id: row.id,
+    children_count: row.children_count,
+    children_over_10: row.children_over_10,
+    spouse_unemployed: row.spouse_unemployed,
+    filiere_code: row.filiere_code,
+    employment_type: row.employment_type,
+    payment_method_code: row.payment_method_code,
+    marital_status: row.marital_status,
+    is_handicapped: row.is_handicapped,
+    status_code: row.status_code,
+    career_state: row.career_state,
+    category_no: row.category_no,
+    echelon: row.echelon ?? null,
+    echelon_index: row.echelon_index,
+    base_index: row.base_index,
+    poste_superieur_index: row.poste_superieur_index,
+    grade_name_ar: row.grade_name_ar,
+    bank_account_enc: row.bank_account_enc,
+    scale,
+  };
+}
+
+export async function loadWorkerForCalc(employeeId: string): Promise<WorkerCalcRow | null> {
+  const rows = await queryAll<WorkerCalcSqlRow>(
+    `${WORKER_CALC_SELECT_SQL}
+     ${WORKER_CALC_FROM_SQL}
      WHERE e.id=? AND e.is_deleted=0`,
     [employeeId],
   );
-  return rows[0] ?? null;
+  return rows[0] ? mapWorkerCalcRow(rows[0]) : null;
 }
 
 export function calcForWorker(
@@ -92,9 +169,26 @@ export function calcForWorker(
   extras?: { rendementMensuel?: number; valeurPoint?: number },
 ): PayslipCalcResult {
   const married = isMarriedForAllowances(w.marital_status);
+  const indices = resolvePayIndices(
+    {
+      base_index: w.base_index,
+      echelon_index: w.echelon_index,
+      category_no: w.category_no,
+      echelon: w.echelon,
+    },
+    w.scale,
+  );
+  if (indices.usedHardcodedFallback && typeof console !== 'undefined') {
+    console.warn(
+      '[payroll] missing career indices; using hardcoded fallback',
+      w.id,
+      w.category_no,
+      w.echelon,
+    );
+  }
   return calculatePayslipReference({
-    pointCategorie: Number(w.base_index ?? 498),
-    pointEchelon: Number(w.echelon_index ?? 25),
+    pointCategorie: indices.pointCategorie,
+    pointEchelon: indices.pointEchelon,
     categoryNo: Number(w.category_no ?? 11),
     filiere: filiereOf(w.filiere_code),
     childrenCount: Number(w.children_count ?? 0),
@@ -140,8 +234,9 @@ export async function persistPayslipCalc(
   adj: SlipAdj,
   now = new Date().toISOString(),
 ): Promise<string> {
+  // UNIQUE(run_id, employee_id) applies even to soft-deleted rows — reuse that row.
   const existing = await queryAll<{ id: string }>(
-    `SELECT id FROM payslips WHERE run_id=? AND employee_id=? AND is_deleted=0 LIMIT 1`,
+    `SELECT id FROM payslips WHERE run_id=? AND employee_id=? ORDER BY is_deleted ASC LIMIT 1`,
     [runId, employeeId],
   );
   let slipId = existing[0]?.id;
@@ -175,7 +270,8 @@ export async function persistPayslipCalc(
   } else {
     await runSql(
       `UPDATE payslips SET base_salary_enc=?, iep_enc=?, gross_enc=?, ss_enc=?, taxable_enc=?, irg_enc=?, net_enc=?,
-        absence_days=?, mutuelle_da=?, oeuvre_social_da=?, other_deduction_da=?, updated_at=?, is_synced=0
+        absence_days=?, mutuelle_da=?, oeuvre_social_da=?, other_deduction_da=?,
+        updated_at=?, is_deleted=0, is_synced=0
        WHERE id=?`,
       [
         await encodeFieldValue(calc.sb),

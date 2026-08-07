@@ -1,8 +1,17 @@
 /**
- * Encode/decode sensitive DB fields: prefer AES-GCM `v1.` via keyring; fall back to `dev:`.
+ * Encode/decode sensitive DB fields.
+ * Mode off (default): plaintext in `*_enc` columns.
+ * Mode on: AES-GCM `v1.` via keyring (no `dev:` fallback when writing).
  */
-import { decodeDevField, decryptField, encryptField, isV1Ciphertext } from '@paie/shared';
+import {
+  decodeDevField,
+  decryptField,
+  encryptField,
+  isDevCiphertext,
+  isV1Ciphertext,
+} from '@paie/shared';
 import { resolveE2eeAesKey, resolveE2eeAesKeyCandidates } from '../secrets/keyring';
+import { isLocalFieldCryptoEnabled } from './localFieldCryptoMode';
 
 const DECRYPT_FAIL_PLACEHOLDER = '••••';
 
@@ -10,12 +19,57 @@ function encodeDevFallback(plain: string): string {
   return `dev:${btoa(plain)}`;
 }
 
+/** Extract plaintext from plain / `dev:` / `v1.` (needs key for v1). */
+export async function toPlainFieldValue(enc: string | null | undefined): Promise<string | null> {
+  if (enc == null || enc === '') return null;
+  if (isV1Ciphertext(enc)) {
+    const keys = await resolveE2eeAesKeyCandidates();
+    if (keys.length === 0) return null;
+    for (const key of keys) {
+      try {
+        return await decryptField(enc, key);
+      } catch {
+        /* try next */
+      }
+    }
+    return null;
+  }
+  if (isDevCiphertext(enc)) {
+    const plain = decodeDevField(enc);
+    return plain === '' ? null : plain;
+  }
+  return enc;
+}
+
 /** Persist a numeric/string amount (payslip lines, nets, …). */
 export async function encodeFieldValue(plain: string | number): Promise<string> {
   const text = String(plain);
+  const enabled = await isLocalFieldCryptoEnabled();
+  if (!enabled) return text;
   const key = await resolveE2eeAesKey();
-  if (key) return encryptField(text, key);
-  return encodeDevFallback(text);
+  if (!key) {
+    throw new Error(
+      'Local field encryption is on but E2EE key is unavailable (keyring / VITE_OJOR_E2EE_MASTER_KEY_HEX)',
+    );
+  }
+  return encryptField(text, key);
+}
+
+/**
+ * Encode a known-plain value into the target local mode (used by migrator / pull normalize).
+ */
+export async function encodePlainForLocalMode(
+  plain: string,
+  enabled: boolean,
+): Promise<string> {
+  if (!enabled) return plain;
+  const key = await resolveE2eeAesKey();
+  if (!key) {
+    throw new Error(
+      'Local field encryption is on but E2EE key is unavailable (keyring / VITE_OJOR_E2EE_MASTER_KEY_HEX)',
+    );
+  }
+  return encryptField(plain, key);
 }
 
 /**
@@ -66,7 +120,7 @@ export async function testE2eeRoundTrip(
 }
 
 /**
- * Sync display helper for grids: `dev:` and plaintext only.
+ * Sync display helper for grids: plaintext, `dev:`, and non-crypto.
  * `v1.` values should be decoded via `decodeFieldValue` when loading rows.
  */
 export function decodeDev(enc: string | null): string {

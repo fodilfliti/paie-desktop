@@ -149,8 +149,8 @@ export function printPaperHintText(locale: PrintLocale, kind: PrintPageKind): st
 
   if (kind === 'a3-landscape') {
     return fr
-      ? `Impression : choisir A3 + Paysage (${marginNote}).`
-      : `للطباعة: اختر A3 وأفقي (${marginNote}).`;
+      ? `Impression : papier continu Trésor / A3 + Paysage (${marginNote}).`
+      : `للطباعة: ورق مستمر للخزينة / A3 وأفقي (${marginNote}).`;
   }
   if (kind === 'a4-landscape') {
     return fr

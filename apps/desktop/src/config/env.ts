@@ -2,6 +2,7 @@ import {
   allowsUiModeOverride,
   isCloudSyncEnabled,
   parseDeployMode,
+  parseLocalFieldCrypto,
   shouldQueueOutbox,
   type DeployMode,
 } from '@paie/shared';
@@ -27,6 +28,11 @@ export interface DesktopBootstrapConfig {
   allowModeOverrideInUi: boolean;
   /** Show migrate / legacy pull (dev, flag, or hidden super). */
   showAdvancedTools: boolean;
+  /**
+   * Seed for `app_settings.local_field_crypto` when missing (default false = plaintext).
+   * Env: `VITE_OJOR_LOCAL_FIELD_CRYPTO=0|1`. CLI: `--encrypt-local`.
+   */
+  localFieldCrypto: boolean;
   /** Derived helpers */
   queueOutbox: boolean;
   cloudSyncEnabled: boolean;
@@ -61,6 +67,7 @@ export function loadDesktopBootstrapConfig(): DesktopBootstrapConfig {
     syncAuto: boolEnv('VITE_OJOR_SYNC_AUTO', false),
     allowModeOverrideInUi,
     showAdvancedTools: boolEnv('VITE_OJOR_SHOW_ADVANCED_TOOLS', false),
+    localFieldCrypto: parseLocalFieldCrypto(env('VITE_OJOR_LOCAL_FIELD_CRYPTO'), false),
     queueOutbox: shouldQueueOutbox(deployMode),
     cloudSyncEnabled: isCloudSyncEnabled(deployMode),
   };

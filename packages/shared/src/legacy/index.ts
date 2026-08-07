@@ -9,4 +9,5 @@ export * from './mapDependent';
 export * from './mapCareerEvents';
 export * from './mapPayslip';
 export * from './repairCareerImport';
+export * from './healCareerIndices';
 export * from './applyBatch';

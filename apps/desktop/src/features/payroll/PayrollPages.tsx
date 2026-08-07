@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -45,8 +45,11 @@ import {
   decodeFieldValue,
   loadRendementMensuel,
   loadWorkerForCalc,
+  mapWorkerCalcRow,
   parseDa,
   persistPayslipCalc,
+  WORKER_CALC_FROM_SQL,
+  WORKER_CALC_SELECT_SQL,
   type SlipAdj,
 } from './payrollCalc';
 import { matchesWorkerSearch } from '../../lib/workerSearch';
@@ -112,12 +115,16 @@ export function PayrollPage() {
   /** Local jours edits before batch recalc */
   const [joursDraft, setJoursDraft] = useState<Record<string, number>>({});
   const [search, setSearch] = useState('');
+  /** Defer list filter so typing in search stays responsive on large months. */
+  const deferredSearch = useDeferredValue(search);
   const [joursDirty, setJoursDirty] = useState(false);
+  const [calcBusy, setCalcBusy] = useState(false);
   const [listScope, setListScope] = useState<PayrollListScope>(DEFAULT_PAYROLL_SCOPE);
   const [addOpen, setAddOpen] = useState(false);
   const [addCandidates, setAddCandidates] = useState<AddCandidate[]>([]);
   const [addSelected, setAddSelected] = useState<Record<string, boolean>>({});
   const [addSearch, setAddSearch] = useState('');
+  const deferredAddSearch = useDeferredValue(addSearch);
   const [addBusy, setAddBusy] = useState(false);
   const [removeSlipId, setRemoveSlipId] = useState<string | null>(null);
 
@@ -191,19 +198,30 @@ export function PayrollPage() {
   const prevRun = chronoIdx > 0 ? chrono[chronoIdx - 1] : null;
   const nextRun = chronoIdx >= 0 && chronoIdx < chrono.length - 1 ? chrono[chronoIdx + 1] : null;
 
-  const scopedSlips = filterByPayrollScope(slips, listScope);
-  const focusedSlips = focusWorkerId
-    ? scopedSlips.filter((s) => s.employee_id === focusWorkerId)
-    : scopedSlips;
-  const displaySlips = focusedSlips.filter((s) =>
-    matchesWorkerSearch(
-      search,
-      s.matricule,
-      s.last_name_ar,
-      s.first_name_ar,
-      s.last_name_fr,
-      s.first_name_fr,
-    ),
+  const scopedSlips = useMemo(
+    () => filterByPayrollScope(slips, listScope),
+    [slips, listScope],
+  );
+  const focusedSlips = useMemo(
+    () =>
+      focusWorkerId
+        ? scopedSlips.filter((s) => s.employee_id === focusWorkerId)
+        : scopedSlips,
+    [scopedSlips, focusWorkerId],
+  );
+  const displaySlips = useMemo(
+    () =>
+      focusedSlips.filter((s) =>
+        matchesWorkerSearch(
+          deferredSearch,
+          s.matricule,
+          s.last_name_ar,
+          s.first_name_ar,
+          s.last_name_fr,
+          s.first_name_fr,
+        ),
+      ),
+    [focusedSlips, deferredSearch],
   );
 
   const viewYear = current?.year ?? newYear;
@@ -342,80 +360,110 @@ export function PayrollPage() {
     if (entries.length === 0) return;
     const now = new Date().toISOString();
     for (const [slipId, days] of entries) {
-      await runSql(`UPDATE payslips SET absence_days=?, updated_at=? WHERE id=? AND is_deleted=0`, [
-        Math.max(0, days),
-        now,
-        slipId,
-      ]);
+      await runSql(
+        `UPDATE payslips SET absence_days=?, updated_at=?, is_synced=0 WHERE id=? AND is_deleted=0`,
+        [Math.max(0, days), now, slipId],
+      );
+      scheduleAfterMutation('payslips', slipId);
     }
   }
 
+  async function loadAdjForEmployee(employeeId: string): Promise<SlipAdj> {
+    const existingAdj = await queryAll<SlipAdj>(
+      `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da
+       FROM payslips WHERE run_id=? AND employee_id=? ORDER BY is_deleted ASC LIMIT 1`,
+      [runId, employeeId],
+    );
+    return {
+      absence_days: parseDa(existingAdj[0]?.absence_days),
+      mutuelle_da: parseDa(existingAdj[0]?.mutuelle_da),
+      oeuvre_social_da: parseDa(existingAdj[0]?.oeuvre_social_da),
+      other_deduction_da: parseDa(existingAdj[0]?.other_deduction_da),
+    };
+  }
+
+  /** Recalc one employee already on the month (after jours / focused updates). */
+  async function recalcEmployeeSlip(
+    employeeId: string,
+    year: number,
+    month: number,
+    now: string,
+  ): Promise<boolean> {
+    const worker = await loadWorkerForCalc(employeeId);
+    if (!worker || !isActiveForPayroll(worker)) return false;
+    const adj = await loadAdjForEmployee(employeeId);
+    const rend = await loadRendementMensuel(employeeId, year, month);
+    const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+    await persistPayslipCalc(runId, employeeId, calc, adj, now);
+    return true;
+  }
+
   async function calculateDraft() {
-    if (!canCalc || !runId || !current || immutable) return;
+    if (!canCalc || !runId || !current || immutable || calcBusy) return;
     if (current.status !== 'draft' && current.status !== 'calculated') {
       flash(t('payroll.calcDraftOnly'), 'error');
       return;
     }
-    await flushJoursDrafts();
-    const workersRaw = await queryAll<{
-      id: string;
-      children_count: number | null;
-      children_over_10: number | null;
-      spouse_unemployed: number | null;
-      filiere_code: string | null;
-      employment_type: string | null;
-      payment_method_code: string | null;
-      marital_status: string | null;
-      is_handicapped: number | null;
-      status_code: string | null;
-      career_state: string | null;
-      category_no: number | null;
-      echelon_index: number | null;
-      base_index: number | null;
-      poste_superieur_index: number | null;
-      grade_name_ar: string | null;
-    }>(
-      `SELECT e.id, e.children_count, e.children_over_10, e.spouse_unemployed, e.filiere_code,
-              e.employment_type, e.marital_status, e.is_handicapped, e.status_code, e.career_state,
-              pm.code AS payment_method_code,
-              c.category_no, c.echelon_index, c.base_index, c.poste_superieur_index,
-              g.name_ar AS grade_name_ar
-       FROM employees e
-       LEFT JOIN employee_career c ON c.id = (
-         SELECT c2.id FROM employee_career c2
-         WHERE c2.employee_id = e.id AND c2.is_deleted=0 AND c2.effective_to IS NULL
-         ORDER BY c2.updated_at DESC
-         LIMIT 1
-       )
-       LEFT JOIN ref_grade g ON g.id = c.grade_id AND g.is_deleted=0
-       LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
-       WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'`,
-    );
-    const workers = filterByPayrollScope(workersRaw.filter(isActiveForPayroll), listScope);
-    const now = new Date().toISOString();
-    for (const w of workers) {
-      const existingAdj = await queryAll<SlipAdj>(
-        `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da
-         FROM payslips WHERE run_id=? AND employee_id=? AND is_deleted=0 LIMIT 1`,
-        [runId, w.id],
-      );
-      const adj: SlipAdj = {
-        absence_days: parseDa(existingAdj[0]?.absence_days),
-        mutuelle_da: parseDa(existingAdj[0]?.mutuelle_da),
-        oeuvre_social_da: parseDa(existingAdj[0]?.oeuvre_social_da),
-        other_deduction_da: parseDa(existingAdj[0]?.other_deduction_da),
-      };
-      const rend = await loadRendementMensuel(w.id, current.year, current.month);
-      const calc = calcForWorker(w, adj, { rendementMensuel: rend });
-      await persistPayslipCalc(runId, w.id, calc, adj, now);
+    setCalcBusy(true);
+    // Let the busy label paint before heavy DB/crypto work.
+    await new Promise<void>((r) => setTimeout(r, 0));
+    try {
+      const dirtySlipIds = Object.keys(joursDraft);
+      const wasJoursRecalc = dirtySlipIds.length > 0;
+      await flushJoursDrafts();
+      const now = new Date().toISOString();
+
+      if (wasJoursRecalc) {
+        // Only recalculate slips whose absence days changed — not the whole roster.
+        let n = 0;
+        for (const slipId of dirtySlipIds) {
+          const slip = slips.find((s) => s.id === slipId);
+          if (!slip) continue;
+          if (await recalcEmployeeSlip(slip.employee_id, current.year, current.month, now)) {
+            n += 1;
+          }
+        }
+        if (current.status === 'draft') {
+          await runSql(`UPDATE payroll_runs SET status='calculated', updated_at=? WHERE id=?`, [
+            now,
+            runId,
+          ]);
+          await reloadRuns();
+        }
+        await reloadSlips(runId);
+        flash(
+          n > 0 ? t('payroll.recalcAfterJoursDone') : t('payroll.recalcAfterJoursNone'),
+          n > 0 ? 'ok' : 'error',
+        );
+        return;
+      }
+
+      const workersRaw = (
+        await queryAll(
+          `${WORKER_CALC_SELECT_SQL}
+           ${WORKER_CALC_FROM_SQL}
+           WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'`,
+        )
+      ).map(mapWorkerCalcRow);
+      const workers = filterByPayrollScope(workersRaw.filter(isActiveForPayroll), listScope);
+      for (const w of workers) {
+        const adj = await loadAdjForEmployee(w.id);
+        const rend = await loadRendementMensuel(w.id, current.year, current.month);
+        const calc = calcForWorker(w, adj, { rendementMensuel: rend });
+        await persistPayslipCalc(runId, w.id, calc, adj, now);
+      }
+      await runSql(`UPDATE payroll_runs SET status='calculated', updated_at=? WHERE id=?`, [
+        now,
+        runId,
+      ]);
+      await reloadRuns();
+      await reloadSlips(runId);
+      flash(t('payroll.calculated'));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setCalcBusy(false);
     }
-    await runSql(`UPDATE payroll_runs SET status='calculated', updated_at=? WHERE id=?`, [
-      now,
-      runId,
-    ]);
-    await reloadRuns();
-    await reloadSlips(runId);
-    flash(joursDirty ? t('payroll.recalcAfterJoursDone') : t('payroll.calculated'));
   }
 
   async function saveJoursOnly() {
@@ -466,7 +514,7 @@ export function PayrollPage() {
     () =>
       addCandidates.filter((c) =>
         matchesWorkerSearch(
-          addSearch,
+          deferredAddSearch,
           c.matricule,
           c.last_name_ar,
           c.first_name_ar,
@@ -474,7 +522,7 @@ export function PayrollPage() {
           c.first_name_fr,
         ),
       ),
-    [addCandidates, addSearch],
+    [addCandidates, deferredAddSearch],
   );
 
   const addSelectedCount = Object.values(addSelected).filter(Boolean).length;
@@ -746,10 +794,14 @@ export function PayrollPage() {
               <CommandSep />
               <Button
                 variant="primary"
-                disabled={immutable || !runId || !current}
+                disabled={immutable || !runId || !current || calcBusy}
                 onClick={() => void calculateDraft()}
               >
-                {joursDirty ? t('payroll.recalcAfterJours') : t('payroll.calculate')}
+                {calcBusy
+                  ? t('common.loading')
+                  : joursDirty
+                    ? t('payroll.recalcAfterJours')
+                    : t('payroll.calculate')}
               </Button>
               <Button
                 variant="successOutline"
@@ -831,10 +883,10 @@ export function PayrollPage() {
             <>
               <Button
                 variant="primary"
-                disabled={!runId}
+                disabled={!runId || calcBusy}
                 onClick={() => void calculateDraft()}
               >
-                {t('payroll.calculate')}
+                {calcBusy ? t('common.loading') : t('payroll.calculate')}
               </Button>
               <Button
                 variant="successOutline"

@@ -69,6 +69,9 @@ export interface PaieListPackMeta {
   programCodes?: string;
   subject_ar?: string;
   subject_fr?: string;
+  /** Channel label (CCP / Trésor / Bancaire) — distinct from per-bank institution. */
+  paymentMode_ar?: string;
+  paymentMode_fr?: string;
 }
 
 export interface PaieListDocument {
@@ -177,10 +180,13 @@ function buildPage(
     bankLabel_ar: string;
     bankLabel_fr: string;
     pack?: PaieListPackMeta;
+    /** 0-based start for continuous line numbers across chunked pages. */
+    lineNoOffset?: number;
   },
 ): PaieListDocument | null {
   if (slips.length === 0) return null;
 
+  const lineBase = opts.lineNoOffset ?? 0;
   let rows: PaieListRow[];
   if (opts.variant === 'global') {
     const totals = sumRows(slips.map((s, i) => rowFromSlip(s, i + 1)));
@@ -205,11 +211,13 @@ function buildPage(
       },
     ];
   } else {
-    rows = slips.map((s, i) => rowFromSlip(s, i + 1));
+    rows = slips.map((s, i) => rowFromSlip(s, lineBase + i + 1));
   }
 
   const totals = sumRows(
-    opts.variant === 'global' ? rows : slips.map((s, i) => rowFromSlip(s, i + 1)),
+    opts.variant === 'global'
+      ? rows
+      : slips.map((s, i) => rowFromSlip(s, lineBase + i + 1)),
   );
   const empAr =
     opts.workerKind === 'contractuel'
@@ -251,6 +259,21 @@ function buildPage(
   };
 }
 
+/**
+ * Tractor / CCP-style list: max workers per printed page.
+ * Confirmed from Tlemcen sample (بيان الراتب): 15 rows + page total footer.
+ */
+export const PAIE_LIST_ROWS_PER_PAGE = 15;
+
+function chunkSlips<T>(items: T[], size: number): T[][] {
+  if (items.length === 0) return [];
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    out.push(items.slice(i, i + size));
+  }
+  return out;
+}
+
 function groupAndBuild(
   slips: PaieListSlipInput[],
   opts: {
@@ -279,13 +302,24 @@ function groupAndBuild(
     for (const key of keys) {
       const group = byBank.get(key)!;
       const labels = bankLabels(group[0]!);
-      const doc = buildPage(group, {
-        ...opts,
-        workerKind: kind,
-        bankLabel_ar: labels.ar,
-        bankLabel_fr: labels.fr,
-      });
-      if (doc) out.push(doc);
+      // Employee list: paginate 15/page with per-page totals (CCP / banks / Trésor).
+      // Global aggregate stays one row per bank — no chunk.
+      const chunks =
+        opts.variant === 'employee'
+          ? chunkSlips(group, PAIE_LIST_ROWS_PER_PAGE)
+          : [group];
+      let lineNoOffset = 0;
+      for (const chunk of chunks) {
+        const doc = buildPage(chunk, {
+          ...opts,
+          workerKind: kind,
+          bankLabel_ar: labels.ar,
+          bankLabel_fr: labels.fr,
+          lineNoOffset,
+        });
+        if (doc) out.push(doc);
+        lineNoOffset += chunk.length;
+      }
     }
   }
   return out;
@@ -311,7 +345,7 @@ function baseOpts(opts: {
   };
 }
 
-/** Employee list pages (r_paie_tresor) — one page per bank × tit/cont. */
+/** Employee list pages (r_paie_tresor) — bank × tit/cont, max 15 workers/page. */
 export function buildPaieListDocuments(opts: {
   slips: PaieListSlipInput[];
   year: number;

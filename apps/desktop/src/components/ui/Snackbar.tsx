@@ -3,7 +3,9 @@ import {
   useCallback,
   useContext,
   useEffect,
+  useRef,
   useState,
+  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from 'react';
 
@@ -22,7 +24,9 @@ interface FlashApi {
 
 const FlashContext = createContext<FlashApi | null>(null);
 
-const SUCCESS_MS = 4000;
+/** All tones auto-clear so sticky sync errors do not block later messages. */
+const AUTO_DISMISS_MS = 4000;
+const SWIPE_DISMISS_PX = 48;
 
 /** Windows-style snackbar above the status bar. */
 export function Snackbar({
@@ -35,21 +39,73 @@ export function Snackbar({
   onDismiss: () => void;
 }) {
   const isError = tone === 'error';
+  const startY = useRef<number | null>(null);
+  const [offsetY, setOffsetY] = useState(0);
+  const [dragging, setDragging] = useState(false);
+
+  function onPointerDown(e: ReactPointerEvent<HTMLDivElement>) {
+    startY.current = e.clientY;
+    setDragging(true);
+    e.currentTarget.setPointerCapture(e.pointerId);
+  }
+
+  function onPointerMove(e: ReactPointerEvent<HTMLDivElement>) {
+    if (startY.current == null) return;
+    const dy = Math.max(0, e.clientY - startY.current);
+    setOffsetY(dy);
+  }
+
+  function endDrag(e: ReactPointerEvent<HTMLDivElement>) {
+    if (startY.current == null) return;
+    const dy = Math.max(0, e.clientY - startY.current);
+    startY.current = null;
+    setDragging(false);
+    if (dy >= SWIPE_DISMISS_PX) {
+      setOffsetY(0);
+      onDismiss();
+      return;
+    }
+    setOffsetY(0);
+  }
+
   return (
     <div
       role={isError ? 'alert' : 'status'}
-      className={`pointer-events-auto flex max-w-lg items-start gap-2 border px-3 py-2 text-xs shadow-menu ${
+      tabIndex={0}
+      onClick={onDismiss}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' || e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          onDismiss();
+        }
+      }}
+      onPointerDown={onPointerDown}
+      onPointerMove={onPointerMove}
+      onPointerUp={endDrag}
+      onPointerCancel={endDrag}
+      style={{
+        transform: offsetY ? `translateY(${offsetY}px)` : undefined,
+        opacity: offsetY ? Math.max(0.35, 1 - offsetY / 120) : undefined,
+        transition: dragging ? 'none' : 'transform 120ms ease, opacity 120ms ease',
+        touchAction: 'none',
+        cursor: 'pointer',
+      }}
+      className={`pointer-events-auto flex max-w-lg select-none items-start gap-2 border px-3 py-2 text-xs shadow-menu ${
         isError
           ? 'border-[var(--danger)] bg-[var(--danger-soft)] text-danger'
           : 'border-[var(--success)] bg-[var(--success-soft)] text-success'
       }`}
+      title="Dismiss"
     >
       <p className="min-w-0 flex-1 font-semibold leading-snug">{text}</p>
       <button
         type="button"
         className="shrink-0 px-1 text-[11px] font-bold opacity-70 hover:opacity-100"
         aria-label="Dismiss"
-        onClick={onDismiss}
+        onClick={(e) => {
+          e.stopPropagation();
+          onDismiss();
+        }}
       >
         ×
       </button>
@@ -67,8 +123,8 @@ export function FlashProvider({ children }: { children: ReactNode }) {
   }, []);
 
   useEffect(() => {
-    if (!msg || msg.tone === 'error') return;
-    const timer = window.setTimeout(clear, SUCCESS_MS);
+    if (!msg) return;
+    const timer = window.setTimeout(clear, AUTO_DISMISS_MS);
     return () => window.clearTimeout(timer);
   }, [msg, clear]);
 
@@ -77,7 +133,7 @@ export function FlashProvider({ children }: { children: ReactNode }) {
       {children}
       {msg && (
         <div className="pointer-events-none fixed inset-x-0 bottom-[calc(var(--status-h)+0.5rem)] z-[60] flex justify-center px-3">
-          <Snackbar text={msg.text} tone={msg.tone} onDismiss={clear} />
+          <Snackbar key={msg.id} text={msg.text} tone={msg.tone} onDismiss={clear} />
         </div>
       )}
     </FlashContext.Provider>

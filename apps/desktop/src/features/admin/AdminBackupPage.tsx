@@ -37,6 +37,10 @@ export function AdminBackupPage() {
   const [factoryOpen, setFactoryOpen] = useState(false);
   const [migrateBusy, setMigrateBusy] = useState(false);
   const [e2eeTestBusy, setE2eeTestBusy] = useState(false);
+  const [fieldCryptoOn, setFieldCryptoOn] = useState(false);
+  const [fieldCryptoMismatch, setFieldCryptoMismatch] = useState(false);
+  const [fieldCryptoConfirm, setFieldCryptoConfirm] = useState<null | boolean>(null);
+  const [fieldCryptoProgress, setFieldCryptoProgress] = useState('');
   const [keyringInfo, setKeyringInfo] = useState('');
   const [settings, setSettings] = useState<BackupSettings>(() => loadBackupSettings());
   const [probe, setProbe] = useState<BackupProbe>({ documents: null, drives: [] });
@@ -44,6 +48,22 @@ export function AdminBackupPage() {
   useEffect(() => {
     void probeBackupTargets().then(setProbe).catch(() => {});
   }, []);
+
+  async function refreshFieldCryptoStatus() {
+    if (!isHiddenSuper) return;
+    try {
+      const { describeLocalFieldCryptoHealth } = await import('../../crypto/migrateFieldCrypto');
+      const h = await describeLocalFieldCryptoHealth();
+      setFieldCryptoOn(h.enabled);
+      setFieldCryptoMismatch(h.mismatchedSample);
+    } catch {
+      /* ignore */
+    }
+  }
+
+  useEffect(() => {
+    void refreshFieldCryptoStatus();
+  }, [isHiddenSuper]);
 
   useEffect(() => {
     if (!isHiddenSuper) {
@@ -195,10 +215,63 @@ export function AdminBackupPage() {
     if (!isHiddenSuper) return;
     setMigrateBusy(true);
     try {
-      const { migrateDevFieldsToV1 } = await import('../../crypto/migrateFieldCrypto');
-      const n = await migrateDevFieldsToV1();
-      setMsg(t('admin.migrateE2eeOk', { count: n }));
+      const { setLocalFieldCrypto } = await import('../../crypto/migrateFieldCrypto');
+      const result = await setLocalFieldCrypto(true, {
+        onProgress: (p) =>
+          setFieldCryptoProgress(`${p.table}: ${p.processed} (${p.updated} rows)`),
+      });
+      setMsg(t('admin.migrateE2eeOk', { count: result.cellsUpdated }));
       setMsgTone('ok');
+      setFieldCryptoOn(true);
+      setFieldCryptoMismatch(false);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setMigrateBusy(false);
+      setFieldCryptoProgress('');
+    }
+  }
+
+  async function onConfirmFieldCryptoSwitch() {
+    if (!isHiddenSuper || fieldCryptoConfirm == null) return;
+    const enabled = fieldCryptoConfirm;
+    setFieldCryptoConfirm(null);
+    setMigrateBusy(true);
+    setFieldCryptoProgress('');
+    try {
+      const { setLocalFieldCrypto } = await import('../../crypto/migrateFieldCrypto');
+      const result = await setLocalFieldCrypto(enabled, {
+        onProgress: (p) =>
+          setFieldCryptoProgress(`${p.table}: ${p.processed} (${p.updated} rows)`),
+      });
+      setFieldCryptoOn(enabled);
+      setFieldCryptoMismatch(false);
+      setMsg(
+        t(enabled ? 'admin.fieldCryptoEnabledOk' : 'admin.fieldCryptoDisabledOk', {
+          count: result.cellsUpdated,
+        }),
+      );
+      setMsgTone('ok');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setMigrateBusy(false);
+      setFieldCryptoProgress('');
+      void refreshFieldCryptoStatus();
+    }
+  }
+
+  async function onHealFieldCrypto() {
+    if (!isHiddenSuper) return;
+    setMigrateBusy(true);
+    try {
+      const { healLocalFieldCryptoAfterRestore } = await import('../../crypto/migrateFieldCrypto');
+      const n = await healLocalFieldCryptoAfterRestore();
+      setMsg(t('admin.fieldCryptoHealOk', { count: n }));
+      setMsgTone('ok');
+      await refreshFieldCryptoStatus();
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
       setMsgTone('error');
@@ -354,6 +427,42 @@ export function AdminBackupPage() {
               {keyringInfo ? (
                 <p className="mt-1 text-[11px] font-medium text-admin-600">{keyringInfo}</p>
               ) : null}
+              <div className="mt-3 border-t border-desk pt-2">
+                <h3 className="mb-1 font-semibold">{t('admin.fieldCryptoTitle')}</h3>
+                <p className="mb-1 text-[11px] text-ink-secondary">{t('admin.fieldCryptoHint')}</p>
+                <p className="mb-2 text-[11px] font-medium text-admin-600">
+                  {t(fieldCryptoOn ? 'admin.fieldCryptoStatusOn' : 'admin.fieldCryptoStatusOff')}
+                  {fieldCryptoMismatch ? ` · ${t('admin.fieldCryptoMismatch')}` : ''}
+                </p>
+                {fieldCryptoProgress ? (
+                  <p className="mb-2 text-[11px] text-ink-muted">{fieldCryptoProgress}</p>
+                ) : null}
+                <div className="flex flex-wrap gap-2">
+                  <Button
+                    variant={fieldCryptoOn ? 'secondary' : 'primary'}
+                    disabled={migrateBusy || fieldCryptoOn}
+                    onClick={() => setFieldCryptoConfirm(true)}
+                  >
+                    {t('admin.fieldCryptoEnable')}
+                  </Button>
+                  <Button
+                    variant={!fieldCryptoOn ? 'secondary' : 'warning'}
+                    disabled={migrateBusy || !fieldCryptoOn}
+                    onClick={() => setFieldCryptoConfirm(false)}
+                  >
+                    {t('admin.fieldCryptoDisable')}
+                  </Button>
+                  {fieldCryptoMismatch ? (
+                    <Button
+                      variant="secondary"
+                      disabled={migrateBusy}
+                      onClick={() => void onHealFieldCrypto()}
+                    >
+                      {t('admin.fieldCryptoHeal')}
+                    </Button>
+                  ) : null}
+                </div>
+              </div>
               <div className="mt-2 flex flex-wrap gap-2">
                 <Button
                   variant="secondary"
@@ -368,7 +477,7 @@ export function AdminBackupPage() {
                 <div className="mt-2">
                   <Button
                     variant="secondary"
-                    disabled={migrateBusy}
+                    disabled={migrateBusy || fieldCryptoOn}
                     onClick={() => void onMigrateFields()}
                   >
                     {t('admin.migrateE2ee')}
@@ -418,6 +527,27 @@ export function AdminBackupPage() {
         cancelLabel={t('common.cancel')}
         onCancel={() => setFactoryOpen(false)}
         onConfirm={() => void onFactoryResetConfirm()}
+      />
+
+      <ConfirmDialog
+        open={fieldCryptoConfirm != null}
+        title={
+          fieldCryptoConfirm
+            ? t('admin.fieldCryptoEnableTitle')
+            : t('admin.fieldCryptoDisableTitle')
+        }
+        message={
+          fieldCryptoConfirm
+            ? t('admin.fieldCryptoEnableBody')
+            : t('admin.fieldCryptoDisableBody')
+        }
+        danger={fieldCryptoConfirm === false}
+        confirmLabel={
+          fieldCryptoConfirm ? t('admin.fieldCryptoEnable') : t('admin.fieldCryptoDisable')
+        }
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setFieldCryptoConfirm(null)}
+        onConfirm={() => void onConfirmFieldCryptoSwitch()}
       />
     </PageFrame>
   );

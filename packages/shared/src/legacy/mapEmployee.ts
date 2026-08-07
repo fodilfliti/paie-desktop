@@ -32,6 +32,8 @@ export function personnelHashFields(row: LegacyPersonnelRow): Record<string, unk
     type_compte: row.type_compte,
     num_compte: row.num_compte,
     point_ps: row.point_ps,
+    pi: row.pi,
+    p_echelon: row.p_echelon,
     enfants: row.enfants,
     enfant_10: row.enfant_10,
     femme: row.femme,
@@ -89,6 +91,8 @@ export async function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): Pro
   const accountEnc = accountPlain ? await ctx.encodeField(accountPlain) : null;
   const categoryNo = parseIntSafe(source.cat_emp);
   const echelon = parseIntSafe(source.echelon_emp);
+  const baseIndex = parseIntSafe(source.pi);
+  const echelonIndex = parseIntSafe(source.p_echelon);
   const psPoints = parseIntSafe(source.point_ps);
   const children = parseIntSafe(source.enfants) ?? 0;
   const children10 = parseIntSafe(source.enfant_10) ?? 0;
@@ -163,7 +167,8 @@ export async function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): Pro
         poste_superieur_index, effective_from, effective_to, created_at, updated_at, is_deleted, is_synced
       ) VALUES (
         ${sqlStr(careerId)}, ${sqlStr(employeeId)}, ${sqlStr(gradeId)},
-        ${sqlNum(categoryNo)}, ${sqlNum(echelon)}, NULL, NULL, ${sqlNum(psPoints)},
+        ${sqlNum(categoryNo)}, ${sqlNum(echelon)}, ${sqlNum(baseIndex)}, ${sqlNum(echelonIndex)},
+        ${sqlNum(psPoints)},
         ${sqlStr(careerFrom)}, NULL, ${sqlStr(now)}, ${sqlStr(now)}, 0, 0
       )`,
     });
@@ -181,6 +186,7 @@ export async function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): Pro
       kind: 'exec',
       sql: `UPDATE employee_career SET
         grade_id=${sqlStr(gradeId)}, category_no=${sqlNum(categoryNo)}, echelon=${sqlNum(echelon)},
+        base_index=${sqlNum(baseIndex)}, echelon_index=${sqlNum(echelonIndex)},
         poste_superieur_index=${sqlNum(psPoints)}, updated_at=${sqlStr(now)}
       WHERE id=${sqlStr(careerMapped)}`,
     });

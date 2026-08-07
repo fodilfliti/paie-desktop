@@ -9,6 +9,8 @@ import {
   applyLegacyBundle,
   buildBankResolvers,
   dedupePaieRows,
+  type CategoryScaleRow,
+  type HealableCareerRow,
   type IdMapEntry,
   type ImportMode,
   type ImportStats,
@@ -162,6 +164,19 @@ export function LegacyImportPanel() {
                 `SELECT id, employment_type, marital_status, filiere_code, career_state, status_code
                  FROM employees WHERE is_deleted=0`,
               ),
+            loadCareersForIndexHeal: async () => {
+              const careers = await queryAll<HealableCareerRow>(
+                `SELECT id, category_no, echelon, base_index, echelon_index
+                 FROM employee_career
+                 WHERE is_deleted=0
+                   AND (base_index IS NULL OR echelon_index IS NULL)`,
+              );
+              const scales = await queryAll<CategoryScaleRow>(
+                `SELECT category_no, base_index, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12
+                 FROM ref_category_scale WHERE is_deleted=0`,
+              );
+              return { careers, scales };
+            },
           },
           pullMode,
         );

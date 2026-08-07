@@ -1,5 +1,6 @@
 /**
  * HTML for سند الإيرادات — r_cnas_global.fr3 (A4 portrait).
+ * TD R3: same geometry as standalone CNAS (210×297, margins 10 mm). Not tractor A3.
  */
 import type { CnasDocument } from './cnas';
 import { cnasLabels } from './cnasFr3';

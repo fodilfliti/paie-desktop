@@ -7,13 +7,53 @@ import {
   normalizeCareerState,
 } from '../personnel/careerState';
 import {
+  FALLBACK_BASE_INDEX,
+  resolvePayIndices,
+  type CategoryScaleRow,
+} from '../payroll/categoryScale';
+import { calculatePayslipReference, calculatePrimePoste } from '../payroll/engine';
+import {
   careerStateFromPersonnel,
+  mapEmployee,
   maritalFromPersonnel,
   statusCodeFromPersonnel,
 } from './mapEmployee';
 import { buildCareerSeparationEvents } from './mapCareerEvents';
+import { healNullCareerIndicesRows } from './healCareerIndices';
 import { repairMisimportedCareerRow } from './repairCareerImport';
 import { employmentTypeFromFiliere } from './sql';
+import type { MapContext } from './types';
+
+function mockCtx(overrides?: Partial<MapContext>): MapContext {
+  return {
+    getMappedId: () => undefined,
+    getMapHash: () => undefined,
+    resolveGradeId: (g) => (g ? `grade-${g}` : null),
+    resolveServiceId: () => null,
+    resolveBankId: () => null,
+    resolvePaymentMethodId: () => null,
+    encodeField: async (p) => `enc:${p}`,
+    nowIso: () => '2026-08-06T12:00:00.000Z',
+    ...overrides,
+  };
+}
+
+const CAT11: CategoryScaleRow = {
+  category_no: 11,
+  base_index: 698,
+  e1: 35,
+  e2: 70,
+  e3: 105,
+  e4: 140,
+  e5: 175,
+  e6: 209,
+  e7: 244,
+  e8: 279,
+  e9: 314,
+  e10: 349,
+  e11: 384,
+  e12: 419,
+};
 
 describe('career import mapping', () => {
   it('maps type_etat to career_state and filiere to employment_type', () => {
@@ -53,6 +93,165 @@ describe('career import mapping', () => {
     assert.equal(careerStateFromPersonnel(row), 'employé');
     assert.equal(statusCodeFromPersonnel(row, 'employé'), '1');
     assert.equal(maritalFromPersonnel(row), 'célibataire');
+  });
+
+  it('imports pi / p_echelon / point_ps into career indices', async () => {
+    const result = await mapEmployee(
+      {
+        id: 42,
+        code_emp: 'M42',
+        nom_emp: 'اختبار',
+        prenom_emp: 'عامل',
+        cat_emp: '11',
+        echelon_emp: '5',
+        pi: '698',
+        p_echelon: '175',
+        point_ps: '215',
+        grade_emp: 'متصرف',
+        filiere: 'administratif',
+        etat: '1',
+        type_etat: 'employé',
+      },
+      mockCtx(),
+    );
+    assert.equal(result.action, 'insert');
+    const careerSql = result.ops.find(
+      (o) => o.kind === 'exec' && o.sql.includes('INSERT INTO employee_career'),
+    );
+    assert.ok(careerSql && careerSql.kind === 'exec');
+    assert.match(careerSql.sql, /698/);
+    assert.match(careerSql.sql, /175/);
+    assert.match(careerSql.sql, /215/);
+    assert.doesNotMatch(careerSql.sql, /NULL, NULL, 215/);
+  });
+
+  it('updates base_index and echelon_index on career refresh', async () => {
+    const result = await mapEmployee(
+      {
+        id: 42,
+        code_emp: 'M42',
+        nom_emp: 'اختبار',
+        prenom_emp: 'عامل',
+        cat_emp: '11',
+        echelon_emp: '5',
+        pi: '698',
+        p_echelon: '175',
+        point_ps: '215',
+        filiere: 'administratif',
+        etat: '1',
+        type_etat: 'employé',
+      },
+      mockCtx({
+        getMappedId: (type) => (type === 'employee' || type === 'career' ? `id-${type}` : undefined),
+        getMapHash: () => 'stale-hash',
+      }),
+    );
+    assert.equal(result.action, 'update');
+    const careerSql = result.ops.find(
+      (o) => o.kind === 'exec' && o.sql.includes('UPDATE employee_career'),
+    );
+    assert.ok(careerSql && careerSql.kind === 'exec');
+    assert.match(careerSql.sql, /base_index=698/);
+    assert.match(careerSql.sql, /echelon_index=175/);
+    assert.match(careerSql.sql, /poste_superieur_index=215/);
+  });
+});
+
+describe('resolvePayIndices / scale fallbacks', () => {
+  it('uses stored indices when present', () => {
+    const r = resolvePayIndices(
+      { base_index: 698, echelon_index: 175, category_no: 11, echelon: 5 },
+      CAT11,
+    );
+    assert.equal(r.pointCategorie, 698);
+    assert.equal(r.pointEchelon, 175);
+    assert.equal(r.fromScale, false);
+    assert.equal(r.usedHardcodedFallback, false);
+  });
+
+  it('fills from scale when career indices are NULL', () => {
+    const r = resolvePayIndices(
+      { base_index: null, echelon_index: null, category_no: 11, echelon: 5 },
+      CAT11,
+    );
+    assert.equal(r.pointCategorie, 698);
+    assert.equal(r.pointEchelon, 175);
+    assert.equal(r.fromScale, true);
+    assert.equal(r.usedHardcodedFallback, false);
+  });
+
+  it('hardcoded fallback only when scale missing', () => {
+    const r = resolvePayIndices(
+      { base_index: null, echelon_index: null, category_no: null, echelon: null },
+      null,
+    );
+    assert.equal(r.pointCategorie, FALLBACK_BASE_INDEX);
+    assert.equal(r.usedHardcodedFallback, true);
+  });
+
+  it('golden pi/p_echelon/point_ps → SB/IEP/poste match Delphi factors ×45', () => {
+    const pi = 698;
+    const pEchelon = 175;
+    const pointPs = 215;
+    const indices = resolvePayIndices(
+      { base_index: pi, echelon_index: pEchelon, category_no: 11, echelon: 5 },
+      CAT11,
+    );
+    const calc = calculatePayslipReference({
+      pointCategorie: indices.pointCategorie,
+      pointEchelon: indices.pointEchelon,
+      categoryNo: 11,
+      filiere: 'administratif',
+      childrenCount: 0,
+      childrenOver10: 0,
+      married: false,
+      single: true,
+      spouseUnemployed: false,
+      isHandicapped: false,
+      primePoste: calculatePrimePoste(pointPs),
+    });
+    assert.equal(calc.sb, 698 * 45);
+    assert.equal(calc.iep, 175 * 45);
+    assert.equal(calc.primePoste, 215 * 45);
+  });
+});
+
+describe('healNullCareerIndices', () => {
+  it('fills NULL indices from scale', () => {
+    const ops = healNullCareerIndicesRows(
+      [
+        {
+          id: 'c1',
+          category_no: 11,
+          echelon: 5,
+          base_index: null,
+          echelon_index: null,
+        },
+      ],
+      [CAT11],
+      '2026-08-06T12:00:00.000Z',
+    );
+    assert.equal(ops.length, 1);
+    assert.ok(ops[0]!.kind === 'exec');
+    assert.match(ops[0]!.sql, /base_index=698/);
+    assert.match(ops[0]!.sql, /echelon_index=175/);
+  });
+
+  it('is idempotent when indices already set', () => {
+    const ops = healNullCareerIndicesRows(
+      [
+        {
+          id: 'c2',
+          category_no: 11,
+          echelon: 5,
+          base_index: 698,
+          echelon_index: 175,
+        },
+      ],
+      [CAT11],
+      '2026-08-06T12:00:00.000Z',
+    );
+    assert.equal(ops.length, 0);
   });
 });
 

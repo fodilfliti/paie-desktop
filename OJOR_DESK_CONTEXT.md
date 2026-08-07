@@ -60,7 +60,7 @@ paie-desktop/
 
 Switch via `VITE_OJOR_DEPLOY_MODE` in `apps/desktop/.env` (default **`standalone`**; server: `OJOR_DEPLOY_MODE`).  
 Runtime override: hidden admin → `app_settings`. Precedence: admin → keyring → env → defaults.  
-Backup: Admin → deployment settings (Tauri). Field crypto: AES-GCM `v1.` when keyring available. USB restore on another PC needs the same E2EE key (keyring does not travel with `.db`).
+Backup: Admin → deployment settings (Tauri). Field crypto: **optional** (`app_settings.local_field_crypto`, default **off** = plaintext in `*_enc`). When on, AES-GCM `v1.` via keyring. Toggle anytime as hidden super (Admin → backup/crypto) or seed with `ojor --encrypt-local`. USB restore on another PC needs the same E2EE key only when field crypto is on (keyring does not travel with `.db`). Sync envelope crypto stays on for cloud/LAN.
 
 ## Domain facts already decided
 

@@ -115,6 +115,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void (async () => {
       await openLocalDb();
+      try {
+        const { ensureLocalFieldCryptoSetting } = await import('../../crypto/localFieldCryptoMode');
+        await ensureLocalFieldCryptoSetting();
+      } catch (e) {
+        console.warn('[OjorDesk] local field crypto seed failed', e);
+      }
       setDbReady(true);
       try {
         const raw = sessionStorage.getItem(SESSION_KEY);

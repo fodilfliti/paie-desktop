@@ -168,6 +168,11 @@ function resolveRuntime(flags, { defaultEnv = 'dev' } = {}) {
     host = null;
   }
 
+  let encryptLocal;
+  if (flags.encryptLocal !== undefined) encryptLocal = Boolean(flags.encryptLocal);
+  else if (local.encryptLocal !== undefined) encryptLocal = Boolean(local.encryptLocal);
+  else encryptLocal = null;
+
   if (mode) {
     overlay.VITE_OJOR_DEPLOY_MODE = mode;
     overlay.OJOR_DEPLOY_MODE = mode;
@@ -175,6 +180,10 @@ function resolveRuntime(flags, { defaultEnv = 'dev' } = {}) {
   if (host !== null) {
     overlay.VITE_OJOR_SYNC_BASE_URL = host;
     overlay.OJOR_PUBLIC_BASE_URL = host;
+  }
+  if (encryptLocal !== null) {
+    overlay.VITE_OJOR_LOCAL_FIELD_CRYPTO = encryptLocal ? '1' : '0';
+    overlay.OJOR_LOCAL_FIELD_CRYPTO = encryptLocal ? '1' : '0';
   }
 
   if (ojorEnv === 'prod') {
@@ -184,7 +193,7 @@ function resolveRuntime(flags, { defaultEnv = 'dev' } = {}) {
     if (!overlay.NODE_ENV) overlay.NODE_ENV = 'development';
   }
 
-  return { ojorEnv, mode, host, overlay, profile };
+  return { ojorEnv, mode, host, encryptLocal, overlay, profile };
 }
 
 function mergeProcessEnv(overlay) {
@@ -200,6 +209,15 @@ function printResolved(runtime, { title = 'Effective config' } = {}) {
   log(`  env     = ${runtime.ojorEnv}`);
   log(`  mode    = ${runtime.mode || '(from .env / app_settings)'}`);
   log(`  host    = ${runtime.host === null ? '(from .env / app_settings)' : runtime.host || '(empty)'}`);
+  log(
+    `  encrypt = ${
+      runtime.encryptLocal === null
+        ? '(from .env / app_settings, default off)'
+        : runtime.encryptLocal
+          ? 'on (--encrypt-local)'
+          : 'off'
+    }`,
+  );
   if (runtime.profile) log(`  profile = ${runtime.profile.id}`);
   const keys = Object.keys(runtime.overlay).sort();
   if (keys.length) {
@@ -225,7 +243,7 @@ Commands:
   help                 This text
   menu                 Interactive menu
   env [show]           Show saved + effective CLI config (default env=dev)
-  env set …            Save defaults (--env / --mode / --host)
+  env set …            Save defaults (--env / --mode / --host / --encrypt-local)
   env init-prod        Generate real prod keys/users into .env.production (desktop+server)
   env clear            Clear saved CLI defaults (scripts/ojor/.ojor-local.json)
   app | dev            Tauri native window (tauri:dev)  [env=dev]
@@ -236,6 +254,7 @@ Commands:
   migrate-server       Postgres migrations for apps/server
   reset-server confirm Wipe sync Postgres tables
   reset-local confirm  Kill OjorDesk + delete local ojordesk.db
+  demo-reset confirm   Wipe local + server DB, seed fake presentation workers (no real PII)
   build …              NSIS installer                   [env=prod]
   profiles             List shortcut profiles
   test                 Shared + server tests
@@ -245,6 +264,8 @@ Flags (most commands):
   --env dev|prod       Runtime/build flavor (alias: --dev / --prod)
   --mode <mode>        standalone | cloud_pending | cloud_active | lan_hub
   --host <url>         Sync URL (alias: --url)  e.g. http://192.168.1.10:8787
+  --encrypt-local      Seed local field crypto ON (default OFF)
+  --no-encrypt-local   Seed local field crypto OFF (plaintext *_enc)
   --profile <id>       Optional shortcut from scripts/ojor/profiles/
   --yes / confirm      Required for destructive reset-*
 
@@ -273,6 +294,8 @@ Examples:
   npm run ojor -- build --mode lan_hub --host http://192.168.1.10:8787
   npm run ojor -- build --profile lan_hub --host http://192.168.1.55:8787
   npm run ojor -- stack --mode cloud_active --host http://127.0.0.1:8787
+  npm run ojor -- demo-reset confirm
+  npm run ojor -- demo-reset confirm --workers 15
 `);
 }
 
@@ -374,9 +397,17 @@ function parseArgs(argv) {
       flags.host = a.slice('--host='.length);
     } else if (a.startsWith('--url=')) {
       flags.host = a.slice('--url='.length);
+    } else if (a === '--encrypt-local') {
+      flags.encryptLocal = true;
+    } else if (a === '--no-encrypt-local') {
+      flags.encryptLocal = false;
     } else if (a === '--force' || a === '-f') {
       flags.force = true;
       flags.yes = true;
+    } else if (a === '--workers') {
+      flags.workers = args.shift();
+    } else if (a.startsWith('--workers=')) {
+      flags.workers = a.slice('--workers='.length);
     } else if (
       a === '--yes' ||
       a === '-y' ||
@@ -507,6 +538,65 @@ async function cmdResetServer(flags) {
   }
   log('Truncating sync_records + sync_media (@paie/server)…');
   await runNpm(['run', 'reset', '-w', '@paie/server', '--', '--confirm']);
+}
+
+/**
+ * Wipe local + sync DB, then write a fresh AppData DB with fake demo workers.
+ * Safe for presentations — no real employee names / NIN / accounts.
+ */
+async function cmdDemoReset(flags) {
+  if (!flags.yes) {
+    err('Refusing to wipe DBs + seed demo without confirmation');
+    err('  npm run ojor -- demo-reset confirm');
+    err('  .\\ojor.cmd demo-reset --yes');
+    err(`  Local DB: ${localDbPath()}`);
+    err('  Also truncates sync Postgres (if configured).');
+    process.exitCode = 1;
+    return;
+  }
+
+  const workers =
+    Number(flags.workers || process.env.OJOR_DEMO_WORKERS || '12') || 12;
+
+  log('=== demo-reset: presentation data (fake names only) ===');
+  log('1/3 Force-close app + delete local ojordesk.db…');
+  await cmdResetLocal({ yes: true });
+
+  log('2/3 Wipe sync server DB (if available)…');
+  try {
+    await cmdResetServer({ yes: true });
+  } catch (e) {
+    err(
+      `Server wipe skipped/failed: ${e instanceof Error ? e.message : String(e)}`,
+    );
+    err('(Continue — local demo DB will still be created.)');
+  }
+
+  log(`3/3 Seed ${workers} fake workers + current-month payslips…`);
+  const env = {
+    ...process.env,
+    OJOR_DEMO_WORKERS: String(workers),
+    OJOR_DEMO_DB_PATH: localDbPath(),
+  };
+  await new Promise((resolve, reject) => {
+    const child = spawn(
+      isWin ? 'npx.cmd' : 'npx',
+      ['tsx', 'scripts/demo/build-demo-db.ts'],
+      { cwd: ROOT, env, stdio: 'inherit', shell: isWin },
+    );
+    child.on('exit', (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`build-demo-db exited ${code}`));
+    });
+    child.on('error', reject);
+  });
+
+  log('');
+  log('Done. Start the app:');
+  log('  npm run ojor -- app');
+  log('  or: npm run ojor -- stack');
+  log('Logins: admin / CHANGE_ME_admin  | accountant / CHANGE_ME_accountant');
+  log('Workers: DEMO-001 … (Arabic/French fake names — not real staff)');
 }
 
 function genHex32() {
@@ -645,9 +735,10 @@ async function cmdEnv(flags) {
     if (flags.mode !== undefined) patch.mode = normalizeMode(flags.mode);
     if (flags.host !== undefined) patch.host = normalizeHost(flags.host);
     if (flags.profile !== undefined) patch.profile = flags.profile;
+    if (flags.encryptLocal !== undefined) patch.encryptLocal = Boolean(flags.encryptLocal);
 
     if (!Object.keys(patch).length) {
-      err('env set needs at least one of: --env --mode --host [--profile]');
+      err('env set needs at least one of: --env --mode --host --encrypt-local [--profile]');
       process.exitCode = 1;
       return;
     }
@@ -834,6 +925,10 @@ async function runCommand(cmd, flags) {
     case 'reset-local':
       await cmdResetLocal(flags);
       break;
+    case 'demo-reset':
+    case 'demo':
+      await cmdDemoReset(flags);
+      break;
     case 'build':
       await cmdBuild(flags);
       break;
@@ -919,6 +1014,25 @@ async function interactiveMenu() {
           return;
         }
         await runCommand('reset-local', { yes: true });
+      },
+    },
+    {
+      key: 'd',
+      label: 'Demo reset (wipe + fake workers for presentation)',
+      run: async () => {
+        const rl2 = createInterface({ input: process.stdin, output: process.stdout });
+        log(`Wipes local DB + sync server, then seeds fake DEMO-* workers.`);
+        log(`Target: ${localDbPath()}`);
+        const ans = (await ask(rl2, 'Type YES to wipe + seed demo: ')).trim();
+        const n = (await ask(rl2, 'Worker count [12]: ')).trim();
+        rl2.close();
+        if (ans !== 'YES') {
+          log('Cancelled');
+          return;
+        }
+        const flags = { yes: true };
+        if (n) flags.workers = n;
+        await runCommand('demo-reset', flags);
       },
     },
     {

@@ -21,6 +21,11 @@ import { buildTresorMandatRecap } from './tresorMandatRecap';
 import { buildPaieListDocuments } from './paieList';
 import { buildCnasDocuments } from './cnas';
 import { buildCosDocuments } from './cos';
+import { buildPaieListHtml } from './paieListHtml';
+import { buildTresorMandatRecapHtml } from './tresorMandatRecapHtml';
+import { buildCnasHtml } from './cnasHtml';
+import { buildCosHtml } from './cosHtml';
+import { printPaperHintText } from '../print/pageGeometry';
 import type { PayslipCalcResult } from './engine';
 
 function fakeCalc(partial: Partial<PayslipCalcResult>): PayslipCalcResult {
@@ -374,5 +379,121 @@ describe('empty slices skipped (QA5)', () => {
       }),
       [],
     );
+  });
+});
+
+describe('TD print geometry & 15 workers per page (fidelity)', () => {
+  it('R1 HTML is A3 landscape; chunks at 15 with per-page totals', () => {
+    const slips = Array.from({ length: 25 }, (_, i) => ({
+      calc: fakeCalc({ net: 1000 + i }),
+      fullName: `عامل ${i + 1}`,
+      account: String(i + 1).padStart(3, '0'),
+      indexNo: 498,
+      paymentMethodCode: 'CCP',
+      bankLabel_ar: 'CCP',
+      bankLabel_fr: 'CCP',
+      isContractuel: false,
+    }));
+    const docs = buildPaieListDocuments({
+      slips,
+      year: 2026,
+      month: 7,
+      pack: {
+        mandatNo: '069',
+        mandatDate: '04/08/2026',
+        paymentMode_ar: 'حساب جاري بريدي',
+        paymentMode_fr: 'CCP',
+        subject_ar: 'اختبار',
+        subject_fr: 'Test',
+      },
+    });
+    assert.equal(docs.length, 2);
+    assert.equal(docs[0]!.rows.length, 15);
+    assert.equal(docs[1]!.rows.length, 10);
+    assert.equal(docs[0]!.rows[0]!.lineNo, 1);
+    assert.equal(docs[0]!.rows[14]!.lineNo, 15);
+    assert.equal(docs[1]!.rows[0]!.lineNo, 16);
+    assert.equal(docs[0]!.headcount, 15);
+    assert.equal(docs[1]!.headcount, 10);
+    // Per-page totals = sum of that page only
+    const page1Net = docs[0]!.rows.reduce((s, r) => s + r.net, 0);
+    assert.equal(docs[0]!.totals.net, Math.round(page1Net * 100) / 100);
+    const html = buildPaieListHtml(docs, 'ar');
+    assert.match(html, /@page\s*\{\s*size:\s*A3 landscape/);
+    assert.match(html, /page break|class="page break"/i);
+  });
+
+  it('exactly 15 workers → one page', () => {
+    const slips = Array.from({ length: 15 }, (_, i) => ({
+      calc: fakeCalc({ net: 2000 }),
+      fullName: `W${i}`,
+      account: `a${i}`,
+      paymentMethodCode: 'CCP',
+      isContractuel: false,
+    }));
+    const docs = buildPaieListDocuments({ slips, year: 2026, month: 7 });
+    assert.equal(docs.length, 1);
+    assert.equal(docs[0]!.rows.length, 15);
+  });
+
+  it('R2 HTML is A3 landscape with EMISSION→PAYÉ stamps (not T2–T6)', () => {
+    const doc = buildTresorMandatRecap({
+      slips: [
+        {
+          calc: fakeCalc({}),
+          paymentMethodCode: 'BEA',
+          isContractuel: true,
+          oeuvreSocial: 100,
+        },
+      ],
+      pack: {
+        year: 2026,
+        month: 7,
+        mandatNo: '069',
+        mandatDate: '04/08/2026',
+        paymentMode: 'Bancaire',
+      },
+    });
+    assert.ok(doc);
+    const html = buildTresorMandatRecapHtml(doc!, 'ar');
+    assert.match(html, /@page\s*\{\s*size:\s*A3 landscape/);
+    assert.match(html, /إصدار ← تصفية ← مدفوع/);
+    assert.doesNotMatch(html, /التزام ← تصفية ← حوالة/);
+  });
+
+  it('R3 CNAS/COS HTML is A4 portrait', () => {
+    const cnas = buildCnasDocuments({
+      slips: [
+        {
+          calc: fakeCalc({ ss: 900 }),
+          paymentMethodCode: 'CCP',
+          isContractuel: false,
+        },
+      ],
+      year: 2026,
+      month: 7,
+    });
+    const cos = buildCosDocuments({
+      slips: [
+        {
+          matricule: 'T1',
+          fullName: 'عامل',
+          oeuvreSocial: 50,
+          paymentMethodCode: 'CCP',
+          isContractuel: false,
+        },
+      ],
+      year: 2026,
+      month: 7,
+    });
+    assert.ok(cnas.length > 0);
+    assert.ok(cos.length > 0);
+    assert.match(buildCnasHtml(cnas, 'ar'), /@page\s*\{\s*size:\s*A4 portrait/);
+    assert.match(buildCosHtml(cos, 'ar'), /@page\s*\{\s*size:\s*A4 portrait/);
+  });
+
+  it('print hint mentions continuous paper for A3', () => {
+    assert.match(printPaperHintText('ar', 'a3-landscape'), /مستمر/);
+    assert.match(printPaperHintText('fr', 'a3-landscape'), /continu/i);
   });
 });

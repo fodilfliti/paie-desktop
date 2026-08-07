@@ -42,6 +42,10 @@ export interface LegacyPersonnelRow {
   type_compte?: string | null;
   num_compte?: string | null;
   point_ps?: string | null;
+  /** Indice minimal catégorie (Delphi `pi`) → employee_career.base_index */
+  pi?: string | number | null;
+  /** Indice d'échelon (Delphi `p_echelon`) → employee_career.echelon_index */
+  p_echelon?: string | number | null;
   filiere?: string | null;
   sante?: string | null;
   [key: string]: unknown;
@@ -150,6 +154,7 @@ export interface ImportStats {
   dependentsSkipped: number;
   careerEventsApplied: number;
   careerRepaired: number;
+  careerIndicesHealed: number;
   runsInserted: number;
   payslipsInserted: number;
   payslipsUpdated: number;
@@ -168,6 +173,7 @@ export function emptyStats(): ImportStats {
     dependentsSkipped: 0,
     careerEventsApplied: 0,
     careerRepaired: 0,
+    careerIndicesHealed: 0,
     runsInserted: 0,
     payslipsInserted: 0,
     payslipsUpdated: 0,

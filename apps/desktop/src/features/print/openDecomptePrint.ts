@@ -303,7 +303,41 @@ function printViaIframe(html: string): boolean {
   return true;
 }
 
-function printViaBrowserWindow(html: string, _title: string): boolean {
+/** One print job at a time — next opens only after previous window closes. */
+let printQueueTail: Promise<unknown> = Promise.resolve();
+
+function enqueuePrint<T>(job: () => Promise<T>): Promise<T> {
+  const run = printQueueTail.then(job, job);
+  printQueueTail = run.then(
+    () => undefined,
+    () => undefined,
+  );
+  return run;
+}
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((r) => setTimeout(r, ms));
+}
+
+async function waitForBrowserPopupClosed(popup: Window): Promise<void> {
+  await new Promise<void>((resolve) => {
+    const tick = () => {
+      try {
+        if (popup.closed) {
+          resolve();
+          return;
+        }
+      } catch {
+        resolve();
+        return;
+      }
+      setTimeout(tick, 250);
+    };
+    tick();
+  });
+}
+
+async function printViaBrowserWindow(html: string, _title: string): Promise<boolean> {
   const popup = window.open('', '_blank', 'width=920,height=1100');
   if (!popup) return false;
   popup.document.open();
@@ -322,41 +356,103 @@ function printViaBrowserWindow(html: string, _title: string): boolean {
       /* ignore */
     }
   }, 100);
+  await waitForBrowserPopupClosed(popup);
   return true;
 }
 
-async function openTauriPrintWindow(title: string): Promise<boolean> {
-  try {
-    const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
-    const existing = await WebviewWindow.getByLabel(PRINT_WINDOW_LABEL);
-    if (existing) {
+type TauriWebviewWindowApi = {
+  getByLabel: (
+    label: string,
+  ) => Promise<{ close: () => Promise<void> } | null>;
+};
+
+async function waitForTauriWindowGone(
+  WebviewWindow: TauriWebviewWindowApi,
+  label: string,
+  timeoutMs: number,
+): Promise<void> {
+  const start = Date.now();
+  for (;;) {
+    const existing = await WebviewWindow.getByLabel(label);
+    if (!existing) return;
+    if (Date.now() - start > timeoutMs) {
       try {
         await existing.close();
       } catch {
         /* ignore */
       }
-      // brief pause so label can be reused
-      await new Promise((r) => setTimeout(r, 80));
+      await sleep(100);
+      return;
     }
+    await sleep(200);
+  }
+}
+
+async function openTauriPrintWindow(title: string): Promise<boolean> {
+  try {
+    const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
+    // Do not force-close an open preview — wait so multi-print stays ordered.
+    // Only force-close if abandoned for a long time (label reuse).
+    await waitForTauriWindowGone(WebviewWindow, PRINT_WINDOW_LABEL, 30 * 60 * 1000);
+
+    const wide = title.includes('Mandat') || title.includes('حوالة');
     const w = new WebviewWindow(PRINT_WINDOW_LABEL, {
       url: printPageUrl(),
       title,
-      width: title.includes('Mandat') || title.includes('حوالة') ? 1200 : 920,
-      height: title.includes('Mandat') || title.includes('حوالة') ? 900 : 1100,
+      width: wide ? 1200 : 920,
+      height: wide ? 900 : 1100,
       resizable: true,
       focus: true,
       center: true,
     });
-    return await new Promise<boolean>((resolve) => {
+
+    const created = await new Promise<boolean>((resolve) => {
       const ok = () => resolve(true);
       const fail = () => resolve(false);
       w.once('tauri://created', ok);
       w.once('tauri://error', fail);
       setTimeout(() => resolve(true), 1500);
     });
+    if (!created) return false;
+
+    // Hold the queue until the user closes the preview (print then close).
+    await new Promise<void>((resolve) => {
+      let settled = false;
+      const done = () => {
+        if (settled) return;
+        settled = true;
+        resolve();
+      };
+      try {
+        w.once('tauri://destroyed', done);
+      } catch {
+        /* fall through to poll */
+      }
+      void waitForTauriWindowGone(WebviewWindow, PRINT_WINDOW_LABEL, 30 * 60 * 1000).then(
+        done,
+      );
+    });
+    return true;
   } catch {
     return false;
   }
+}
+
+/**
+ * Store payload and open preview. Serialized: concurrent/multi prints wait in order.
+ * Resolves only after the preview window is closed (or iframe print is triggered).
+ */
+export async function openPrintPreview(payload: PrintPayload): Promise<boolean> {
+  return enqueuePrint(async () => {
+    storePrintPayload(payload);
+    const { title, html } = payload;
+    if (isTauriRuntime()) {
+      const ok = await openTauriPrintWindow(title);
+      if (ok) return true;
+    }
+    if (await printViaBrowserWindow(html, title)) return true;
+    return printViaIframe(html);
+  });
 }
 
 /**
@@ -372,15 +468,7 @@ export async function openDecomptePrint(
 
   const html = buildDecompteHtml(list, locale);
   const title = locale === 'fr' ? 'Détail du compte' : 'تفصيل الحساب';
-  storePrintPayload({ html, title, locale, kind: 'decompte' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'decompte' });
 }
 
 /** Open بيان الراتب / Fiche de Paie in the same print preview window. */
@@ -393,15 +481,7 @@ export async function openBulletinPrint(
 
   const html = buildBulletinHtml(list, locale);
   const title = locale === 'fr' ? 'Fiche de Paie' : 'بيان الراتب';
-  storePrintPayload({ html, title, locale, kind: 'bulletin' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'bulletin' });
 }
 
 /** Open حوالة التسديد / Mandat de paiement (landscape). */
@@ -414,15 +494,7 @@ export async function openMandatPrint(
 
   const html = buildMandatHtml(list, locale);
   const title = locale === 'fr' ? 'Mandat de paiement' : 'حوالة التسديد';
-  storePrintPayload({ html, title, locale, kind: 'mandat' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'mandat' });
 }
 
 /** Open حوالة المردودية / Mandat rendement (mandat_pri). */
@@ -435,15 +507,7 @@ export async function openMandatPriPrint(
 
   const html = buildMandatHtml(list, locale);
   const title = locale === 'fr' ? 'Mandat de rendement' : 'حوالة المردودية';
-  storePrintPayload({ html, title, locale, kind: 'mandat' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'mandat' });
 }
 
 /** Open حالة المستفيدين من منحة المردودية (r_rendement). */
@@ -456,15 +520,7 @@ export async function openRendementListPrint(
     locale === 'fr'
       ? 'État des bénéficiaires — rendement'
       : 'حالة المستفيدين — المردودية';
-  storePrintPayload({ html, title, locale, kind: 'rendementList' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'rendementList' });
 }
 
 /** Open سند الإيرادات / Titre de recettes (CNAS global). */
@@ -477,15 +533,7 @@ export async function openCnasPrint(
 
   const html = buildCnasHtml(list, locale);
   const title = locale === 'fr' ? 'Titre de recettes' : 'سند الإيرادات';
-  storePrintPayload({ html, title, locale, kind: 'cnas' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'cnas' });
 }
 
 /** Open سند الإيرادات COS (œuvre sociale detail list). */
@@ -499,15 +547,7 @@ export async function openCosPrint(
   const html = buildCosHtml(list, locale);
   const title =
     locale === 'fr' ? 'Titre de recettes (COS)' : 'سند الإيرادات (أعمال اجتماعية)';
-  storePrintPayload({ html, title, locale, kind: 'cos' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'cos' });
 }
 
 /** Open قائمة التسديد (r_paie_tresor / r_paie_global). */
@@ -527,15 +567,7 @@ export async function openPaieListPrint(
     : isGlobal
       ? 'قائمة التسديد (شاملة)'
       : 'قائمة التسديد';
-  storePrintPayload({ html, title, locale, kind: 'paieList' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'paieList' });
 }
 
 /** Open R2 — mandat récap Trésorerie. */
@@ -549,15 +581,7 @@ export async function openTresorRecapPrint(
   const html = buildTresorMandatRecapHtml(list, locale);
   const title =
     locale === 'fr' ? 'Mandat récap Trésorerie' : 'حوالة ملخص الخزينة';
-  storePrintPayload({ html, title, locale, kind: 'tresorRecap' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'tresorRecap' });
 }
 
 /** Open DECL1 — 301 bis IRG list. */
@@ -567,13 +591,7 @@ export async function openDeclaration301Print(
 ): Promise<boolean> {
   const html = buildDeclaration301Html(doc, locale);
   const title = locale === 'fr' ? 'État IRG 301 bis' : 'حالة IRG 301 مكرر';
-  storePrintPayload({ html, title, locale, kind: 'decl301' });
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'decl301' });
 }
 
 /** Open DECL3 — G50 IRG remittance. */
@@ -583,13 +601,7 @@ export async function openDeclarationG50Print(
 ): Promise<boolean> {
   const html = buildDeclarationG50Html(doc, locale);
   const title = locale === 'fr' ? 'Récap IRG G50' : 'ملخص IRG G50';
-  storePrintPayload({ html, title, locale, kind: 'declG50' });
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'declG50' });
 }
 
 /** Open DECL2 — DAS annuelle summary. */
@@ -599,13 +611,7 @@ export async function openDeclarationDasPrint(
 ): Promise<boolean> {
   const html = buildDeclarationDasHtml(doc, locale);
   const title = locale === 'fr' ? 'DAS annuelle' : 'التصريح السنوي DAS';
-  storePrintPayload({ html, title, locale, kind: 'declDas' });
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'declDas' });
 }
 
 /** Open EM — état matrice. */
@@ -622,13 +628,7 @@ export async function openEtatsMatricesPrint(
       : doc.kind === 'complementaire'
         ? 'المصفوفة التكميلية'
         : 'المصفوفة الأولية';
-  storePrintPayload({ html, title, locale, kind: 'etatsMatrices' });
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'etatsMatrices' });
 }
 
 /** Open EM — fiche d'engagement. */
@@ -638,13 +638,7 @@ export async function openFicheEngagementPrint(
 ): Promise<boolean> {
   const html = buildFicheEngagementHtml(doc, locale);
   const title = locale === 'fr' ? "Fiche d'engagement" : 'بطاقة الالتزام';
-  storePrintPayload({ html, title, locale, kind: 'ficheEngagement' });
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'ficheEngagement' });
 }
 
 /** Open RAP — état modificatif des rappels. */
@@ -654,13 +648,7 @@ export async function openRappelPrint(
 ): Promise<boolean> {
   const html = buildRappelHtml(doc, locale);
   const title = locale === 'fr' ? 'État modificatif des rappels' : 'حالة تعديل الرواتب';
-  storePrintPayload({ html, title, locale, kind: 'rappels' });
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'rappels' });
 }
 
 /** Open EFF — état des effectifs. */
@@ -670,13 +658,7 @@ export async function openEtatEffectifsPrint(
 ): Promise<boolean> {
   const html = buildEtatEffectifsHtml(doc, locale);
   const title = locale === 'fr' ? 'État des effectifs' : 'حالة تعداد الموظفين';
-  storePrintPayload({ html, title, locale, kind: 'etatEffectifs' });
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'etatEffectifs' });
 }
 
 /** Open حوالة التسوية / Mandat décomptes. */
@@ -689,15 +671,7 @@ export async function openMandatDecPrint(
 
   const html = buildMandatHtml(list, locale);
   const title = locale === 'fr' ? 'Mandat de décompte' : 'حوالة التسوية';
-  storePrintPayload({ html, title, locale, kind: 'mandat' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'mandat' });
 }
 
 /** Open قائمة التسوية (Etat NV décomptes). */
@@ -710,15 +684,7 @@ export async function openSettlementListPrint(
 
   const html = buildSettlementListHtml(list, locale);
   const title = locale === 'fr' ? 'Liste des décomptes' : 'قائمة التسوية';
-  storePrintPayload({ html, title, locale, kind: 'settlementList' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'settlementList' });
 }
 
 /** Open Recape S.S NV (settlement SS). */
@@ -731,15 +697,7 @@ export async function openSettlementSsPrint(
 
   const html = buildSettlementSsHtml(list, locale);
   const title = locale === 'fr' ? 'SS — décomptes' : 'ضمان اجتماعي — تسوية';
-  storePrintPayload({ html, title, locale, kind: 'settlementSs' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'settlementSs' });
 }
 
 /** Open Recape IRG (settlement). */
@@ -752,15 +710,7 @@ export async function openSettlementIrgPrint(
 
   const html = buildSettlementIrgHtml(list, locale);
   const title = locale === 'fr' ? 'IRG — décomptes' : 'Recape IRG — تسوية';
-  storePrintPayload({ html, title, locale, kind: 'settlementIrg' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'settlementIrg' });
 }
 
 /** Open Virement Aff.S (settlement). */
@@ -773,15 +723,7 @@ export async function openSettlementAffSPrint(
 
   const html = buildSettlementAffSHtml(list, locale);
   const title = locale === 'fr' ? 'Virement Aff.S' : 'تحويل Aff.S';
-  storePrintPayload({ html, title, locale, kind: 'settlementAffS' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'settlementAffS' });
 }
 
 /** Open Aff.S cheque list (qreport083NVV). */
@@ -794,15 +736,7 @@ export async function openSettlementAffSChequePrint(
 
   const html = buildSettlementAffSChequeHtml(list, locale);
   const title = locale === 'fr' ? 'Chèque Aff.S' : 'شيك Aff.S';
-  storePrintPayload({ html, title, locale, kind: 'settlementAffSCheque' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'settlementAffSCheque' });
 }
 
 /** Open Bancaire Aff.S 2 avis (QReport085NVVVV). */
@@ -815,15 +749,7 @@ export async function openSettlementAffSBancairePrint(
 
   const html = buildSettlementAffSBancaireHtml(list, locale);
   const title = locale === 'fr' ? 'Bancaire Aff.S 2' : 'إشعار بنكي Aff.S 2';
-  storePrintPayload({ html, title, locale, kind: 'settlementAffSBancaire' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'settlementAffSBancaire' });
 }
 
 /** Open selective 0711NV / 0711NVV IFR–mandat recap. */
@@ -844,15 +770,7 @@ export async function openSettlement0711Print(
       : variant === '0711NVV'
         ? 'Recape Aff.S (0711NVV)'
         : 'حالة IFR (0711NV)';
-  storePrintPayload({ html, title, locale, kind: 'settlement0711' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'settlement0711' });
 }
 
 /** Open قائمة الحسابات (r_compte_emp). */
@@ -864,15 +782,7 @@ export async function openCompteEmpPrint(
   if (list.length === 0) return false;
   const html = buildCompteEmpHtml(list[0]!, locale);
   const title = locale === 'fr' ? 'Liste des comptes' : 'قائمة الحسابات';
-  storePrintPayload({ html, title, locale, kind: 'compteEmp' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'compteEmp' });
 }
 
 /** Open المنح العائلية (r_allocation). */
@@ -884,15 +794,7 @@ export async function openAllocationPrint(
   if (list.length === 0) return false;
   const html = buildAllocationHtml(list[0]!, locale);
   const title = locale === 'fr' ? 'Allocations familiales' : 'المنح العائلية';
-  storePrintPayload({ html, title, locale, kind: 'allocation' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'allocation' });
 }
 
 /** Open اقتطاعات الخدمات الاجتماعية (r_prelevements). */
@@ -905,15 +807,7 @@ export async function openPrelevementsPrint(
   const html = buildPrelevementsHtml(list[0]!, locale);
   const title =
     locale === 'fr' ? 'Prélèvements œuvre sociale' : 'اقتطاعات الخدمات الاجتماعية';
-  storePrintPayload({ html, title, locale, kind: 'prelevements' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'prelevements' });
 }
 
 /** Open شهادة عمل / Attestation de travail (r_travail). */
@@ -925,15 +819,7 @@ export async function openAttestationPrint(
   if (list.length === 0) return false;
   const html = buildAttestationHtml(list[0]!, locale);
   const title = locale === 'fr' ? 'Attestation de travail' : 'شهادة عمل';
-  storePrintPayload({ html, title, locale, kind: 'attestation' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'attestation' });
 }
 
 /** Open قائمة المرسمين / المتعاقدين. */
@@ -953,15 +839,7 @@ export async function openListTitContPrint(
       : doc.kind === 'contractuel'
         ? 'قائمة المتعاقدين'
         : 'قائمة المرسمين';
-  storePrintPayload({ html, title, locale, kind: 'listTitCont' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'listTitCont' });
 }
 
 /** Open بطاقة موظف / Fiche employé. */
@@ -973,15 +851,7 @@ export async function openFicheEmployePrint(
   if (list.length === 0) return false;
   const html = buildFicheEmployeHtml(list[0]!, locale);
   const title = locale === 'fr' ? 'Fiche employé' : 'بطاقة موظف';
-  storePrintPayload({ html, title, locale, kind: 'ficheEmploye' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'ficheEmploye' });
 }
 
 /** Open شهادة خبرة / Attestation d'expérience. */
@@ -993,15 +863,7 @@ export async function openExperiencePrint(
   if (list.length === 0) return false;
   const html = buildExperienceHtml(list[0]!, locale);
   const title = locale === 'fr' ? "Attestation d'expérience" : 'شهادة خبرة';
-  storePrintPayload({ html, title, locale, kind: 'experience' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'experience' });
 }
 
 /** Open جدول الغيابات. */
@@ -1013,15 +875,7 @@ export async function openListeAbsencePrint(
   if (list.length === 0) return false;
   const html = buildListeAbsenceHtml(list[0]!, locale);
   const title = locale === 'fr' ? 'Tableau des absences' : 'جدول الغيابات';
-  storePrintPayload({ html, title, locale, kind: 'listeAbsence' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'listeAbsence' });
 }
 
 /** Open رخصة إجازة. */
@@ -1033,15 +887,7 @@ export async function openCongePrint(
   if (list.length === 0) return false;
   const html = buildCongeHtml(list[0]!, locale);
   const title = locale === 'fr' ? 'Autorisation de congé' : 'رخصة إجازة';
-  storePrintPayload({ html, title, locale, kind: 'conge' });
-
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'conge' });
 }
 
 export async function openListeMaladiePrint(
@@ -1052,13 +898,7 @@ export async function openListeMaladiePrint(
   if (list.length === 0) return false;
   const html = buildListeMaladieHtml(list[0]!, locale);
   const title = locale === 'fr' ? 'Liste des congés maladie' : 'قائمة العطل المرضية';
-  storePrintPayload({ html, title, locale, kind: 'listeMaladie' });
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'listeMaladie' });
 }
 
 export async function openListeRetraitePrint(
@@ -1069,13 +909,7 @@ export async function openListeRetraitePrint(
   if (list.length === 0) return false;
   const html = buildListeRetraiteHtml(list[0]!, locale);
   const title = locale === 'fr' ? 'Liste des retraités' : 'قائمة المتقاعدين';
-  storePrintPayload({ html, title, locale, kind: 'listeRetraite' });
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'listeRetraite' });
 }
 
 export async function openListByRefPrint(
@@ -1086,13 +920,7 @@ export async function openListByRefPrint(
   if (list.length === 0) return false;
   const html = buildListByRefHtml(list[0]!, locale);
   const title = locale === 'fr' ? 'Liste des agents' : 'قائمة المستخدمين';
-  storePrintPayload({ html, title, locale, kind: 'listByRef' });
-  if (isTauriRuntime()) {
-    const ok = await openTauriPrintWindow(title);
-    if (ok) return true;
-  }
-  if (printViaBrowserWindow(html, title)) return true;
-  return printViaIframe(html);
+  return openPrintPreview({ html, title, locale, kind: 'listByRef' });
 }
 
 export function loadPrintLocale(fallback: DocumentLocale = 'ar'): DocumentLocale {

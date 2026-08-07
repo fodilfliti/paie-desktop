@@ -33,10 +33,12 @@ import { scheduleAfterMutation } from '../sync';
 import {
   countChildrenForAf,
   countChildrenForMajoration,
+  echelonPointsFromScale,
   isMarriedForAllowances,
   isWorkforceActive,
   normalizeCareerState,
   normalizeStatusCode,
+  type CategoryScaleRow,
 } from '@paie/shared';
 import { usePayrollReport } from '../payroll/PayrollReportProvider';
 import type { PersonnelReportKind } from './personnelReports';
@@ -72,6 +74,7 @@ export interface WorkerRow {
 
 interface CareerRow {
   id: string;
+  grade_id: string | null;
   category_no: number | null;
   echelon: number | null;
   base_index: number | null;
@@ -79,6 +82,36 @@ interface CareerRow {
   poste_superieur_index: number | null;
   effective_from: string;
   effective_to: string | null;
+}
+
+interface CategoryScaleUi {
+  category_no: number;
+  base_index: number;
+  e1: number | null;
+  e2: number | null;
+  e3: number | null;
+  e4: number | null;
+  e5: number | null;
+  e6: number | null;
+  e7: number | null;
+  e8: number | null;
+  e9: number | null;
+  e10: number | null;
+  e11: number | null;
+  e12: number | null;
+}
+
+interface GradeRef {
+  id: string;
+  name_ar: string;
+  name_fr: string | null;
+}
+
+interface PosteRef {
+  id: string;
+  name_ar: string;
+  name_fr: string | null;
+  points: number;
 }
 
 interface DepRow {
@@ -490,7 +523,7 @@ export function PersonnelListPage() {
 }
 
 export function PersonnelDetailPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { nav, go, hasRole } = useAuth();
   const canEdit = useCanEditPersonnel();
   const { openPersonnelReport, setPersonnelPagePrefill, personnelReports } =
@@ -511,7 +544,9 @@ export function PersonnelDetailPage() {
   const [absences, setAbsences] = useState<AbsenceRow[]>([]);
   const [leaves, setLeaves] = useState<LeaveRow[]>([]);
   const [sickLeaves, setSickLeaves] = useState<SickRow[]>([]);
-  const [categories, setCategories] = useState<{ category_no: number; base_index: number }[]>([]);
+  const [categories, setCategories] = useState<CategoryScaleUi[]>([]);
+  const [grades, setGrades] = useState<GradeRef[]>([]);
+  const [postes, setPostes] = useState<PosteRef[]>([]);
   const [msg, setMsg] = useState('');
   const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
   const [confirmDep, setConfirmDep] = useState<string | null>(null);
@@ -560,7 +595,7 @@ export function PersonnelDetailPage() {
     if (!id) return;
     setCareer(
       await queryAll<CareerRow>(
-        `SELECT id, category_no, echelon, base_index, echelon_index, poste_superieur_index,
+        `SELECT id, grade_id, category_no, echelon, base_index, echelon_index, poste_superieur_index,
                 effective_from, effective_to
          FROM employee_career WHERE employee_id=? AND is_deleted=0 ORDER BY effective_from DESC`,
         [id],
@@ -604,8 +639,20 @@ export function PersonnelDetailPage() {
   useEffect(() => {
     void (async () => {
       setCategories(
-        await queryAll<{ category_no: number; base_index: number }>(
-          `SELECT category_no, base_index FROM ref_category_scale WHERE is_deleted=0 ORDER BY category_no`,
+        await queryAll<CategoryScaleUi>(
+          `SELECT category_no, base_index, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12
+           FROM ref_category_scale WHERE is_deleted=0 ORDER BY category_no`,
+        ),
+      );
+      setGrades(
+        await queryAll<GradeRef>(
+          `SELECT id, name_ar, name_fr FROM ref_grade WHERE is_deleted=0 ORDER BY name_ar`,
+        ),
+      );
+      setPostes(
+        await queryAll<PosteRef>(
+          `SELECT id, name_ar, name_fr, points FROM ref_poste_superieur
+           WHERE is_deleted=0 AND scale_code='current' ORDER BY name_ar`,
         ),
       );
     })();
@@ -743,9 +790,10 @@ export function PersonnelDetailPage() {
       return;
     }
     await runSql(
-      `UPDATE employee_career SET category_no=?, echelon=?, base_index=?, echelon_index=?,
-        poste_superieur_index=?, effective_from=?, effective_to=?, updated_at=? WHERE id=?`,
+      `UPDATE employee_career SET grade_id=?, category_no=?, echelon=?, base_index=?, echelon_index=?,
+        poste_superieur_index=?, effective_from=?, effective_to=?, updated_at=?, is_synced=0 WHERE id=?`,
       [
+        row.grade_id,
         row.category_no,
         row.echelon,
         row.base_index,
@@ -757,6 +805,7 @@ export function PersonnelDetailPage() {
         row.id,
       ],
     );
+    scheduleAfterMutation('employee_career', row.id);
     flash(t('personnel.careerSaved'));
   }
 
@@ -764,9 +813,48 @@ export function PersonnelDetailPage() {
     setCareer((prev) => prev.map((row) => (row.id === id ? { ...row, ...patch } : row)));
   }
 
+  function scaleFor(categoryNo: number | null | undefined): CategoryScaleRow | null {
+    if (categoryNo == null) return null;
+    const cat = categories.find((c) => c.category_no === categoryNo);
+    return cat ?? null;
+  }
+
   function onCategoryChange(rowId: string, categoryNo: number | null) {
-    const base = categories.find((c) => c.category_no === categoryNo)?.base_index ?? null;
-    patchCareer(rowId, { category_no: categoryNo, base_index: base });
+    const row = career.find((c) => c.id === rowId);
+    const scale = scaleFor(categoryNo);
+    const base = scale?.base_index ?? null;
+    const echelonIndex =
+      row?.echelon != null ? echelonPointsFromScale(scale, row.echelon) : null;
+    patchCareer(rowId, {
+      category_no: categoryNo,
+      base_index: base,
+      echelon_index: echelonIndex ?? (row?.echelon_index ?? null),
+    });
+  }
+
+  function onEchelonChange(rowId: string, echelon: number | null) {
+    const row = career.find((c) => c.id === rowId);
+    const scale = scaleFor(row?.category_no);
+    const echelonIndex = echelonPointsFromScale(scale, echelon);
+    patchCareer(rowId, {
+      echelon,
+      echelon_index: echelonIndex,
+    });
+  }
+
+  function onPosteChange(rowId: string, posteId: string) {
+    if (!posteId) {
+      patchCareer(rowId, { poste_superieur_index: null });
+      return;
+    }
+    const poste = postes.find((p) => p.id === posteId);
+    patchCareer(rowId, { poste_superieur_index: poste?.points ?? null });
+  }
+
+  function posteSelectValue(points: number | null | undefined): string {
+    if (points == null || points === 0) return '';
+    const match = postes.find((p) => p.points === points);
+    return match?.id ?? `__pts:${points}`;
   }
 
   async function syncFamilyCountsFromDeps(list: DepRow[] = deps) {
@@ -1331,6 +1419,7 @@ export function PersonnelDetailPage() {
               value={worker.nin ?? ''}
               onChange={(e) => setWorker({ ...worker, nin: e.target.value })}
             />
+            <p className="sm:col-span-2 -mt-1 text-[11px] text-ink-muted">{t('personnel.ninHelp')}</p>
             <TextField
               label={t('personnel.hireDate')}
               type="date"
@@ -1423,8 +1512,30 @@ export function PersonnelDetailPage() {
                 {t('personnel.addCareer')}
               </Button>
             )}
-            {career.map((c) => (
+            {career.map((c) => {
+              const lang = i18n.language;
+              const posteVal = posteSelectValue(c.poste_superieur_index);
+              const customPts =
+                posteVal.startsWith('__pts:') && c.poste_superieur_index != null
+                  ? Number(c.poste_superieur_index)
+                  : null;
+              return (
               <div key={c.id} className="grid gap-1.5 border border-desk bg-desk-raised p-2 sm:grid-cols-3">
+                <Select
+                  label={t('personnel.careerGrade')}
+                  disabled={!canEdit}
+                  value={c.grade_id ?? ''}
+                  onChange={(e) =>
+                    patchCareer(c.id, { grade_id: e.target.value || null })
+                  }
+                >
+                  <option value="">—</option>
+                  {grades.map((g) => (
+                    <option key={g.id} value={g.id}>
+                      {pickArFr(lang, g.name_ar, g.name_fr)}
+                    </option>
+                  ))}
+                </Select>
                 <Select
                   label={t('personnel.careerCategory')}
                   disabled={!canEdit}
@@ -1439,7 +1550,10 @@ export function PersonnelDetailPage() {
                   <option value="">—</option>
                   {categories.map((cat) => (
                     <option key={cat.category_no} value={cat.category_no}>
-                      {cat.category_no} ({cat.base_index})
+                      {t('personnel.careerCategoryOption', {
+                        n: cat.category_no,
+                        pi: cat.base_index,
+                      })}
                     </option>
                   ))}
                 </Select>
@@ -1448,9 +1562,10 @@ export function PersonnelDetailPage() {
                   disabled={!canEdit}
                   value={c.echelon ?? ''}
                   onChange={(e) =>
-                    patchCareer(c.id, {
-                      echelon: e.target.value === '' ? null : Number(e.target.value),
-                    })
+                    onEchelonChange(
+                      c.id,
+                      e.target.value === '' ? null : Number(e.target.value),
+                    )
                   }
                 >
                   <option value="">—</option>
@@ -1464,37 +1579,47 @@ export function PersonnelDetailPage() {
                   label={t('personnel.careerBaseIndex')}
                   type="number"
                   min={0}
-                  disabled={!canEdit}
+                  readOnly
+                  disabled
                   value={c.base_index ?? ''}
-                  onChange={(e) =>
-                    patchCareer(c.id, {
-                      base_index: e.target.value === '' ? null : Number(e.target.value),
-                    })
-                  }
                 />
                 <TextField
                   label={t('personnel.careerEchelonIndex')}
                   type="number"
                   min={0}
-                  disabled={!canEdit}
+                  readOnly
+                  disabled
                   value={c.echelon_index ?? ''}
-                  onChange={(e) =>
-                    patchCareer(c.id, {
-                      echelon_index: e.target.value === '' ? null : Number(e.target.value),
-                    })
-                  }
                 />
+                <Select
+                  label={t('personnel.careerPoste')}
+                  disabled={!canEdit}
+                  value={posteVal.startsWith('__pts:') ? posteVal : posteVal}
+                  onChange={(e) => {
+                    const v = e.target.value;
+                    if (v.startsWith('__pts:')) return;
+                    onPosteChange(c.id, v);
+                  }}
+                >
+                  <option value="">{t('personnel.careerPosteNone')}</option>
+                  {customPts != null && (
+                    <option value={`__pts:${customPts}`}>
+                      {t('personnel.careerPosteCustom', { n: customPts })}
+                    </option>
+                  )}
+                  {postes.map((p) => (
+                    <option key={p.id} value={p.id}>
+                      {pickArFr(lang, p.name_ar, p.name_fr)} ({p.points})
+                    </option>
+                  ))}
+                </Select>
                 <TextField
                   label={t('personnel.careerPsIndex')}
                   type="number"
                   min={0}
-                  disabled={!canEdit}
+                  readOnly
+                  disabled
                   value={c.poste_superieur_index ?? ''}
-                  onChange={(e) =>
-                    patchCareer(c.id, {
-                      poste_superieur_index: e.target.value === '' ? null : Number(e.target.value),
-                    })
-                  }
                 />
                 <TextField
                   label={t('personnel.careerFrom')}
@@ -1521,7 +1646,8 @@ export function PersonnelDetailPage() {
                   </div>
                 )}
               </div>
-            ))}
+              );
+            })}
             {career.length === 0 && <p className="text-xs text-admin-400">{t('personnel.noCareer')}</p>}
           </div>
         )}

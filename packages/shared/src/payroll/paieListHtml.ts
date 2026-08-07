@@ -3,6 +3,7 @@
  *
  * FR3: PaperWidth 420 × PaperHeight 297, margins 10mm → printable ~400×277mm.
  * Screen: fixed page box; print: @page A3 landscape + 10mm (WebView2 may still need manual A3).
+ * TD R1: max 15 workers per printed page (CCP/banks/Trésor) with per-page totals.
  */
 import type { PaieListDocument } from './paieList';
 import { paieListLabels } from './paieListFr3';
@@ -40,10 +41,14 @@ function docPageHtml(
   const place = fr ? doc.org.place_fr : doc.org.place_ar;
   const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
   const bank = fr ? doc.bankLabel_fr : doc.bankLabel_ar;
+  const paymentMode =
+    (fr ? doc.pack?.paymentMode_fr : doc.pack?.paymentMode_ar)?.trim() || bank;
   const subject = fr ? doc.subject_fr : doc.subject_ar;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
   const title = L.title.replace(/\n/g, '<br/>');
   const T = doc.totals;
+  const chap = (code: string) =>
+    `${esc(L.chapter)}<br/><span class="chap-code">${esc(code)}</span>`;
 
   const rows = doc.rows
     .map(
@@ -84,7 +89,7 @@ function docPageHtml(
     <div class="box"><span class="lab">${esc(L.mandatNo)}</span><br/>${doc.pack?.mandatNo ? `<strong>${esc(doc.pack.mandatNo)}</strong>` : ''}</div>
     <div class="box"><span class="lab">${esc(L.date)}</span><br/><strong>${esc(doc.pack?.mandatDate || doc.printDate)}</strong></div>
     <div class="box"><span class="lab">${esc(L.employeesSection)}</span><br/><strong>${esc(employees)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.paymentMode)}</span><br/><strong>${esc(bank)}</strong></div>
+    <div class="box"><span class="lab">${esc(L.paymentMode)}</span><br/><strong>${esc(paymentMode)}</strong></div>
     <div class="box"><span class="lab">${esc(L.matrix)}</span><br/><strong>${pageNo}</strong></div>
     <div class="box"><span class="lab">${esc(L.fiscalYear)}</span><br/><strong>${doc.year}</strong></div>
     <div class="box"><span class="lab">${esc(L.ordonnateur)}</span><br/><strong>${esc(doc.ordonnateurCode)}</strong></div>
@@ -118,9 +123,9 @@ function docPageHtml(
         <th>${esc(L.otherDed)}</th>
         <th>${esc(L.irg)}</th>
         <th>${esc(L.oeuvreSocial)}</th>
-        <th>${esc(L.chapter3111)}</th>
-        <th>${esc(L.chapter3112)}</th>
-        <th>${esc(L.chapter3111)}</th>
+        <th class="chap">${chap(L.chapter3111)}</th>
+        <th class="chap">${chap(L.chapter3112)}</th>
+        <th class="chap">${chap(L.chapter3111)}</th>
       </tr>
     </thead>
     <tbody>
@@ -224,6 +229,8 @@ table.body th {
   text-align: center;
   background: #f5f5f5;
 }
+table.body th.chap { font-size: 6.5pt; line-height: 1.2; }
+table.body th.chap .chap-code { font-size: 7pt; }
 thead { display: table-header-group; }
 tfoot, .foot { break-inside: avoid; page-break-inside: avoid; }
 td.num { text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }

@@ -6,6 +6,11 @@ import {
 } from './mapCareerEvents';
 import { mapPayslip } from './mapPayslip';
 import { repairMisimportedCareerRows, type RepairableEmployeeRow } from './repairCareerImport';
+import {
+  healNullCareerIndicesRows,
+  type HealableCareerRow,
+} from './healCareerIndices';
+import type { CategoryScaleRow } from '../payroll/categoryScale';
 import { PAIE_TABLE_PRIORITY } from './payslipColumns';
 import { legacyPk } from './hash';
 import { sqlStr } from './sql';
@@ -22,7 +27,6 @@ import {
   type MapContext,
   type SqlOp,
 } from './types';
-
 export interface LegacyBundle {
   personnel: LegacyPersonnelRow[];
   enfants: LegacyEnfantRow[];
@@ -44,6 +48,10 @@ export interface ApplyHooks {
   loadEmployeesForRepair?: () =>
     | RepairableEmployeeRow[]
     | Promise<RepairableEmployeeRow[]>;
+  /** Optional: heal NULL career indices from ref_category_scale */
+  loadCareersForIndexHeal?: () =>
+    | { careers: HealableCareerRow[]; scales: CategoryScaleRow[] }
+    | Promise<{ careers: HealableCareerRow[]; scales: CategoryScaleRow[] }>;
 }
 
 function mapKey(entityType: string, legacyPk: string): string {
@@ -183,6 +191,17 @@ export async function applyLegacyBundle(
       stats.careerRepaired = repairOps.length;
     } catch (e) {
       stats.errors.push(`career repair: ${e instanceof Error ? e.message : String(e)}`);
+    }
+  }
+
+  if (hooks.loadCareersForIndexHeal) {
+    try {
+      const { careers, scales } = await hooks.loadCareersForIndexHeal();
+      const healOps = healNullCareerIndicesRows(careers, scales, nowIso());
+      await runOps(healOps);
+      stats.careerIndicesHealed = healOps.length;
+    } catch (e) {
+      stats.errors.push(`career indices heal: ${e instanceof Error ? e.message : String(e)}`);
     }
   }
 

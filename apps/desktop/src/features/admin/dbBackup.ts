@@ -226,6 +226,14 @@ export async function restoreDatabaseFromFile(): Promise<boolean> {
   });
   if (path == null || Array.isArray(path)) return false;
   await invoke('db_restore', { sourcePath: path });
+  try {
+    const { resetLocalFieldCryptoCache } = await import('../../crypto/localFieldCryptoMode');
+    resetLocalFieldCryptoCache();
+    const { healLocalFieldCryptoAfterRestore } = await import('../../crypto/migrateFieldCrypto');
+    await healLocalFieldCryptoAfterRestore();
+  } catch (e) {
+    console.warn('[OjorDesk] post-restore field-crypto heal failed', e);
+  }
   return true;
 }
 

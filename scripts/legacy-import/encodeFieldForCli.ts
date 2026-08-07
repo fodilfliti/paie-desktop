@@ -1,24 +1,35 @@
 /**
- * CLI encodeField: AES-GCM `v1.` when OJOR_E2EE_MASTER_KEY_HEX (or VITE_…) is set;
- * otherwise `dev:` with a one-line warning.
+ * CLI encodeField: plaintext when local field crypto is off (default);
+ * AES-GCM `v1.` when on and key is available.
  */
 import {
-  encodeDevField,
   encryptField,
   importAesKeyFromHex,
+  parseLocalFieldCrypto,
 } from '../../packages/shared/src/index.ts';
 
+function envFlag(name: string): string {
+  return (process.env[name] || '').trim();
+}
+
+function isLocalFieldCryptoOn(): boolean {
+  return parseLocalFieldCrypto(
+    envFlag('OJOR_LOCAL_FIELD_CRYPTO') || envFlag('VITE_OJOR_LOCAL_FIELD_CRYPTO'),
+    false,
+  );
+}
+
 export async function createCliEncodeField(): Promise<(plain: string) => string | Promise<string>> {
-  const hex = (
-    process.env.OJOR_E2EE_MASTER_KEY_HEX ||
-    process.env.VITE_OJOR_E2EE_MASTER_KEY_HEX ||
-    ''
-  ).trim();
+  if (!isLocalFieldCryptoOn()) {
+    return (plain: string) => String(plain);
+  }
+
+  const hex =
+    envFlag('OJOR_E2EE_MASTER_KEY_HEX') || envFlag('VITE_OJOR_E2EE_MASTER_KEY_HEX');
   if (!hex) {
-    console.warn(
-      '[legacy-import] No OJOR_E2EE_MASTER_KEY_HEX — writing encodeDevField (dev:). Set hex to match target PC keyring for v1.',
+    throw new Error(
+      '[legacy-import] Local field crypto is on but OJOR_E2EE_MASTER_KEY_HEX / VITE_OJOR_E2EE_MASTER_KEY_HEX is missing',
     );
-    return encodeDevField;
   }
   const key = await importAesKeyFromHex(hex);
   return (plain: string) => encryptField(plain, key);

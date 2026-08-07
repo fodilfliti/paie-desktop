@@ -2,9 +2,12 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import {
   DEFAULT_DEPLOY_MODE,
+  DEFAULT_LOCAL_FIELD_CRYPTO,
   isCloudSyncEnabled,
   isLiveSyncMode,
+  localFieldCryptoSettingValue,
   parseDeployMode,
+  parseLocalFieldCrypto,
   shouldQueueOutbox,
 } from './deployment.ts';
 
@@ -39,5 +42,17 @@ describe('deployment', () => {
     assert.equal(isCloudSyncEnabled('cloud_pending'), false);
     assert.equal(isCloudSyncEnabled('cloud_active'), true);
     assert.equal(isCloudSyncEnabled('lan_hub'), true);
+  });
+
+  it('local field crypto defaults off', () => {
+    assert.equal(DEFAULT_LOCAL_FIELD_CRYPTO, false);
+    assert.equal(parseLocalFieldCrypto(undefined), false);
+    assert.equal(parseLocalFieldCrypto(''), false);
+    assert.equal(parseLocalFieldCrypto('0'), false);
+    assert.equal(parseLocalFieldCrypto('1'), true);
+    assert.equal(parseLocalFieldCrypto('true'), true);
+    assert.equal(parseLocalFieldCrypto('off'), false);
+    assert.equal(localFieldCryptoSettingValue(true), '1');
+    assert.equal(localFieldCryptoSettingValue(false), '0');
   });
 });

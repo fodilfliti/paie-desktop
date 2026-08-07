@@ -98,7 +98,11 @@ function labels(locale: DocumentLocale) {
   };
 }
 
-function docPageHtml(doc: TresorRecapDocument, locale: DocumentLocale): string {
+function docPageHtml(
+  doc: TresorRecapDocument,
+  locale: DocumentLocale,
+  pageBreak: boolean,
+): string {
   const fr = locale === 'fr';
   const L = labels(locale);
   const m = doc.meta;
@@ -114,7 +118,7 @@ function docPageHtml(doc: TresorRecapDocument, locale: DocumentLocale): string {
   const row = (lab: string, art: string, amt: number) =>
     `<tr><td>${esc(lab)}</td><td class="art">${esc(art)}</td><td class="num">${esc(fmtDa(amt))}</td></tr>`;
 
-  return `<section class="page">
+  return `<section class="page${pageBreak ? ' break' : ''}">
   <header class="hdr">
     <div class="org">
       <div>${esc(republic)}</div>
@@ -140,29 +144,34 @@ function docPageHtml(doc: TresorRecapDocument, locale: DocumentLocale): string {
     <div class="box wide2"><span class="lab">${esc(L.subject)}</span><br/><strong>${esc(subject)}</strong></div>
   </div>
 
-  <h2>${esc(L.articles)}</h2>
-  <table class="body">
-    <thead><tr><th></th><th>${esc(fr ? 'Article' : 'البند')}</th><th>${esc(fr ? 'Montant' : 'المبلغ')}</th></tr></thead>
-    <tbody>
-      ${row(L.salary, m.article_salary, doc.articleSalary)}
-      ${row(L.indemnity, m.article_indemnity, doc.articleIndemnity)}
-      ${row(L.family, m.article_family, doc.articleFamily)}
-      <tr class="tot"><td colspan="2">${esc(L.gross)}</td><td class="num">${esc(fmtDa(doc.gross))}</td></tr>
-    </tbody>
-  </table>
-
-  <h2>${esc(L.retenues)}</h2>
-  <table class="body">
-    <tbody>
-      <tr><td>${esc(L.ssEmp)}</td><td class="num">${esc(fmtDa(doc.ssEmployee))}</td></tr>
-      <tr><td>${esc(L.ssPat)}</td><td class="num">${esc(fmtDa(doc.ssEmployer))}</td></tr>
-      <tr><td>${esc(L.irg)}</td><td class="num">${esc(fmtDa(doc.irg))}</td></tr>
-      <tr><td>${esc(L.cos)}</td><td class="num">${esc(fmtDa(doc.oeuvreSocial))}</td></tr>
-      <tr><td>${esc(L.mutuelle)}</td><td class="num">${esc(fmtDa(doc.mutuelle))}</td></tr>
-      <tr><td>${esc(L.other)}</td><td class="num">${esc(fmtDa(doc.otherDed))}</td></tr>
-      <tr class="tot"><td>${esc(L.totalRet)}</td><td class="num">${esc(fmtDa(doc.totalRetenues))}</td></tr>
-    </tbody>
-  </table>
+  <div class="cols">
+    <div class="col">
+      <h2>${esc(L.articles)}</h2>
+      <table class="body">
+        <thead><tr><th></th><th>${esc(fr ? 'Article' : 'البند')}</th><th>${esc(fr ? 'Montant' : 'المبلغ')}</th></tr></thead>
+        <tbody>
+          ${row(L.salary, m.article_salary, doc.articleSalary)}
+          ${row(L.indemnity, m.article_indemnity, doc.articleIndemnity)}
+          ${row(L.family, m.article_family, doc.articleFamily)}
+          <tr class="tot"><td colspan="2">${esc(L.gross)}</td><td class="num">${esc(fmtDa(doc.gross))}</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="col">
+      <h2>${esc(L.retenues)}</h2>
+      <table class="body">
+        <tbody>
+          <tr><td>${esc(L.ssEmp)}</td><td class="num">${esc(fmtDa(doc.ssEmployee))}</td></tr>
+          <tr><td>${esc(L.ssPat)}</td><td class="num">${esc(fmtDa(doc.ssEmployer))}</td></tr>
+          <tr><td>${esc(L.irg)}</td><td class="num">${esc(fmtDa(doc.irg))}</td></tr>
+          <tr><td>${esc(L.cos)}</td><td class="num">${esc(fmtDa(doc.oeuvreSocial))}</td></tr>
+          <tr><td>${esc(L.mutuelle)}</td><td class="num">${esc(fmtDa(doc.mutuelle))}</td></tr>
+          <tr><td>${esc(L.other)}</td><td class="num">${esc(fmtDa(doc.otherDed))}</td></tr>
+          <tr class="tot"><td>${esc(L.totalRet)}</td><td class="num">${esc(fmtDa(doc.totalRetenues))}</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
 
   <table class="body net">
     <tbody>
@@ -185,6 +194,7 @@ ${pageGeometryCss('a3-landscape')}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size: 9pt; color: #000; background: #fff; }
 .page { direction: rtl; padding: 4mm; }
+.page.break { page-break-after: always; break-after: page; }
 .lang-fr .page { direction: ltr; }
 .hdr { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px; margin-bottom: 8px; }
 .hdr .org { font-weight: 700; font-size: 10pt; line-height: 1.3; }
@@ -195,12 +205,13 @@ body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size:
 .meta .box.wide { grid-column: span 2; }
 .meta .box.wide2 { grid-column: span 3; }
 .meta .lab { font-weight: 700; font-size: 7pt; }
-h2 { font-size: 10pt; margin: 8px 0 4px; }
+.cols { display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px; align-items: start; }
+h2 { font-size: 10pt; margin: 4px 0 4px; }
 table.body { width: 100%; border-collapse: collapse; margin-bottom: 6px; font-size: 8.5pt; }
 table.body th, table.body td { border: 1px solid #000; padding: 3px 5px; }
 table.body .num, table.body .art { text-align: center; font-variant-numeric: tabular-nums; }
 table.body tr.tot { font-weight: 700; background: #f3f3f3; }
-table.net { max-width: 420px; }
+table.net { max-width: 420px; margin-top: 6px; }
 .stamps { margin-top: 14px; text-align: center; font-weight: 700; letter-spacing: 0.04em; border: 2px dashed #333; padding: 10px; }
 .hint { font-size: 8pt; color: #444; margin-top: 8px; }
 ${AMOUNT_WORDS_CSS}
@@ -211,7 +222,9 @@ export function buildTresorMandatRecapHtml(
   locale: DocumentLocale = 'ar',
 ): string {
   const list = Array.isArray(doc) ? doc : [doc];
-  const pages = list.map((d) => docPageHtml(d, locale)).join('\n');
+  const pages = list
+    .map((d, i) => docPageHtml(d, locale, i < list.length - 1))
+    .join('\n');
   const title =
     locale === 'fr' ? 'Mandat récap Trésorerie' : 'حوالة ملخص الخزينة';
   const hint = printPaperHintHtml(locale, 'a3-landscape');

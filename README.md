@@ -71,6 +71,7 @@ npm run ojor -- help         # full command list
 | Migrate Postgres (sync DB) | `npm run ojor -- migrate-server` |
 | Wipe sync Postgres (first state) | `npm run ojor -- reset-server confirm` |
 | Delete local `ojordesk.db` | `npm run ojor -- reset-local confirm` (force-closes app) |
+| **Presentation demo** (wipe local+server, fake workers) | `npm run ojor -- demo-reset confirm` |
 | Show / set CLI env (mode+host) | `npm run ojor -- env show` · `env set --mode … --host …` |
 | List shortcut profiles | `npm run ojor -- profiles` |
 | Port / hints | `npm run ojor -- status` |
@@ -430,7 +431,7 @@ Copy-paste for the admin on first launch of the installed app (not `npm run dev`
 
 1. **Install** `OjorDesk_*_x64-setup.exe` → start OjorDesk from the Start Menu / desktop shortcut.
 2. **Deploy mode** — default is **`standalone`** (no cloud). To plan sync later without enabling it: Admin → النشر والإعدادات → `cloud_pending`. Server ready: `cloud_active` (remote) or `lan_hub` (office LAN) + sync URL (see [Cloud sync](#cloud-sync-first-time--auto)).
-3. **Keyring / E2EE** — on first Tauri open, Windows Credential Manager gets `db_master_key` + `e2ee_master_key` (service `dz.wilaya.ojordesk`). Admin → النشر والإعدادات should show DB key OK + E2EE key OK. New payslip amounts write as AES-GCM `v1.` — **no migrate button** on a fresh install.
+3. **Keyring / E2EE** — on first Tauri open, Windows Credential Manager gets `db_master_key` + `e2ee_master_key` (service `dz.wilaya.ojordesk`). Admin → نسخ احتياطي / crypto (hidden super) shows key status. **Local field encryption defaults off** (plaintext in `*_enc` for speed). Enable anytime with hidden-super toggle or `npm run ojor -- env set --encrypt-local` (seeds new DBs only; use the UI toggle to convert existing data). Sync envelope crypto is separate and stays on for cloud/LAN.
 4. **SQLCipher** — default installer uses **plain** SQLite (key still stored for a future encrypt build). Only if you shipped a sqlcipher-featured build does at-rest file encryption apply; otherwise skip.
 5. **Prod login** — production builds leave username/password **empty** (no demo autofill). Create/change app logins under Admin → App logins; do **not** rely on `CHANGE_ME_*` demo seeds. Hidden super user: change password after first boot. Advanced tools (migrate / legacy pull) stay hidden unless `ojor_super`, Vite DEV, or `VITE_OJOR_SHOW_ADVANCED_TOOLS=true`.
 6. **Smoke** — login as admin → open Personnel (empty until cutover/import) → Admin → اختبار التشفير if amounts will be encrypted → optional backup once data exists.
@@ -497,7 +498,7 @@ Deeper analysis (formulas, strategy): `../_analysis/`
 | Tauri won’t build | Run `vcvars64.bat`, ensure Rust + WebView2 installed |
 | Empty DB after “reinstall” | Likely uninstalled with **Delete app data**, or different Windows user / changed `identifier`. Restore from `OjorDesk-Backup` on the same user, or cloud rehydrate if already synced — see [Upgrade](#upgrade--reinstall-keep-data--config) |
 | SQLCipher feature fails | Needs Perl + OpenSSL (vendored). Default build uses plain SQLite; keyring still stores the DB key |
-| Payslip shows `v1.…` or `••••` | Decrypt failed (wrong E2EE key). Use Admin → اختبار التشفير. Prefer `tauri:dev` (keyring). First keyring create can seed from `VITE_OJOR_E2EE_MASTER_KEY_HEX`. If test OK but old slips still fail → **recalculate** that month |
+| Payslip shows `v1.…` or `••••` | Field crypto on + wrong E2EE key, or USB restore without key. Admin → اختبار التشفير. Or disable field crypto (hidden super) after decrypt works. Prefer `tauri:dev` (keyring). |
 | Legacy pull in browser | Use Tauri or `npm run legacy:pull` |
 | WASM / sql.js errors | App uses **local** WASM (not CDN) |
 

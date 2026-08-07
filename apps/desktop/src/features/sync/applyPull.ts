@@ -15,7 +15,20 @@ import {
 import { desktopBootstrap } from '../../config/env';
 import { resolveE2eeAesKey } from '../../secrets/keyring';
 import { queryAll, runSql } from '../../db/client';
+import { normalizeRowEncFields } from '../../crypto/migrateFieldCrypto';
 import { logSyncConflict } from './conflictLog';
+
+async function normalizePulledRow(
+  table: string,
+  row: Record<string, unknown>,
+): Promise<Record<string, unknown>> {
+  try {
+    return await normalizeRowEncFields(table, { ...row });
+  } catch (e) {
+    console.warn('[OjorDesk] normalize enc fields on pull failed', table, e);
+    return row;
+  }
+}
 
 function quoteIdent(name: string): string {
   if (!/^[a-z_][a-z0-9_]*$/i.test(name)) {
@@ -185,7 +198,11 @@ export async function applyPullRecords(records: PullRecord[]): Promise<ApplyPull
           [rec.entityId],
         );
         if (!exists[0] && row.id) {
-          await upsertRow(table, { ...row, is_deleted: 1, is_synced: 1 });
+          await upsertRow(table, {
+            ...(await normalizePulledRow(table, row)),
+            is_deleted: 1,
+            is_synced: 1,
+          });
         }
         applied += 1;
         continue;
@@ -218,7 +235,10 @@ export async function applyPullRecords(records: PullRecord[]): Promise<ApplyPull
           op: rec.op || 'upsert',
         });
       }
-      await upsertRow(table, { ...row, is_synced: 1 });
+      await upsertRow(table, {
+        ...(await normalizePulledRow(table, row)),
+        is_synced: 1,
+      });
       applied += 1;
     } catch (e) {
       console.warn('[OjorDesk] apply pull record failed', rec.entityTable, rec.entityId, e);
