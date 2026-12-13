@@ -1,24 +1,46 @@
 /**
- * Epic TD — build & print Trésor dossier packs (R1→R2→R3 per slice).
+ * Epic TD — build & print Trésor dossier packs (R1→R2→R4→R5→R6→R3 per slice).
  */
 import {
   buildCnasDocuments,
+  buildCnasDetailDocuments,
   buildCosDocuments,
+  buildCosGlobalDocuments,
   buildPaieListDocuments,
+  buildTresorAvisDocumentsForSlice,
+  buildTresorChahadatAdaaDocument,
+  buildTresorIcharDocument,
   buildTresorMandatRecap,
+  buildTresorHawalaTableDocument,
+  buildTresorCnas14100Document,
+  buildTresorCnas25SanadDocument,
+  buildTresorCnas25BayanDocument,
+  buildDeclarationG50Document,
   filterSlipsForTresorSlice,
   formatTresorProgramCodes,
   paymentModeLabel,
+  payrollMonthNameAr,
+  payrollMonthNameFr,
   tresorSliceId,
   tresorMandatNoForSlice,
+  tresorMetaForWorkerKind,
   TRESOR_SLICE_ORDER,
   workerKindLabel,
   type CnasDocument,
+  type CnasDetailDocument,
   type CosDocument,
+  type CosGlobalDocument,
   type PaieListDocument,
   type PaieListSlipInput,
+  type TresorAvisDocument,
+  type TresorChahadatAdaaDocument,
+  type TresorIcharDocument,
   type TresorRecapDocument,
+  type TresorHawalaTableDocument,
+  type TresorCnas25SanadDocument,
+  type TresorCnas25Document,
   type TresorSliceKey,
+  type DeclarationG50Document,
 } from '@paie/shared';
 import { queryAll } from '../../db/client';
 import type { DocumentLocale } from '../../types/printTemplate';
@@ -26,17 +48,28 @@ import { loadOrgHeader } from '../print/loadOrgHeader';
 import { loadTresorMeta } from '../print/loadTresorMeta';
 import {
   openCnasPrint,
+  openCnasDetailPrint,
   openCosPrint,
+  openCosGlobalPrint,
   openPaieListPrint,
+  openTresorAvisPrint,
+  openTresorChahadatPrint,
+  openTresorIcharPrint,
   openTresorRecapPrint,
+  openTresorHawalaTablePrint,
+  openTresorCnas14100Print,
+  openTresorCnas25SanadPrint,
+  openTresorCnas25BayanPrint,
+  openDeclarationG50Print,
   savePrintLocale,
 } from '../print/openDecomptePrint';
 import {
-  calcForWorker,
+  calcForPayslipPreferArchive,
   decodeFieldValue,
   loadRendementMensuel,
   loadWorkerForCalc,
   parseDa,
+  slipAdjFromRow,
   type SlipAdj,
 } from './payrollCalc';
 import { listPayrollRuns } from './runPayrollReport';
@@ -58,6 +91,27 @@ interface SlipRow {
   payment_name_fr: string | null;
 }
 
+/** Per-slice reports (R1→IRG). Missing keys default to true. */
+export interface TresorSliceReportFlags {
+  includeR1?: boolean;
+  includeR2?: boolean;
+  includeR4?: boolean;
+  includeR5?: boolean;
+  includeR6?: boolean;
+  includeR3Cnas?: boolean;
+  includeR3CnasDetail?: boolean;
+  includeR3CosGlobal?: boolean;
+  includeR3Cos?: boolean;
+  includeRIrg?: boolean;
+}
+
+export function tresorReportOn(
+  flags: TresorSliceReportFlags | undefined,
+  key: keyof TresorSliceReportFlags,
+): boolean {
+  return flags?.[key] !== false;
+}
+
 export interface TresorDossierOptions {
   year: number;
   month: number;
@@ -69,6 +123,18 @@ export interface TresorDossierOptions {
   locale: DocumentLocale;
   /** If set, only these slice ids (workerKind:channel). */
   sliceIds?: string[];
+  /** Which per-slice reports to print/export (default all). */
+  reports?: TresorSliceReportFlags;
+  /** 7th group: جدول الحوالات — always full month (all non-empty types). Default true. */
+  includeHawalaTable?: boolean;
+  /** 7th group: حوالة 14100 (CNAS employeur, all 6 types). Default true. */
+  includeCnas14100?: boolean;
+  /** 7th group: سند الإيرادات 25% for all types (like 9% slice sanad). Default true. */
+  includeCnas25Sanad?: boolean;
+  /** 7th group: بيان 25% one line per salary hawala. Default true. */
+  includeCnas25Bayan?: boolean;
+  /** Print only group 7 reports for all 6 types (skip R1–IRG). */
+  hawalaTableOnly?: boolean;
 }
 
 export interface TresorSlicePreview {
@@ -85,8 +151,14 @@ export interface TresorSlicePack {
   headcount: number;
   r1: PaieListDocument[];
   r2: TresorRecapDocument | null;
+  r4Avis: TresorAvisDocument[];
+  r5Ichar: TresorIcharDocument | null;
+  r6Chahadat: TresorChahadatAdaaDocument;
   r3Cnas: CnasDocument[];
+  r3CnasDetail: CnasDetailDocument[];
+  r3CosGlobal: CosGlobalDocument[];
   r3Cos: CosDocument[];
+  rIrg: DeclarationG50Document | null;
 }
 
 export interface TresorDossierResult {
@@ -96,6 +168,10 @@ export interface TresorDossierResult {
   tone: 'ok' | 'error';
   packs?: TresorSlicePack[];
   printedSlices?: number;
+  hawalaTable?: TresorHawalaTableDocument | null;
+  cnas14100?: TresorRecapDocument | null;
+  cnas25Sanad?: TresorCnas25SanadDocument | null;
+  cnas25Bayan?: TresorCnas25Document | null;
 }
 
 function isContractuel(slip: SlipRow): boolean {
@@ -123,7 +199,7 @@ async function loadSlipsForMonth(year: number, month: number): Promise<SlipRow[]
             pm.name_ar AS payment_name_ar,
             pm.name_fr AS payment_name_fr
      FROM payslips p
-     JOIN employees e ON e.id = p.employee_id
+     JOIN employees e ON e.id = p.employee_id AND e.is_deleted=0
      LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
      WHERE p.run_id=? AND p.is_deleted=0
      ORDER BY e.last_name_ar`,
@@ -133,29 +209,32 @@ async function loadSlipsForMonth(year: number, month: number): Promise<SlipRow[]
 
 async function loadAdj(payslipId: string): Promise<SlipAdj> {
   const adjRows = await queryAll<SlipAdj & Record<string, unknown>>(
-    `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da
+    `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da, monthly_ded_prior_year_da
      FROM payslips WHERE id=? AND is_deleted=0 LIMIT 1`,
     [payslipId],
   );
-  return {
-    absence_days: parseDa(adjRows[0]?.absence_days),
-    mutuelle_da: parseDa(adjRows[0]?.mutuelle_da),
-    oeuvre_social_da: parseDa(adjRows[0]?.oeuvre_social_da),
-    other_deduction_da: parseDa(adjRows[0]?.other_deduction_da),
-  };
+  return slipAdjFromRow(adjRows[0]);
 }
 
 type BuiltSlip = {
-  calc: ReturnType<typeof calcForWorker>;
+  calc: Awaited<ReturnType<typeof calcForPayslipPreferArchive>>;
   fullName: string;
   account: string;
   indexNo: number | null;
+  /** نقاط الدرجة (echelon_index), e.g. 274 — not ordinal echelon */
+  degree: string | number | null;
+  /** نقاط المنصب الأعلى — sort key */
+  postePoints: number | null;
+  maritalStatus: string | null;
+  childrenCount: number;
   paymentMethodCode: string | null | undefined;
   bankLabel_ar: string | null;
   bankLabel_fr: string | null;
   isContractuel: boolean;
   matricule: string;
   oeuvreSocial: number;
+  monthlyDedPriorYear: number;
+  monthlyDedCurrentYear: number;
 };
 
 async function buildSlipInputs(
@@ -169,7 +248,9 @@ async function buildSlipInputs(
     if (!worker) continue;
     const adj = await loadAdj(slip.id);
     const rend = await loadRendementMensuel(slip.employee_id, year, month);
-    const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+    const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, {
+      rendementMensuel: rend,
+    });
     const lnAr = (slip.last_name_ar ?? '').trim();
     const fnAr = (slip.first_name_ar ?? '').trim();
     const lnFr = (slip.last_name_fr ?? '').trim();
@@ -183,12 +264,18 @@ async function buildSlipInputs(
       fullName,
       account,
       indexNo: worker.base_index ?? null,
+      degree: worker.echelon_index ?? null,
+      postePoints: worker.poste_superieur_index ?? null,
+      maritalStatus: worker.marital_status ?? null,
+      childrenCount: Number(worker.children_count ?? 0),
       paymentMethodCode: slip.payment_method_code,
       bankLabel_ar: slip.payment_name_ar ?? slip.payment_method_code,
       bankLabel_fr: slip.payment_name_fr ?? slip.payment_method_code,
       isContractuel: isContractuel(slip),
       matricule: slip.matricule ?? '',
       oeuvreSocial: adj.oeuvre_social_da,
+      monthlyDedPriorYear: adj.monthly_ded_prior_year_da,
+      monthlyDedCurrentYear: adj.other_deduction_da,
     });
   }
   return out;
@@ -243,8 +330,11 @@ function buildPackForSlice(
   if (filtered.length === 0) return null;
 
   const lab = sliceLabel(slice);
-  const subject_ar = `دفع مرتب شهر ${opts.month} ${opts.year} — ${lab.ar}`;
-  const subject_fr = `Paiement salaires ${opts.month}/${opts.year} — ${lab.fr}`;
+  const meta = tresorMetaForWorkerKind(opts.meta, slice.workerKind);
+  const monthAr = payrollMonthNameAr(opts.month);
+  const monthFr = payrollMonthNameFr(opts.month);
+  const subject_ar = `دفع مرتب شهر ${monthAr} ${opts.year} — ${lab.ar}`;
+  const subject_fr = `Paiement salaires ${monthFr} ${opts.year} — ${lab.fr}`;
   const paymentMode_ar = paymentModeLabel(slice.channel, 'ar');
   const paymentMode_fr = paymentModeLabel(slice.channel, 'fr');
   const paymentMode = paymentMode_fr;
@@ -255,10 +345,16 @@ function buildPackForSlice(
     fullName: s.fullName,
     account: s.account,
     indexNo: s.indexNo,
+    degree: s.degree,
+    postePoints: s.postePoints,
+    maritalStatus: s.maritalStatus,
+    childrenCount: s.childrenCount,
     paymentMethodCode: s.paymentMethodCode,
     bankLabel_ar: s.bankLabel_ar,
     bankLabel_fr: s.bankLabel_fr,
     isContractuel: s.isContractuel,
+    monthlyDedPriorYear: s.monthlyDedPriorYear,
+    monthlyDedCurrentYear: s.monthlyDedCurrentYear,
   }));
 
   const r1 = buildPaieListDocuments({
@@ -277,6 +373,23 @@ function buildPackForSlice(
       subject_fr,
       paymentMode_ar,
       paymentMode_fr,
+      articleSalary: meta.article_salary,
+      articleIndemnity: meta.article_indemnity,
+      articleFamily: opts.meta.article_family,
+      articleCos: opts.meta.article_cos,
+      articleOther: opts.meta.article_other,
+      accountSs: opts.meta.account_ss,
+      accountMonthlyPrior: opts.meta.account_monthly_prior,
+      accountMonthlyCurrent: opts.meta.account_monthly_current,
+      accountIrg: opts.meta.account_irg,
+      program_portfolio: opts.meta.program_portfolio,
+      program: opts.meta.program,
+      sub_program: opts.meta.sub_program,
+      activity: opts.meta.activity,
+      sub_activity: opts.meta.sub_activity,
+      compte_tresor: opts.meta.compte_tresor,
+      rit: opts.meta.rit,
+      nif: opts.meta.nif,
     },
   });
 
@@ -284,11 +397,12 @@ function buildPackForSlice(
     slips: filtered.map((s) => ({
       calc: s.calc,
       paymentMethodCode: s.paymentMethodCode,
+      paymentMethodLabel: s.bankLabel_ar || s.bankLabel_fr || s.paymentMethodCode,
       isContractuel: s.isContractuel,
       oeuvreSocial: s.oeuvreSocial,
     })),
     org: opts.org,
-    meta: opts.meta,
+    meta,
     pack: {
       year: opts.year,
       month: opts.month,
@@ -305,6 +419,32 @@ function buildPackForSlice(
       calc: s.calc,
       paymentMethodCode: s.paymentMethodCode,
       isContractuel: s.isContractuel,
+      fullName: s.fullName,
+      indexNo: s.indexNo,
+      degree: s.degree,
+      postePoints: s.postePoints,
+    })),
+    year: opts.year,
+    month: opts.month,
+    org: opts.org,
+    ordonnateurCode: opts.meta.ordonnateur_code,
+    accountNo: opts.meta.cnas_account || undefined,
+    mandatNo: opts.mandatNo,
+    mandatDate: opts.mandatDate,
+    subject_ar,
+    subject_fr,
+    meta: opts.meta,
+  });
+
+  const r3CnasDetail = buildCnasDetailDocuments({
+    slips: filtered.map((s) => ({
+      calc: s.calc,
+      paymentMethodCode: s.paymentMethodCode,
+      isContractuel: s.isContractuel,
+      fullName: s.fullName,
+      indexNo: s.indexNo,
+      degree: s.degree,
+      postePoints: s.postePoints,
     })),
     year: opts.year,
     month: opts.month,
@@ -317,6 +457,30 @@ function buildPackForSlice(
     subject_fr,
   });
 
+  const r3CosGlobal = buildCosGlobalDocuments({
+    slips: filtered.map((s) => ({
+      matricule: s.matricule,
+      fullName: s.fullName,
+      oeuvreSocial: s.oeuvreSocial,
+      baseImposable: s.calc.baseImposable,
+      paymentMethodCode: s.paymentMethodCode,
+      isContractuel: s.isContractuel,
+      indexNo: s.indexNo,
+      degree: s.degree,
+      postePoints: s.postePoints,
+    })),
+    year: opts.year,
+    month: opts.month,
+    org: opts.org,
+    ordonnateurCode: opts.meta.ordonnateur_code,
+    accountNo: opts.meta.cos_account || undefined,
+    mandatNo: opts.mandatNo,
+    mandatDate: opts.mandatDate,
+    subject_ar,
+    subject_fr,
+    meta: opts.meta,
+  });
+
   const r3Cos = buildCosDocuments({
     slips: filtered.map((s) => ({
       matricule: s.matricule,
@@ -324,6 +488,9 @@ function buildPackForSlice(
       oeuvreSocial: s.oeuvreSocial,
       paymentMethodCode: s.paymentMethodCode,
       isContractuel: s.isContractuel,
+      indexNo: s.indexNo,
+      degree: s.degree,
+      postePoints: s.postePoints,
     })),
     year: opts.year,
     month: opts.month,
@@ -336,14 +503,109 @@ function buildPackForSlice(
     subject_fr,
   });
 
+  const avisSubject_ar = `شهر ${monthAr} ${opts.year}`;
+  const avisSubject_fr = `Mois ${monthFr} ${opts.year}`;
+  const bankAr =
+    filtered[0]?.bankLabel_ar ?? paymentMode_ar;
+  const bankFr =
+    filtered[0]?.bankLabel_fr ?? paymentMode_fr;
+
+  const r4Avis = buildTresorAvisDocumentsForSlice({
+    slips: filtered.map((s) => ({
+      fullName: s.fullName,
+      account: s.account,
+      net: s.calc.net,
+      paymentMethodCode: s.paymentMethodCode,
+      isContractuel: s.isContractuel,
+      indexNo: s.indexNo,
+      degree: s.degree,
+      postePoints: s.postePoints,
+    })),
+    year: opts.year,
+    month: opts.month,
+    org: opts.org,
+    meta,
+    mandatNo: opts.mandatNo,
+    mandatDate: opts.mandatDate,
+    subject_ar: avisSubject_ar,
+    subject_fr: avisSubject_fr,
+    paymentMode_ar,
+    paymentMode_fr,
+    employeesLabel_ar: workerKindLabel(slice.workerKind, 'ar'),
+    employeesLabel_fr: workerKindLabel(slice.workerKind, 'fr'),
+    bankLabel_ar: bankAr ?? paymentMode_ar,
+    bankLabel_fr: bankFr ?? paymentMode_fr,
+    channel: slice.channel,
+    workerKind: slice.workerKind,
+  });
+
+  const r5Ichar = buildTresorIcharDocument({
+    slips: filtered.map((s) => ({ oeuvreSocial: s.oeuvreSocial })),
+    year: opts.year,
+    month: opts.month,
+    org: opts.org,
+    meta,
+    mandatNo: opts.mandatNo,
+    mandatDate: opts.mandatDate,
+    subject_ar,
+    subject_fr,
+    paymentMode_ar,
+    paymentMode_fr,
+    employeesLabel_ar: workerKindLabel(slice.workerKind, 'ar'),
+    employeesLabel_fr: workerKindLabel(slice.workerKind, 'fr'),
+    bankLabel_ar: bankAr ?? paymentMode_ar,
+    bankLabel_fr: bankFr ?? paymentMode_fr,
+  });
+
+  const r6Chahadat = buildTresorChahadatAdaaDocument({
+    year: opts.year,
+    month: opts.month,
+    org: opts.org,
+    meta,
+    mandatNo: opts.mandatNo,
+    mandatDate: opts.mandatDate,
+    channel: slice.channel,
+    workerKind: slice.workerKind,
+    paymentMode_ar,
+    paymentMode_fr,
+    employeesLabel_ar: workerKindLabel(slice.workerKind, 'ar'),
+    employeesLabel_fr: workerKindLabel(slice.workerKind, 'fr'),
+    bankLabel_ar: bankAr ?? paymentMode_ar,
+    bankLabel_fr: bankFr ?? paymentMode_fr,
+  });
+
+  const totalBase = filtered.reduce((s, x) => s + (x.calc.baseImposable ?? 0), 0);
+  const totalIrg = filtered.reduce((s, x) => s + (x.calc.irg ?? 0), 0);
+  const totalSs = filtered.reduce((s, x) => s + (x.calc.ss ?? 0), 0);
+  const rIrg = buildDeclarationG50Document({
+    year: opts.year,
+    month: opts.month,
+    org: opts.org,
+    ordonnateurCode: opts.meta.ordonnateur_code,
+    headcount: filtered.length,
+    totalBase,
+    totalIrg,
+    totalSs,
+    nif: opts.meta.nif,
+    quittanceNo: opts.mandatNo,
+    paymentMode: paymentMode_fr,
+    workerType: workerKindLabel(slice.workerKind, 'fr'),
+  });
+
   return {
     slice,
     mandatNo: opts.mandatNo,
     headcount: filtered.length,
     r1,
     r2,
+    r4Avis,
+    r5Ichar,
+    r6Chahadat,
     r3Cnas,
+    r3CnasDetail,
+    r3CosGlobal,
     r3Cos,
+    rIrg,
   };
 }
 
@@ -359,23 +621,41 @@ export async function buildTresorDossierPacks(
   const org = await loadOrgHeader();
   const meta = await loadTresorMeta();
 
-  const allow = options.sliceIds?.length
-    ? new Set(options.sliceIds)
-    : null;
+  const allow =
+    !options.sliceIds?.length ? null : new Set(options.sliceIds);
 
+  // Packs (R1–R6): respect slice checkboxes.
+  // Group 7: always global for the month (all non-empty types), independent of selection.
   const packs: TresorSlicePack[] = [];
-  let index = 0;
+  type HawalaSliceIn = Parameters<typeof buildTresorHawalaTableDocument>[0]['slices'][number];
+  const group7Slices: HawalaSliceIn[] = [];
+  let globalIndex = 0;
   for (const slice of TRESOR_SLICE_ORDER) {
-    const id = tresorSliceId(slice);
-    if (allow && !allow.has(id)) continue;
     const filtered = filterSlipsForTresorSlice(built, slice);
     if (filtered.length === 0) continue;
     const mandatNo = tresorMandatNoForSlice(
       options.mandatNoStart,
-      index,
+      globalIndex,
       options.incrementPerSlice,
     );
-    index += 1;
+    globalIndex += 1;
+    const slips = filtered.map((s) => ({
+      calc: s.calc,
+      paymentMethodCode: s.paymentMethodCode,
+      paymentMethodLabel: s.bankLabel_ar || s.bankLabel_fr,
+      isContractuel: s.isContractuel,
+      oeuvreSocial: s.oeuvreSocial,
+    }));
+    group7Slices.push({
+      workerKind: slice.workerKind,
+      channel: slice.channel,
+      mandatNo,
+      slips,
+    });
+
+    const id = tresorSliceId(slice);
+    if (allow && !allow.has(id)) continue;
+    if (options.hawalaTableOnly) continue;
     const pack = buildPackForSlice(built, slice, {
       year: options.year,
       month: options.month,
@@ -387,48 +667,205 @@ export async function buildTresorDossierPacks(
     if (pack) packs.push(pack);
   }
 
-  if (packs.length === 0) {
+  if (group7Slices.length === 0) {
     return { ok: false, messageKey: 'tresor.noSlices', tone: 'error' };
   }
+  if (!options.hawalaTableOnly && packs.length === 0) {
+    return { ok: false, messageKey: 'tresor.noSlices', tone: 'error' };
+  }
+  const wantTable = options.includeHawalaTable !== false;
+  const want14100 = options.includeCnas14100 !== false;
+  const want25Sanad = options.includeCnas25Sanad !== false;
+  const want25Bayan = options.includeCnas25Bayan !== false;
+  const hawalaTable = wantTable
+    ? buildTresorHawalaTableDocument({
+        slices: group7Slices,
+        year: options.year,
+        month: options.month,
+        tableDate: options.mandatDate,
+        org,
+        meta,
+      })
+    : null;
+  const allHawalaSlips = group7Slices.flatMap((s) => s.slips);
+  const group7MandatNo = tresorMandatNoForSlice(
+    options.mandatNoStart,
+    group7Slices.length,
+    true,
+  );
+  const cnas14100 = want14100
+    ? buildTresorCnas14100Document({
+        slips: allHawalaSlips,
+        year: options.year,
+        month: options.month,
+        mandatNo: group7MandatNo,
+        mandatDate: options.mandatDate,
+        org,
+        meta,
+      })
+    : null;
+  const cnas25Sanad = want25Sanad
+    ? buildTresorCnas25SanadDocument({
+        slips: allHawalaSlips,
+        year: options.year,
+        month: options.month,
+        mandatNo: group7MandatNo,
+        mandatDate: options.mandatDate,
+        org,
+        meta,
+      })
+    : null;
+  const cnas25Bayan = want25Bayan
+    ? buildTresorCnas25BayanDocument({
+        slices: group7Slices.map((s) => ({
+          workerKind: s.workerKind,
+          channel: s.channel,
+          mandatNo: s.mandatNo,
+          slips: s.slips.map((x) => ({
+            calc: x.calc,
+            paymentMethodCode: x.paymentMethodCode,
+            isContractuel: s.workerKind === 'contractuel' || x.isContractuel,
+          })),
+        })),
+        year: options.year,
+        month: options.month,
+        parentHawalaNo: group7MandatNo,
+        mandatDate: options.mandatDate,
+        org,
+        meta,
+      })
+    : null;
   return {
     ok: true,
     messageKey: 'tresor.packsReady',
     messageParams: { count: packs.length },
     tone: 'ok',
     packs,
+    hawalaTable,
+    cnas14100,
+    cnas25Sanad,
+    cnas25Bayan,
   };
 }
 
 async function printSlicePack(
   pack: TresorSlicePack,
   locale: DocumentLocale,
+  reports?: TresorSliceReportFlags,
 ): Promise<boolean> {
-  if (pack.r1.length > 0) {
+  if (tresorReportOn(reports, 'includeR1') && pack.r1.length > 0) {
     if (!(await openPaieListPrint(pack.r1, locale))) return false;
   }
-  if (pack.r2) {
+  if (tresorReportOn(reports, 'includeR2') && pack.r2) {
     if (!(await openTresorRecapPrint(pack.r2, locale))) return false;
   }
-  if (pack.r3Cnas.length > 0) {
+  if (tresorReportOn(reports, 'includeR4') && pack.r4Avis.length > 0) {
+    if (!(await openTresorAvisPrint(pack.r4Avis, locale))) return false;
+  }
+  if (tresorReportOn(reports, 'includeR5') && pack.r5Ichar) {
+    if (!(await openTresorIcharPrint(pack.r5Ichar, locale))) return false;
+  }
+  if (tresorReportOn(reports, 'includeR6')) {
+    if (!(await openTresorChahadatPrint(pack.r6Chahadat, locale))) return false;
+  }
+  if (tresorReportOn(reports, 'includeR3Cnas') && pack.r3Cnas.length > 0) {
     if (!(await openCnasPrint(pack.r3Cnas, locale))) return false;
   }
-  if (pack.r3Cos.length > 0) {
+  if (tresorReportOn(reports, 'includeR3CnasDetail') && pack.r3CnasDetail.length > 0) {
+    if (!(await openCnasDetailPrint(pack.r3CnasDetail, locale))) return false;
+  }
+  if (tresorReportOn(reports, 'includeR3CosGlobal') && pack.r3CosGlobal.length > 0) {
+    if (!(await openCosGlobalPrint(pack.r3CosGlobal, locale))) return false;
+  }
+  if (tresorReportOn(reports, 'includeR3Cos') && pack.r3Cos.length > 0) {
     if (!(await openCosPrint(pack.r3Cos, locale))) return false;
+  }
+  if (tresorReportOn(reports, 'includeRIrg') && pack.rIrg) {
+    if (!(await openDeclarationG50Print(pack.rIrg, locale))) return false;
   }
   return true;
 }
 
-/** Build + print packs in order R1→R2→R3 per slice. */
+/** Group 7 extras: 14100 then جدول الحوالات (future reports go here). */
+async function printGroup7(
+  built: TresorDossierResult,
+  options: TresorDossierOptions,
+): Promise<boolean> {
+  if (options.includeCnas14100 !== false && built.cnas14100) {
+    if (!(await openTresorCnas14100Print(built.cnas14100, options.locale))) {
+      return false;
+    }
+  }
+  if (options.includeCnas25Sanad !== false && built.cnas25Sanad) {
+    if (!(await openTresorCnas25SanadPrint(built.cnas25Sanad, options.locale))) {
+      return false;
+    }
+  }
+  if (options.includeCnas25Bayan !== false && built.cnas25Bayan) {
+    if (!(await openTresorCnas25BayanPrint(built.cnas25Bayan, options.locale))) {
+      return false;
+    }
+  }
+  if (options.includeHawalaTable !== false && built.hawalaTable) {
+    if (!(await openTresorHawalaTablePrint(built.hawalaTable, options.locale))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+/** Build + print packs in order R1→R2→R4→R5→R6→R3 per slice, then group 7. */
 export async function runTresorDossier(
   options: TresorDossierOptions,
 ): Promise<TresorDossierResult> {
   savePrintLocale(options.locale);
-  const built = await buildTresorDossierPacks(options);
-  if (!built.ok || !built.packs) return built;
+  const built = await buildTresorDossierPacks({
+    ...options,
+    includeHawalaTable: options.includeHawalaTable,
+    includeCnas14100: options.includeCnas14100,
+  });
+  if (!built.ok) return built;
+
+  if (options.hawalaTableOnly) {
+    if (
+      !built.hawalaTable &&
+      !built.cnas14100 &&
+      !built.cnas25Sanad &&
+      !built.cnas25Bayan
+    ) {
+      return { ok: false, messageKey: 'tresor.noSlices', tone: 'error' };
+    }
+    const okG7 = await printGroup7(built, options);
+    if (!okG7) {
+      return {
+        ok: false,
+        messageKey: 'tresor.printBlocked',
+        messageParams: { printed: 0, total: 1 },
+        tone: 'error',
+        hawalaTable: built.hawalaTable,
+        cnas14100: built.cnas14100,
+        cnas25Sanad: built.cnas25Sanad,
+        cnas25Bayan: built.cnas25Bayan,
+      };
+    }
+    return {
+      ok: true,
+      messageKey: 'tresor.hawalaTableOnlyOk',
+      messageParams: { count: built.hawalaTable?.rows.length ?? 0 },
+      tone: 'ok',
+      hawalaTable: built.hawalaTable,
+      cnas14100: built.cnas14100,
+      cnas25Sanad: built.cnas25Sanad,
+      cnas25Bayan: built.cnas25Bayan,
+      printedSlices: 0,
+    };
+  }
+
+  if (!built.packs) return built;
 
   let printed = 0;
   for (const pack of built.packs) {
-    const ok = await printSlicePack(pack, options.locale);
+    const ok = await printSlicePack(pack, options.locale, options.reports);
     if (!ok) {
       return {
         ok: false,
@@ -437,9 +874,30 @@ export async function runTresorDossier(
         tone: 'error',
         packs: built.packs,
         printedSlices: printed,
+        hawalaTable: built.hawalaTable,
+        cnas14100: built.cnas14100,
+        cnas25Sanad: built.cnas25Sanad,
+        cnas25Bayan: built.cnas25Bayan,
       };
     }
     printed += 1;
+  }
+
+  const extra = built.cnas14100 && options.includeCnas14100 !== false ? 1 : 0;
+  const okG7 = await printGroup7(built, options);
+  if (!okG7) {
+    return {
+      ok: false,
+      messageKey: 'tresor.printBlocked',
+      messageParams: { printed, total: built.packs.length },
+      tone: 'error',
+      packs: built.packs,
+      printedSlices: printed,
+      hawalaTable: built.hawalaTable,
+      cnas14100: built.cnas14100,
+      cnas25Sanad: built.cnas25Sanad,
+      cnas25Bayan: built.cnas25Bayan,
+    };
   }
 
   return {
@@ -448,6 +906,10 @@ export async function runTresorDossier(
     messageParams: { count: printed },
     tone: 'ok',
     packs: built.packs,
-    printedSlices: printed,
+    printedSlices: printed + extra,
+    hawalaTable: built.hawalaTable,
+    cnas14100: built.cnas14100,
+    cnas25Sanad: built.cnas25Sanad,
+    cnas25Bayan: built.cnas25Bayan,
   };
 }

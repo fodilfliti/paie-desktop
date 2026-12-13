@@ -11,7 +11,7 @@ const BANKS: BankResolveRow[] = [
     code: 'CCP',
     abr_fr: 'CCP',
     abr_ar: 'ح ب ج',
-    legacy_code: '10',
+    legacy_code: '10', // Paie_new coding — not Paradox
     payment_method_id: 'pm-ccp',
   },
   {
@@ -27,7 +27,7 @@ const BANKS: BankResolveRow[] = [
     code: 'TRESOR',
     abr_fr: 'TRESOR',
     abr_ar: 'خزينة',
-    legacy_code: '11',
+    legacy_code: '11', // Paie_new — conflicts with Paradox CCP=11
     payment_method_id: 'pm-tresor',
   },
 ];
@@ -38,6 +38,7 @@ describe('bankResolve', () => {
     assert.equal(r.resolveBankId('CCP'), 'b-ccp');
     assert.equal(r.resolvePaymentMethodId('ح ب ج'), 'pm-ccp');
     assert.equal(r.resolveBankId('ب خ ج'), 'b-bea');
+    assert.equal(r.resolveBankId('ب.خ.ج'), 'b-bea');
     assert.equal(r.resolvePaymentMethodId('خزينة'), 'pm-tresor');
     assert.equal(r.resolveBankId('4'), 'b-bea');
   });

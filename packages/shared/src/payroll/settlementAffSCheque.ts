@@ -7,6 +7,7 @@ import { amountInWords } from './amountWords';
 import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
 import { paymentChannelOf, type PaymentChannel } from './paymentChannel';
 import { MANDAT_AR } from './mandatFr3';
+import { sortPaymentWorkers } from './sortPaymentWorkers';
 
 export type SettlementAffSChequeChannel = PaymentChannel;
 
@@ -17,6 +18,8 @@ export interface SettlementAffSChequeSlipInput {
   net: number;
   paymentMethodCode: string | null | undefined;
   isContractuel: boolean;
+  indexNo?: number | null;
+  degree?: string | number | null;
 }
 
 export interface SettlementAffSChequeRow {
@@ -157,7 +160,7 @@ function buildOne(
   const withNet = slips.filter((s) => round2(s.net) > 0);
   if (withNet.length === 0) return null;
 
-  const sorted = [...withNet].sort((a, b) => a.fullName.localeCompare(b.fullName, 'ar'));
+  const sorted = sortPaymentWorkers(withNet);
   const rows: SettlementAffSChequeRow[] = sorted.map((s, i) => ({
     lineNo: i + 1,
     matricule: s.matricule,

@@ -36,6 +36,7 @@ import {
   loadWorkerForCalc,
   mapWorkerCalcRow,
   parseDa,
+  emptySlipAdj,
   WORKER_CALC_FROM_SQL,
   WORKER_CALC_SELECT_SQL,
   type SlipAdj,
@@ -85,12 +86,7 @@ interface LineRow {
   payment_method_code: string | null;
 }
 
-const EMPTY_ADJ: SlipAdj = {
-  absence_days: 0,
-  mutuelle_da: 0,
-  oeuvre_social_da: 0,
-  other_deduction_da: 0,
-};
+const EMPTY_ADJ = emptySlipAdj();
 
 function currentQuarter(): RendementQuarter {
   return (Math.floor(new Date().getMonth() / 3) + 1) as RendementQuarter;

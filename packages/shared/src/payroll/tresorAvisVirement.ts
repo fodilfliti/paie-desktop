@@ -1,0 +1,380 @@
+/**
+ * R4 بيان بالتحويل — Trésor avis de virement (D:\PAY\ETAT VIRMENT\*.QRP).
+ * Dossier: one slice → paginated A4 portrait pages (20 workers/page).
+ * Standalone menu: channel × السلك with optional hawala increment.
+ */
+import { amountInWords } from './amountWords';
+import { payrollSubjectAr, payrollSubjectFr } from './payrollMonthNames';
+import type { OrgHeader } from '../config/orgHeader';
+import { DEFAULT_ORG_HEADER } from '../config/orgHeader';
+import {
+  DEFAULT_TRESOR_META,
+  formatSubProgramCell,
+  type TresorMeta,
+} from '../config/tresorSettings';
+import { paymentChannelOf, type PaymentChannel } from './paymentChannel';
+import { padTresorMandatNo } from './tresorSlices';
+import {
+  tresorFormPackFromMeta,
+  type TresorFormPackMeta,
+} from './tresorFormHeaderHtml';
+import { sortPaymentWorkers } from './sortPaymentWorkers';
+
+export type TresorAvisChannel = PaymentChannel;
+export type TresorAvisWorkerKind = 'titulaire' | 'contractuel';
+
+export interface TresorAvisSlipInput {
+  fullName: string;
+  account?: string | null;
+  net: number;
+  paymentMethodCode: string | null | undefined;
+  isContractuel: boolean;
+  /** الرقم الاستدلالي — sort key */
+  indexNo?: number | null;
+  /** درجة (نقاط) — sort key */
+  degree?: string | number | null;
+  /** نقاط المنصب — sort key */
+  postePoints?: number | null;
+}
+
+export interface TresorAvisRow {
+  beneficiary: string;
+  account: string;
+  amount: number;
+}
+
+export interface TresorAvisDocument {
+  channel: TresorAvisChannel;
+  workerKind: TresorAvisWorkerKind;
+  year: number;
+  month: number;
+  printDate: string;
+  ordonnateurCode: string;
+  mandatNo: string;
+  mandatDate: string;
+  paymentMode_ar: string;
+  paymentMode_fr: string;
+  employeesLabel_ar: string;
+  employeesLabel_fr: string;
+  subject_ar: string;
+  subject_fr: string;
+  bankLabel_ar: string;
+  bankLabel_fr: string;
+  subProgram_ar: string;
+  subProgram_fr: string;
+  pack: TresorFormPackMeta;
+  org: OrgHeader;
+  rows: TresorAvisRow[];
+  total: number;
+  amountInWords_ar: string;
+  amountInWords_fr: string;
+  headcount: number;
+  pageNo: number;
+  pageCount: number;
+  showAmountWords: boolean;
+  legacyQrp: string;
+}
+
+export const TRESOR_AVIS_ROWS_PER_PAGE = 20;
+
+export const TRESOR_AVIS_AR = {
+  title: 'بيان بالتحويل',
+  titleSub: 'النفقات المقيدة على الميزانية العامة للدولة',
+  mandatNo: 'رقم الحوالة',
+  mandatDate: 'تاريخ الحوالة',
+  paymentMode: 'طريقة الدفع',
+  employeesSection: 'السلك',
+  subject: 'موضوع النفقة',
+  fiscalYear: 'سنة التيسير',
+  ordonnateur: 'رمز الآمر بصرف',
+  beneficiary: 'تحديد المستفيد',
+  subProgram: 'البرنامج الفرعي',
+  account: 'رقم الحساب المستفيد',
+  amount: 'المبلغ',
+  total: 'المجموع',
+  amountWordsPrefix: 'اوقف هذا الاشعار بالتحويل بمبلغ صافي قدره ',
+  employeesTitulaire: 'المرسمين',
+  employeesContractuel: 'المتعاقدين',
+  modeCcp: 'حساب جاري بريدي',
+  modeTresor: 'الخزينة',
+  modeBanks: 'حساب بنكي',
+  subjectPrefix: 'دفع مرتب شهر ',
+} as const;
+
+export const TRESOR_AVIS_FR = {
+  title: 'Avis de virement',
+  titleSub: 'Dépenses imputées sur le budget général de l’État',
+  mandatNo: 'N° mandat',
+  mandatDate: 'Date du mandat',
+  paymentMode: 'Mode de paiement',
+  employeesSection: 'Corps',
+  subject: 'Objet de la dépense',
+  fiscalYear: 'Exercice',
+  ordonnateur: 'Code ordonnateur',
+  beneficiary: 'Bénéficiaire',
+  subProgram: 'Sous-programme',
+  account: 'N° compte bénéficiaire',
+  amount: 'Montant',
+  total: 'Total',
+  amountWordsPrefix: 'Arrêté le présent avis de virement au montant net de ',
+  employeesTitulaire: 'Titulaires',
+  employeesContractuel: 'Contractuels',
+  modeCcp: 'CCP',
+  modeTresor: 'Trésor',
+  modeBanks: 'Banque',
+  subjectPrefix: 'Paiement salaires mois ',
+} as const;
+
+export function tresorAvisLabels(locale: 'ar' | 'fr') {
+  return locale === 'fr' ? TRESOR_AVIS_FR : TRESOR_AVIS_AR;
+}
+
+function round2(n: number): number {
+  return Math.round((Number.isFinite(n) ? n : 0) * 100) / 100;
+}
+
+function chunkSlips<T>(items: T[], size: number): T[][] {
+  if (items.length === 0) return [];
+  const out: T[][] = [];
+  for (let i = 0; i < items.length; i += size) {
+    out.push(items.slice(i, i + size));
+  }
+  return out;
+}
+
+function paymentMode(channel: TresorAvisChannel): { ar: string; fr: string } {
+  if (channel === 'CCP') {
+    return { ar: TRESOR_AVIS_AR.modeCcp, fr: TRESOR_AVIS_FR.modeCcp };
+  }
+  if (channel === 'TRESOR') {
+    return { ar: TRESOR_AVIS_AR.modeTresor, fr: TRESOR_AVIS_FR.modeTresor };
+  }
+  return { ar: TRESOR_AVIS_AR.modeBanks, fr: TRESOR_AVIS_FR.modeBanks };
+}
+
+function legacyQrpFor(channel: TresorAvisChannel, kind: TresorAvisWorkerKind): string {
+  if (kind === 'contractuel' && channel === 'CCP') return 'ETAT VIRMENT/CONTRA CCP.QRP';
+  if (channel === 'CCP') return 'ETAT VIRMENT/CPP.QRP';
+  if (channel === 'TRESOR') return 'ETAT VIRMENT/TRASEUR.QRP';
+  return 'ETAT VIRMENT/BANK.QRP';
+}
+
+function buildPageDoc(
+  chunk: TresorAvisSlipInput[],
+  opts: {
+    channel: TresorAvisChannel;
+    workerKind: TresorAvisWorkerKind;
+    year: number;
+    month: number;
+    org: OrgHeader;
+    printDate: string;
+    ordonnateurCode: string;
+    mandatNo: string;
+    mandatDate: string;
+    subject_ar: string;
+    subject_fr: string;
+    paymentMode_ar: string;
+    paymentMode_fr: string;
+    employeesLabel_ar: string;
+    employeesLabel_fr: string;
+    bankLabel_ar: string;
+    bankLabel_fr: string;
+    pack: TresorFormPackMeta;
+    subProgram_ar: string;
+    subProgram_fr: string;
+    pageNo: number;
+    pageCount: number;
+  },
+): TresorAvisDocument {
+  const positive = chunk.filter((s) => round2(s.net) > 0);
+  const rows: TresorAvisRow[] = positive.map((s) => ({
+    beneficiary: s.fullName.trim(),
+    account: (s.account ?? '').trim(),
+    amount: round2(s.net),
+  }));
+  const pageTotal = round2(rows.reduce((a, r) => a + r.amount, 0));
+
+  return {
+    channel: opts.channel,
+    workerKind: opts.workerKind,
+    year: opts.year,
+    month: opts.month,
+    printDate: opts.printDate,
+    ordonnateurCode: opts.ordonnateurCode,
+    mandatNo: padTresorMandatNo(opts.mandatNo),
+    mandatDate: opts.mandatDate,
+    paymentMode_ar: opts.paymentMode_ar,
+    paymentMode_fr: opts.paymentMode_fr,
+    employeesLabel_ar: opts.employeesLabel_ar,
+    employeesLabel_fr: opts.employeesLabel_fr,
+    subject_ar: opts.subject_ar,
+    subject_fr: opts.subject_fr,
+    bankLabel_ar: opts.bankLabel_ar,
+    bankLabel_fr: opts.bankLabel_fr,
+    subProgram_ar: opts.subProgram_ar,
+    subProgram_fr: opts.subProgram_fr,
+    pack: opts.pack,
+    org: opts.org,
+    rows,
+    total: pageTotal,
+    amountInWords_ar: amountInWords(pageTotal, 'ar'),
+    amountInWords_fr: amountInWords(pageTotal, 'fr'),
+    headcount: rows.length,
+    pageNo: opts.pageNo,
+    pageCount: opts.pageCount,
+    showAmountWords: true,
+    legacyQrp: legacyQrpFor(opts.channel, opts.workerKind),
+  };
+}
+
+/** Dossier R4 — one slice, same mandat as R1, 20 workers/page. */
+export function buildTresorAvisDocumentsForSlice(opts: {
+  slips: TresorAvisSlipInput[];
+  year: number;
+  month: number;
+  org: OrgHeader;
+  meta: TresorMeta;
+  mandatNo: string;
+  mandatDate: string;
+  subject_ar: string;
+  subject_fr: string;
+  paymentMode_ar: string;
+  paymentMode_fr: string;
+  employeesLabel_ar: string;
+  employeesLabel_fr: string;
+  bankLabel_ar: string;
+  bankLabel_fr: string;
+  channel: TresorAvisChannel;
+  workerKind: TresorAvisWorkerKind;
+  printDate?: string;
+}): TresorAvisDocument[] {
+  const positive = sortPaymentWorkers(
+    opts.slips.filter((s) => round2(s.net) > 0),
+  );
+  if (positive.length === 0) return [];
+
+  const printDate =
+    opts.printDate ??
+    new Date().toISOString().slice(0, 10).replace(/-/g, '/');
+  const pack = tresorFormPackFromMeta(opts.meta, {
+    mandatNo: opts.mandatNo,
+    mandatDate: opts.mandatDate,
+    subject_ar: opts.subject_ar,
+    subject_fr: opts.subject_fr,
+    paymentMode_ar: opts.paymentMode_ar,
+    paymentMode_fr: opts.paymentMode_fr,
+  });
+  const subProgram_ar = formatSubProgramCell(opts.meta, 'ar');
+  const subProgram_fr = formatSubProgramCell(opts.meta, 'fr');
+  const chunks = chunkSlips(positive, TRESOR_AVIS_ROWS_PER_PAGE);
+  const pageCount = chunks.length;
+
+  return chunks.map((chunk, i) =>
+    buildPageDoc(chunk, {
+      channel: opts.channel,
+      workerKind: opts.workerKind,
+      year: opts.year,
+      month: opts.month,
+      org: opts.org,
+      printDate,
+      ordonnateurCode: opts.meta.ordonnateur_code,
+      mandatNo: opts.mandatNo,
+      mandatDate: opts.mandatDate,
+      subject_ar: opts.subject_ar,
+      subject_fr: opts.subject_fr,
+      paymentMode_ar: opts.paymentMode_ar,
+      paymentMode_fr: opts.paymentMode_fr,
+      employeesLabel_ar: opts.employeesLabel_ar,
+      employeesLabel_fr: opts.employeesLabel_fr,
+      bankLabel_ar: opts.bankLabel_ar,
+      bankLabel_fr: opts.bankLabel_fr,
+      pack,
+      subProgram_ar,
+      subProgram_fr,
+      pageNo: i + 1,
+      pageCount,
+    }),
+  );
+}
+
+/** Standalone payroll menu — channel × corps; optional hawala increment per group. */
+export function buildTresorAvisDocuments(opts: {
+  slips: TresorAvisSlipInput[];
+  year: number;
+  month: number;
+  org?: Partial<OrgHeader>;
+  meta?: TresorMeta;
+  printDate?: string;
+  ordonnateurCode?: string;
+  mandatStart?: string | number;
+  mandatDate?: string;
+  autoIncrementMandat?: boolean;
+  treasurer_ar?: string;
+  treasurer_fr?: string;
+}): TresorAvisDocument[] {
+  const org = { ...DEFAULT_ORG_HEADER, ...opts.org } as OrgHeader;
+  const meta: TresorMeta = opts.meta ?? {
+    ...DEFAULT_TRESOR_META,
+    treasurer_ar: opts.treasurer_ar ?? DEFAULT_TRESOR_META.treasurer_ar,
+    treasurer_fr: opts.treasurer_fr ?? DEFAULT_TRESOR_META.treasurer_fr,
+    ordonnateur_code: opts.ordonnateurCode ?? DEFAULT_TRESOR_META.ordonnateur_code,
+  };
+  const printDate =
+    opts.printDate ??
+    new Date().toISOString().slice(0, 10).replace(/-/g, '/');
+  const mandatDate = opts.mandatDate ?? printDate;
+  let next = Number.parseInt(String(opts.mandatStart ?? '1'), 10);
+  if (!Number.isFinite(next) || next < 1) next = 1;
+  const auto = opts.autoIncrementMandat !== false;
+
+  const out: TresorAvisDocument[] = [];
+  for (const kind of ['titulaire', 'contractuel'] as TresorAvisWorkerKind[]) {
+    for (const channel of ['CCP', 'TRESOR', 'BANKS'] as TresorAvisChannel[]) {
+      const group = opts.slips.filter((s) => {
+        const kindOk = kind === 'contractuel' ? s.isContractuel : !s.isContractuel;
+        return kindOk && paymentChannelOf(s.paymentMethodCode) === channel;
+      });
+      if (group.length === 0) continue;
+
+      const mode = paymentMode(channel);
+      const empAr =
+        kind === 'contractuel'
+          ? TRESOR_AVIS_AR.employeesContractuel
+          : TRESOR_AVIS_AR.employeesTitulaire;
+      const empFr =
+        kind === 'contractuel'
+          ? TRESOR_AVIS_FR.employeesContractuel
+          : TRESOR_AVIS_FR.employeesTitulaire;
+      const subject_ar = payrollSubjectAr(TRESOR_AVIS_AR.subjectPrefix, opts.month, opts.year);
+      const subject_fr = payrollSubjectFr(TRESOR_AVIS_FR.subjectPrefix, opts.month, opts.year);
+      const mandatNo = String(next);
+
+      const pages = buildTresorAvisDocumentsForSlice({
+        slips: group,
+        year: opts.year,
+        month: opts.month,
+        org,
+        meta,
+        mandatNo,
+        mandatDate,
+        subject_ar,
+        subject_fr,
+        paymentMode_ar: mode.ar,
+        paymentMode_fr: mode.fr,
+        employeesLabel_ar: empAr,
+        employeesLabel_fr: empFr,
+        bankLabel_ar: mode.ar,
+        bankLabel_fr: mode.fr,
+        channel,
+        workerKind: kind,
+        printDate,
+      });
+
+      if (pages.length > 0) {
+        out.push(...pages);
+        if (auto) next += 1;
+      }
+    }
+  }
+  return out;
+}

@@ -5,6 +5,7 @@ import type { Settlement0711Document } from './settlement0711';
 import { settlement0711Labels } from './settlement0711';
 import type { DocumentLocale } from './decompteHtml';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
+import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 
 function esc(s: string): string {
@@ -39,7 +40,7 @@ function docPageHtml(
   const motif = fr ? doc.motifLabel_fr : doc.motifLabel_ar;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
   const title = doc.variant === '0711NVV' ? L.titleNvv : L.titleNv;
-  const period = `${String(doc.month).padStart(2, '0')}/${doc.year}`;
+  const period = `${locale === 'fr' ? payrollMonthNameFr(doc.month) : payrollMonthNameAr(doc.month)} ${doc.year}`;
   const t = doc.totals;
 
   return `<section class="page${pageBreak ? ' break' : ''}">

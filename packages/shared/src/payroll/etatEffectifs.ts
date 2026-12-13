@@ -2,6 +2,8 @@
  * Epic EFF — État des effectifs (budget prep, décret 20-387 spirit).
  * Headcount by grade × titulaire/contractuel from a payroll month.
  */
+import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
+
 export interface EffectifPersonInput {
   gradeLabel: string;
   isContractuel: boolean;
@@ -70,7 +72,7 @@ export function buildEtatEffectifs(opts: {
 
   const totalTitulaire = rows.reduce((s, r) => s + r.titulaire, 0);
   const totalContractuel = rows.reduce((s, r) => s + r.contractuel, 0);
-  const period = `${String(opts.month).padStart(2, '0')}/${opts.year}`;
+  const period = `${payrollMonthNameAr(opts.month)} ${opts.year}`;
 
   return {
     year: opts.year,

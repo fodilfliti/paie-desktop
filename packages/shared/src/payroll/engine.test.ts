@@ -21,6 +21,9 @@ import {
   countChildrenForMajoration,
   isMarriedForAllowances,
   isSingleForAllowances,
+  normalizeMaritalStatus,
+  roundToCents,
+  brutComptable,
 } from './engine';
 import { buildDecompteDocument } from './decompte';
 import { buildDecompteHtml } from './decompteHtml';
@@ -31,15 +34,16 @@ import { buildMandatDocuments, buildMandatPriDocuments } from './mandat';
 import { buildMandatHtml } from './mandatHtml';
 import { MANDAT_AR, MANDAT_SS_EMPLOYER_RATE } from './mandatFr3';
 import { amountInWords } from './amountWords';
-import { buildCnasDocuments } from './cnas';
-import { buildCnasHtml } from './cnasHtml';
+import { buildCnasDetailDocuments, buildCnasDocuments } from './cnas';
+import { buildCnasDetailHtml, buildCnasHtml } from './cnasHtml';
 import { CNAS_AR, CNAS_SS_EMPLOYER_RATE } from './cnasFr3';
-import { buildCosDocuments } from './cos';
-import { buildCosHtml } from './cosHtml';
-import { COS_AR } from './cosFr3';
+import { buildCosDocuments, buildCosGlobalDocuments } from './cos';
+import { buildCosGlobalHtml, buildCosHtml } from './cosHtml';
+import { COS_AR, COS_NINE_PCT_RATE } from './cosFr3';
 import {
   buildPaieGlobalListDocuments,
   buildPaieListDocuments,
+  formatPaieListFamilyStatus,
 } from './paieList';
 import { buildPaieListHtml } from './paieListHtml';
 import { PAIE_LIST_AR, PAIE_LIST_SS_EMPLOYER_RATE } from './paieListFr3';
@@ -75,10 +79,20 @@ describe('marital eligibility helpers', () => {
     assert.equal(isSingleForAllowances('أعزب'), true);
     assert.equal(isSingleForAllowances('عزباء'), true);
     assert.equal(isSingleForAllowances('célibataire'), true);
+    assert.equal(isSingleForAllowances('C'), true);
     assert.equal(isSingleForAllowances('مطلق'), false);
     assert.equal(isSingleForAllowances('أرمل'), false);
     assert.equal(isSingleForAllowances('متزوج'), false);
     assert.equal(isSingleForAllowances(null), false);
+  });
+
+  it('normalizeMaritalStatus maps Paradox codes to form values', () => {
+    assert.equal(normalizeMaritalStatus('M'), 'متزوج');
+    assert.equal(normalizeMaritalStatus('C'), 'أعزب');
+    assert.equal(normalizeMaritalStatus('D'), 'مطلق');
+    assert.equal(normalizeMaritalStatus('V'), 'أرمل');
+    assert.equal(normalizeMaritalStatus('marié'), 'متزوج');
+    assert.equal(normalizeMaritalStatus('متزوج'), 'متزوج');
   });
 });
 
@@ -213,6 +227,22 @@ describe('IRG / poste / absence / contractuel', () => {
     assert.equal(r.primePoste, 450);
   });
 
+  it('brut comptable = base imposable + family', () => {
+    const r = calculatePayslipReference({
+      ...baseInput,
+      married: true,
+      spouseUnemployed: true,
+      childrenCount: 2,
+      childrenOver10: 1,
+      primePoste: calculatePrimePoste(285),
+    });
+    assert.equal(
+      brutComptable(r),
+      roundToCents(r.baseImposable + r.af + r.salaireUnique + r.majoration),
+    );
+    assert.ok(brutComptable(r) > r.baseImposable);
+  });
+
   it('absence days → deduction on SB+IEP', () => {
     const r = calculatePayslipReference({
       ...baseInput,
@@ -232,6 +262,7 @@ describe('IRG / poste / absence / contractuel', () => {
       salairePrincipal: sp,
       gradeLabel: 'عون الوقاية',
     });
+    assert.equal(guard.isaa, 2000);
     assert.equal(guard.ira, 5000);
     assert.equal(guard.nuisance, 0);
     assert.equal(guard.ifs, 0);
@@ -243,6 +274,7 @@ describe('IRG / poste / absence / contractuel', () => {
       salairePrincipal: sp,
       gradeLabel: 'عامل مهني من المستوى الأول 8 سا',
     });
+    assert.equal(pro.isaa, 2000);
     assert.equal(pro.nuisance, 5000);
     assert.equal(pro.ira, 0);
 
@@ -252,6 +284,7 @@ describe('IRG / poste / absence / contractuel', () => {
       salairePrincipal: sp,
       gradeLabel: 'سائق سيارة من المستوى الأول',
     });
+    assert.equal(driver.isaa, 2000);
     assert.equal(driver.ifs, 5000);
   });
 });
@@ -450,7 +483,7 @@ describe('mandat حوالة التسديد', () => {
     assert.equal(ccp.mandatTotal, expected);
     assert.equal(
       Math.round(ccp.totalSsEmployer * 100) / 100,
-      Math.round(calc.baseImposable * MANDAT_SS_EMPLOYER_RATE * 100) / 100,
+      Math.round(brutComptable(calc) * MANDAT_SS_EMPLOYER_RATE * 100) / 100,
     );
   });
 
@@ -562,6 +595,32 @@ describe('cnas سند الإيرادات', () => {
     assert.ok(html.includes(CNAS_AR.title));
     assert.ok(html.includes(docs[0]!.amountInWords_ar));
     assert.ok(html.includes(CNAS_AR.ssAmount));
+    assert.ok(html.includes(CNAS_AR.activity));
+    assert.ok(html.includes(CNAS_AR.subActivity));
+  });
+
+  it('detail lists workers 15 per page with index points (signature space)', () => {
+    const calc = calculatePayslipReference({ ...baseInput, married: true });
+    const slips = Array.from({ length: 16 }, (_, i) => ({
+      calc,
+      paymentMethodCode: 'CCP',
+      isContractuel: false,
+      fullName: `عامل ${String(i).padStart(2, '0')}`,
+      indexNo: 498,
+    }));
+    const docs = buildCnasDetailDocuments({
+      year: 2026,
+      month: 8,
+      slips,
+    });
+    assert.equal(docs.length, 2);
+    assert.equal(docs[0]!.rows.length, 15);
+    assert.equal(docs[1]!.rows.length, 1);
+    assert.equal(docs[0]!.rows[0]!.indexNo, '498');
+    assert.equal(docs[1]!.showAmountWords, true);
+    const html = buildCnasDetailHtml(docs, 'ar');
+    assert.match(html, /نقاط الاستدلال/);
+    assert.match(html, /عامل 00/);
   });
 });
 
@@ -605,6 +664,44 @@ describe('cos أعمال اجتماعية', () => {
     assert.equal(ccp.employeesLabel_ar, COS_AR.employeesTitulaire);
   });
 
+  it('global is OS + 9/100 of full-slice taxable base (not OS-only)', () => {
+    const docs = buildCosGlobalDocuments({
+      year: 2026,
+      month: 7,
+      slips: [
+        {
+          matricule: 'A1',
+          fullName: 'أحمد',
+          oeuvreSocial: 200,
+          baseImposable: 10000,
+          paymentMethodCode: 'CCP',
+          isContractuel: false,
+        },
+        {
+          matricule: 'A2',
+          fullName: 'سارة',
+          oeuvreSocial: 0,
+          baseImposable: 8000,
+          paymentMethodCode: 'CCP',
+          isContractuel: false,
+        },
+      ],
+    });
+    assert.equal(docs.length, 1);
+    const g = docs[0]!;
+    // Headcount + 9% include both CCP مرسمين; OS line still only A1.
+    assert.equal(g.headcount, 2);
+    assert.equal(g.os, 200);
+    assert.equal(g.ninePct, Math.round(18000 * COS_NINE_PCT_RATE * 100) / 100);
+    assert.equal(g.total, Math.round((200 + 18000 * COS_NINE_PCT_RATE) * 100) / 100);
+    assert.equal(g.legacyFr3, 'cos_global');
+    const html = buildCosGlobalHtml(docs, 'ar');
+    assert.match(html, /9%/);
+    assert.match(html, /النشاط/);
+    assert.match(html, /النشاط الفرعي/);
+    assert.ok(html.includes(COS_AR.osAmount));
+  });
+
   it('HTML includes title and rows', () => {
     const docs = buildCosDocuments({
       year: 2026,
@@ -626,7 +723,7 @@ describe('cos أعمال اجتماعية', () => {
   });
 });
 
-describe('paie list قائمة التسديد', () => {
+describe('paie list بيان الراتب (TX2)', () => {
   it('splits pages by bank × tit/cont with employee rows', () => {
     const calc = calculatePayslipReference({
       ...baseInput,
@@ -657,19 +754,90 @@ describe('paie list قائمة التسديد', () => {
         },
       ],
     });
-    assert.equal(docs.length, 2);
-    const tit = docs.find((d) => d.workerKind === 'titulaire')!;
-    const cont = docs.find((d) => d.workerKind === 'contractuel')!;
+    assert.equal(docs.length, 4);
+    const tit = docs.find((d) => d.workerKind === 'titulaire' && d.variant === 'employee')!;
+    const cont = docs.find((d) => d.workerKind === 'contractuel' && d.variant === 'employee')!;
+    const titRecap = docs.find((d) => d.workerKind === 'titulaire' && d.variant === 'global')!;
+    const contRecap = docs.find((d) => d.workerKind === 'contractuel' && d.variant === 'global')!;
     assert.equal(tit.legacyFr3, 'r_paie_tresor.fr3');
     assert.equal(tit.rows.length, 1);
     assert.equal(tit.rows[0]!.designation, 'أحمد علي');
     assert.equal(tit.totals.net, calc.net);
-    assert.equal(
-      tit.totals.employerSs,
-      Math.round(calc.baseImposable * PAIE_LIST_SS_EMPLOYER_RATE * 100) / 100,
-    );
     assert.equal(cont.bankLabel_ar, 'BEA');
     assert.equal(cont.employeesLabel_ar, PAIE_LIST_AR.employeesContractuel);
+    assert.equal(titRecap.rows.length, 1);
+    assert.equal(titRecap.rows[0]!.designation, PAIE_LIST_AR.recapCcp);
+    assert.equal(contRecap.rows[0]!.designation, 'BEA');
+    const gross =
+      calc.baseImposable + calc.af + calc.salaireUnique + (calc.majoration ?? 0);
+    assert.equal(
+      tit.totals.employerSs,
+      Math.round(gross * PAIE_LIST_SS_EMPLOYER_RATE * 100) / 100,
+    );
+  });
+
+  it('extra recap page: one CCP/الخزينة line or one line per bank', () => {
+    const calc = calculatePayslipReference({ ...baseInput, married: true });
+    const docs = buildPaieListDocuments({
+      year: 2026,
+      month: 7,
+      slips: [
+        {
+          calc,
+          fullName: 'A',
+          paymentMethodCode: 'CCP',
+          bankLabel_ar: 'CCP',
+          isContractuel: false,
+        },
+        {
+          calc,
+          fullName: 'B',
+          paymentMethodCode: 'CCP',
+          bankLabel_ar: 'CCP',
+          isContractuel: false,
+        },
+        {
+          calc,
+          fullName: 'C',
+          paymentMethodCode: 'ORDER',
+          bankLabel_ar: 'خزينة',
+          isContractuel: false,
+        },
+        {
+          calc,
+          fullName: 'D',
+          paymentMethodCode: 'BEA',
+          bankLabel_ar: 'BEA',
+          isContractuel: false,
+        },
+        {
+          calc,
+          fullName: 'E',
+          paymentMethodCode: 'BNA',
+          bankLabel_ar: 'BNA',
+          isContractuel: false,
+        },
+      ],
+    });
+    const workers = docs.filter((d) => d.variant === 'employee');
+    const recap = docs.filter((d) => d.variant === 'global');
+    assert.equal(workers.length, 4);
+    assert.equal(recap.length, 1);
+    assert.deepEqual(
+      recap[0]!.rows.map((r) => r.designation),
+      [PAIE_LIST_AR.recapCcp, PAIE_LIST_AR.recapTresor, 'BEA', 'BNA'],
+    );
+    assert.equal(recap[0]!.rows[0]!.net, Math.round(calc.net * 2 * 100) / 100);
+    assert.equal(recap[0]!.headcount, 5);
+    const html = buildPaieListHtml(docs, 'ar');
+    assert.match(html, /class="recap"/);
+    assert.match(html, new RegExp(PAIE_LIST_AR.recapCcp));
+    assert.match(html, new RegExp(PAIE_LIST_AR.recapTresor));
+    const recapHtml = buildPaieListHtml(recap, 'ar');
+    assert.doesNotMatch(recapHtml, /الرقم الاستدلالي/);
+    assert.doesNotMatch(recapHtml, /رقم الحساب/);
+    assert.doesNotMatch(recapHtml, />درجة</);
+    assert.doesNotMatch(recapHtml, /حالة عائلية/);
   });
 
   it('global variant aggregates one row per bank page', () => {
@@ -701,8 +869,47 @@ describe('paie list قائمة التسديد', () => {
     assert.equal(docs[0]!.headcount, 2);
     assert.equal(docs[0]!.totals.net, Math.round(calc.net * 2 * 100) / 100);
     const html = buildPaieListHtml(docs, 'ar');
-    assert.ok(html.includes(PAIE_LIST_AR.title.split('\n')[0]!));
+    assert.ok(html.includes(PAIE_LIST_AR.title));
+    assert.ok(html.includes(PAIE_LIST_AR.monthlyDed));
     assert.ok(html.includes(PAIE_LIST_AR.employerShare));
     assert.ok(html.includes(docs[0]!.amountInWords_ar));
+    assert.ok(!html.includes('31.11'));
+    assert.ok(html.includes('class="meta-kv"'));
+    assert.ok(html.includes('class="mid2"'));
+    assert.ok(html.includes('class="lolf3"'));
+    assert.ok(html.includes('class="hdr-row"'));
+    assert.ok(html.includes(PAIE_LIST_AR.lolfName));
+    assert.ok(html.includes(PAIE_LIST_AR.monthOf));
+    assert.ok(html.includes(PAIE_LIST_AR.comptablePublic) || html.includes('RIP'));
+    assert.ok(!html.includes('class="meta2"'));
+    assert.ok(!html.includes('class="hdr-band"'));
+    assert.ok(!html.includes('background: #2F5496'));
+  });
+
+  it('formats family status as M/C + children and degree as points', () => {
+    assert.equal(formatPaieListFamilyStatus('متزوج', 2), 'M 2');
+    assert.equal(formatPaieListFamilyStatus('أعزب', 0), 'C 0');
+    assert.equal(formatPaieListFamilyStatus('M 3', 9), 'M 3');
+    const calc = calculatePayslipReference({ ...baseInput, married: true });
+    const docs = buildPaieListDocuments({
+      year: 2026,
+      month: 6,
+      slips: [
+        {
+          calc,
+          fullName: 'اختبار',
+          account: '1',
+          indexNo: 498,
+          degree: 274,
+          maritalStatus: 'متزوج',
+          childrenCount: 2,
+          paymentMethodCode: 'CCP',
+          bankLabel_ar: 'ح ب ج',
+          isContractuel: false,
+        },
+      ],
+    });
+    assert.equal(docs[0]!.rows[0]!.familyStatus, 'M 2');
+    assert.equal(docs[0]!.rows[0]!.degree, '274');
   });
 });

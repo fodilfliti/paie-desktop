@@ -2,7 +2,11 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod db;
+mod dossier_export;
 mod legacy;
+mod silent_print;
+mod webview_pdf;
+mod webview_print;
 
 #[tauri::command]
 fn app_name() -> String {
@@ -29,6 +33,13 @@ pub fn run() {
             db::backup_prune_dated,
             db::db_restore,
             db::db_factory_reset,
+            dossier_export::export_dossier_mkdir,
+            dossier_export::export_dossier_one,
+            silent_print::list_system_printers,
+            silent_print::silent_print_html,
+            silent_print::interactive_print_html,
+            webview_print::webview2_print_html,
+            webview_print::webview2_silent_print_html,
         ])
         .run(tauri::generate_context!())
         .expect("error while running OjorDesk");

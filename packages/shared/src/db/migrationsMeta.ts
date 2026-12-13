@@ -18,6 +18,12 @@ export const MIGRATIONS = [
   { version: 17, name: '017_sync_conflict_log', file: '017_sync_conflict_log.sql' },
   { version: 18, name: '018_accountant_personnel_crud', file: '018_accountant_personnel_crud.sql' },
   { version: 19, name: '019_tresor_dossier_settings', file: '019_tresor_dossier_settings.sql' },
+  { version: 20, name: '020_tresor_tx4_codes_hawala', file: '020_tresor_tx4_codes_hawala.sql' },
+  { version: 21, name: '021_monthly_ded_prior', file: '021_monthly_ded_prior.sql' },
+  { version: 22, name: '022_tresor_contractuel_articles', file: '022_tresor_contractuel_articles.sql' },
+  { version: 23, name: '023_tresor_article_ss', file: '023_tresor_article_ss.sql' },
+  { version: 24, name: '024_paradox_personnel_fields', file: '024_paradox_personnel_fields.sql' },
+  { version: 25, name: '025_tresor_portfolio_empty', file: '025_tresor_portfolio_empty.sql' },
 ] as const;
 
 export type MigrationMeta = (typeof MIGRATIONS)[number];

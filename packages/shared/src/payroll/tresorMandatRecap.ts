@@ -1,23 +1,45 @@
 /**
- * R2 — Mandat récap Trésorerie (summary: brut by article, retenues, net).
- * Matches continuous-form pack used at wilaya Trésor (Tlemcen samples).
+ * R2 — Mandat T1 Trésorerie (Excel حوالة الدفع T1 layout).
+ * Slice summary: dual-column budget table + net à payer.
  */
 import type { PayslipCalcResult } from './engine';
 import { amountInWords } from './amountWords';
 import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
 import {
   DEFAULT_TRESOR_META,
+  tresorPayArticlesForKind,
   type TresorMeta,
   type TresorPackOptions,
 } from '../config/tresorSettings';
 import { CNAS_SS_EMPLOYER_RATE } from './cnasFr3';
+import { payrollSubjectAr, payrollSubjectFr } from './payrollMonthNames';
 import { paymentChannelOf } from './paymentChannel';
 
 export interface TresorRecapSlipInput {
   calc: PayslipCalcResult;
   paymentMethodCode: string | null | undefined;
+  paymentMethodLabel?: string | null;
   isContractuel: boolean;
   oeuvreSocial?: number;
+}
+
+/** One row of the Excel T1 dual-amount budget table. */
+export interface TresorT1BudgetLine {
+  /** Left note (e.g. مرتب شهرجانفي / year) */
+  note: string;
+  /** Left amount — retenues / taken */
+  leftAmount: number;
+  beneficiaryAccount: string;
+  beneficiaryLabel_ar: string;
+  beneficiaryLabel_fr: string;
+  /** Right amount — budget credit / imputation */
+  rightAmount: number;
+  imputation: string;
+}
+
+export interface TresorNetChannelLine {
+  label: string;
+  amount: number;
 }
 
 export interface TresorRecapDocument {
@@ -28,14 +50,18 @@ export interface TresorRecapDocument {
   printDate: string;
   paymentMode: string;
   beneficiaryCount: number;
+  workerKind_ar: string;
+  workerKind_fr: string;
   subject_ar: string;
   subject_fr: string;
   org: OrgHeader;
   meta: TresorMeta;
-  /** Gross split by configurable article codes */
+  /** Same R1 column amounts: الرواتب / العلاوات / الزيادات / عائلية / أجر وحيد */
   articleSalary: number;
   articleIndemnity: number;
+  articlePoste: number;
   articleFamily: number;
+  articleSalaireUnique: number;
   gross: number;
   ssEmployee: number;
   ssEmployer: number;
@@ -48,12 +74,18 @@ export interface TresorRecapDocument {
   netCcp: number;
   netTresor: number;
   netBanks: number;
+  /** Per-bank nets when BANKS slice (Excel multi-line net block) */
+  netChannelLines: TresorNetChannelLine[];
+  /** Excel T1 dual-column budget rows */
+  budgetLines: TresorT1BudgetLine[];
   amountInWords_ar: string;
   amountInWords_fr: string;
 }
 
 function round2(n: number): number {
-  return Math.round(n * 100) / 100;
+  const x = Number(n);
+  if (!Number.isFinite(x)) return 0;
+  return Math.round(x * 100) / 100;
 }
 
 function padMandat(n: string): string {
@@ -61,8 +93,9 @@ function padMandat(n: string): string {
   return d.padStart(3, '0').slice(-3);
 }
 
-function familyAlloc(c: PayslipCalcResult): number {
-  return round2((c.af ?? 0) + (c.salaireUnique ?? 0) + (c.majoration ?? 0));
+/** R1 المنح العائلية column = AF + majoration. */
+function familyAllowColumn(c: PayslipCalcResult): number {
+  return round2((c.af ?? 0) + (c.majoration ?? 0));
 }
 
 export function buildTresorMandatRecap(opts: {
@@ -80,7 +113,9 @@ export function buildTresorMandatRecap(opts: {
 
   let articleSalary = 0;
   let articleIndemnity = 0;
+  let articlePoste = 0;
   let articleFamily = 0;
+  let articleSalaireUnique = 0;
   let ssEmployee = 0;
   let irg = 0;
   let oeuvreSocial = 0;
@@ -91,15 +126,22 @@ export function buildTresorMandatRecap(opts: {
   let netTresor = 0;
   let netBanks = 0;
   let baseImposable = 0;
+  const bankNets = new Map<string, number>();
 
   for (const s of slips) {
     const c = s.calc;
     const sp = c.salairePrincipal ?? 0;
+    const poste = c.primePoste ?? 0;
     const primes = c.totalPrimes ?? 0;
-    const fam = familyAlloc(c);
+    // العلاوات التعويضات without double-counting الزيادات (poste)
+    const indemnityOnly = Math.max(0, round2(primes - poste));
     articleSalary = round2(articleSalary + sp);
-    articleIndemnity = round2(articleIndemnity + primes);
-    articleFamily = round2(articleFamily + fam);
+    articleIndemnity = round2(articleIndemnity + indemnityOnly);
+    articlePoste = round2(articlePoste + poste);
+    articleFamily = round2(articleFamily + familyAllowColumn(c));
+    articleSalaireUnique = round2(
+      articleSalaireUnique + (c.salaireUnique ?? 0),
+    );
     ssEmployee = round2(ssEmployee + (c.ss ?? 0));
     irg = round2(irg + (c.irg ?? 0));
     oeuvreSocial = round2(oeuvreSocial + (s.oeuvreSocial ?? c.oeuvreSocial ?? 0));
@@ -112,23 +154,108 @@ export function buildTresorMandatRecap(opts: {
     const ch = paymentChannelOf(s.paymentMethodCode);
     if (ch === 'CCP') netCcp = round2(netCcp + (c.net ?? 0));
     else if (ch === 'TRESOR') netTresor = round2(netTresor + (c.net ?? 0));
-    else netBanks = round2(netBanks + (c.net ?? 0));
+    else {
+      netBanks = round2(netBanks + (c.net ?? 0));
+      const lab =
+        (s.paymentMethodLabel && String(s.paymentMethodLabel).trim()) ||
+        (s.paymentMethodCode && String(s.paymentMethodCode).trim()) ||
+        'Banque';
+      bankNets.set(lab, round2((bankNets.get(lab) ?? 0) + (c.net ?? 0)));
+    }
   }
 
   if (articleSalary === 0 && baseImposable > 0) {
     articleSalary = baseImposable;
     articleIndemnity = 0;
+    articlePoste = 0;
   }
 
   const ssEmployer = round2(baseImposable * CNAS_SS_EMPLOYER_RATE);
-  const grossFromArticles = round2(articleSalary + articleIndemnity + articleFamily);
+  // Same R1 reconstruction: الرواتب + العلاوات + الزيادات + عائلية + أجر وحيد
+  const grossFromArticles = round2(
+    articleSalary +
+      articleIndemnity +
+      articlePoste +
+      articleFamily +
+      articleSalaireUnique,
+  );
   const gross = grossFromArticles > 0 ? grossFromArticles : baseImposable;
   const totalRetenues = round2(ssEmployee + irg + oeuvreSocial + mutuelle + otherDed);
 
   const month = pack.month;
   const year = pack.year;
-  const subject_ar = pack.subject_ar ?? `دفع مرتب شهر ${month} ${year}`;
-  const subject_fr = pack.subject_fr ?? `Paiement salaires ${month}/${year}`;
+  const subject_ar =
+    pack.subject_ar ?? payrollSubjectAr('دفع مرتب شهر ', month, year);
+  const subject_fr =
+    pack.subject_fr ?? payrollSubjectFr('Paiement salaires ', month, year);
+  const noteMonth = payrollSubjectAr('مرتب شهر ', month, year);
+
+  const payArticles = tresorPayArticlesForKind(
+    meta,
+    slips[0]?.isContractuel ?? false,
+  );
+  const articlePosteCode = '13110/13100';
+
+  const budgetLines: TresorT1BudgetLine[] = [
+    {
+      note: '',
+      leftAmount: ssEmployee,
+      beneficiaryAccount: meta.cnas_beneficiary_account || '4418100000',
+      beneficiaryLabel_ar: 'الضمان الإجتماعي (P,O) CNASAT',
+      beneficiaryLabel_fr: 'Sécurité sociale (P,O) CNASAT',
+      rightAmount: articleSalary,
+      imputation: payArticles.article_salary,
+    },
+    {
+      note: '',
+      leftAmount: irg,
+      beneficiaryAccount: meta.irg_beneficiary_account || '5831000000',
+      beneficiaryLabel_ar: 'الضريبة على الدخل الإجمالي (IRG)',
+      beneficiaryLabel_fr: 'IRG',
+      rightAmount: articleIndemnity,
+      imputation: payArticles.article_indemnity,
+    },
+    {
+      note: noteMonth,
+      leftAmount: oeuvreSocial,
+      beneficiaryAccount: meta.cos_account || '',
+      beneficiaryLabel_ar:
+        'لجنة الخدمات الإجتماعية للمواصلات السلكية واللاسلكية',
+      beneficiaryLabel_fr: 'Comité des œuvres sociales',
+      rightAmount: articlePoste,
+      imputation: articlePosteCode,
+    },
+    {
+      note: String(year),
+      leftAmount: round2(mutuelle + otherDed),
+      beneficiaryAccount: '4317000000',
+      beneficiaryLabel_ar: 'اقتطاع سند التحصيد ( الخصم +العطل المرضية)',
+      beneficiaryLabel_fr: 'Retenue titre de perception (absences…)',
+      rightAmount: articleFamily,
+      imputation: meta.article_family || '15110/15000',
+    },
+    {
+      note: '',
+      leftAmount: totalRetenues,
+      beneficiaryAccount: '',
+      beneficiaryLabel_ar: 'المجموع العام',
+      beneficiaryLabel_fr: 'Total général',
+      rightAmount: articleSalaireUnique,
+      imputation: meta.article_other || '15130/15000',
+    },
+  ];
+
+  const netChannelLines: TresorNetChannelLine[] = [];
+  if (netCcp > 0) netChannelLines.push({ label: 'ح ب ج', amount: netCcp });
+  if (netTresor > 0) netChannelLines.push({ label: 'الخزينة', amount: netTresor });
+  for (const [label, amount] of bankNets) {
+    if (amount > 0) netChannelLines.push({ label, amount });
+  }
+  if (netChannelLines.length === 0 && net > 0) {
+    netChannelLines.push({ label: pack.paymentMode ?? 'Net', amount: net });
+  }
+
+  const mostlyContractuel = slips[0]?.isContractuel ?? false;
 
   const today = new Date();
   const printDate = `${String(today.getDate()).padStart(2, '0')}/${String(today.getMonth() + 1).padStart(2, '0')}/${today.getFullYear()}`;
@@ -141,13 +268,17 @@ export function buildTresorMandatRecap(opts: {
     printDate,
     paymentMode: pack.paymentMode ?? 'Bancaire',
     beneficiaryCount: slips.length,
+    workerKind_ar: mostlyContractuel ? 'متعاقدين' : 'مرسمين',
+    workerKind_fr: mostlyContractuel ? 'Contractuels' : 'Titulaires',
     subject_ar,
     subject_fr,
     org,
     meta,
     articleSalary,
     articleIndemnity,
+    articlePoste,
     articleFamily,
+    articleSalaireUnique,
     gross,
     ssEmployee,
     ssEmployer,
@@ -160,6 +291,8 @@ export function buildTresorMandatRecap(opts: {
     netCcp,
     netTresor,
     netBanks,
+    netChannelLines,
+    budgetLines,
     amountInWords_ar: amountInWords(gross, 'ar'),
     amountInWords_fr: amountInWords(gross, 'fr'),
   };

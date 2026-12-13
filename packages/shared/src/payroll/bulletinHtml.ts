@@ -16,7 +16,7 @@ function esc(s: string): string {
 }
 
 function fmtDa(n: number): string {
-  if (!Number.isFinite(n) || n === 0) return '';
+  if (!Number.isFinite(n)) return '';
   return n.toLocaleString('fr-DZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
@@ -132,7 +132,7 @@ html, body {
 .page.break { page-break-before: always; break-before: page; }
 
 .hdr { text-align: center; margin: 0 0 1.5mm; line-height: 1.2; }
-.hdr .rep { font-size: 12pt; font-weight: 700; }
+.hdr .rep { font-size: calc(12pt + 4px); font-weight: 700; }
 .hdr .min, .hdr .dir, .hdr .off { font-size: 8.5pt; font-weight: 700; margin-top: 0.4mm; }
 
 .title {
@@ -177,18 +177,24 @@ table.grid td.lab { width: auto; }
 table.grid td.num {
   width: 32mm; font-variant-numeric: tabular-nums;
   font-family: Arial, monospace; white-space: nowrap;
+  text-align: center;
 }
 html[dir="rtl"] td.lab { text-align: right; }
-html[dir="rtl"] td.num { text-align: left; }
 html[dir="ltr"] td.lab { text-align: left; }
-html[dir="ltr"] td.num { text-align: right; }
 tr.tot td { background: #f0f0f0; font-size: 9.5pt; }
 tr.net td { background: #e8e8e8; font-size: 12pt; padding: 1.8mm 1.5mm; }
 
 .remark { margin-top: 2mm; font-size: 8pt; font-weight: 700; }
 .foot {
-  margin-top: 6mm; display: flex; justify-content: space-between;
+  /* Keep tight — @page bottom already holds the page number; large gap spills to page 2. */
+  margin-top: 4mm; display: flex; justify-content: space-between;
   font-size: 10pt; font-weight: 700;
+  page-break-inside: avoid;
+  break-inside: avoid;
+}
+tr.net, tr.tot {
+  page-break-inside: avoid;
+  break-inside: avoid;
 }
 @media print { .page { max-width: none; } }
 `;

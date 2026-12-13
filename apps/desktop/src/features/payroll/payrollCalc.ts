@@ -3,8 +3,11 @@
  */
 import {
   buildCalcPayslipLines,
+  buildPayslipCalcFromArchiveLines,
+  brutComptable,
   calculatePayslipReference,
   calculatePrimePoste,
+  CONTRACTUEL_IEP_POINT_VALUE_DA,
   isMarriedForAllowances,
   isSingleForAllowances,
   resolvePayIndices,
@@ -55,11 +58,49 @@ export interface SlipAdj {
   absence_days: number;
   mutuelle_da: number;
   oeuvre_social_da: number;
+  /** اقتطاعات الشهرية — سنة جارية (feeds engine autresPrelevements). */
   other_deduction_da: number;
+  /** اقتطاعات الشهرية — سنة سابقة (R1 column; not double-counted in net). */
+  monthly_ded_prior_year_da: number;
 }
 
-export function filiereOf(code: string | null | undefined): Filiere {
-  if (code === 'technique' || code === 'administratif' || code === 'contractuel') return code;
+export function emptySlipAdj(): SlipAdj {
+  return {
+    absence_days: 0,
+    mutuelle_da: 0,
+    oeuvre_social_da: 0,
+    other_deduction_da: 0,
+    monthly_ded_prior_year_da: 0,
+  };
+}
+
+export function slipAdjFromRow(row?: Partial<SlipAdj> | null): SlipAdj {
+  return {
+    absence_days: parseDa(row?.absence_days),
+    mutuelle_da: parseDa(row?.mutuelle_da),
+    oeuvre_social_da: parseDa(row?.oeuvre_social_da),
+    other_deduction_da: parseDa(row?.other_deduction_da),
+    monthly_ded_prior_year_da: parseDa(row?.monthly_ded_prior_year_da),
+  };
+}
+
+export function filiereOf(
+  code: string | null | undefined,
+  gradeLabel?: string | null,
+): Filiere {
+  if (code === 'contractuel') return 'contractuel';
+  if (code === 'technique') return 'technique';
+  // Grade « تقني / أستغلال » under المرسمين — same rules as import mapParadoxFiliere
+  const g = String(gradeLabel ?? '')
+    .toLowerCase()
+    .replace(/[أإآٱ]/g, 'ا')
+    .replace(/\u0640/g, '');
+  if (g.includes('اعلام') || g.includes('informatic')) {
+    /* Paradox paid IT techs as administratif (ISAA) */
+  } else if (g.includes('تقن') || g.includes('tech') || g.includes('استغلال') || g.includes('exploitation')) {
+    return 'technique';
+  }
+  if (code === 'administratif') return 'administratif';
   return 'administratif';
 }
 
@@ -166,7 +207,7 @@ export async function loadWorkerForCalc(employeeId: string): Promise<WorkerCalcR
 export function calcForWorker(
   w: WorkerCalcRow,
   adj: SlipAdj,
-  extras?: { rendementMensuel?: number; valeurPoint?: number },
+  extras?: { rendementMensuel?: number; valeurPoint?: number; valeurPointIep?: number },
 ): PayslipCalcResult {
   const married = isMarriedForAllowances(w.marital_status);
   const indices = resolvePayIndices(
@@ -186,11 +227,12 @@ export function calcForWorker(
       w.echelon,
     );
   }
+  const filiere = filiereOf(w.filiere_code, w.grade_name_ar);
   return calculatePayslipReference({
     pointCategorie: indices.pointCategorie,
     pointEchelon: indices.pointEchelon,
     categoryNo: Number(w.category_no ?? 11),
-    filiere: filiereOf(w.filiere_code),
+    filiere,
     childrenCount: Number(w.children_count ?? 0),
     childrenOver10: Number(w.children_over_10 ?? 0),
     married,
@@ -205,7 +247,59 @@ export function calcForWorker(
     absenceDays: adj.absence_days,
     rendementMensuel: extras?.rendementMensuel ?? 0,
     valeurPoint: extras?.valeurPoint,
+    // Paradox: contractuel BASE@45, IEP@18
+    valeurPointIep:
+      extras?.valeurPointIep ??
+      (filiere === 'contractuel' ? CONTRACTUEL_IEP_POINT_VALUE_DA : undefined),
   });
+}
+
+/** Prefer Paradox-imported line amounts (paper) when present; else live engine. */
+export async function calcForPayslipPreferArchive(
+  payslipId: string,
+  w: WorkerCalcRow,
+  adj: SlipAdj,
+  extras?: { rendementMensuel?: number; valeurPoint?: number; valeurPointIep?: number },
+): Promise<PayslipCalcResult> {
+  const rawLines = await queryAll<{ code: string; amount_enc: string | null }>(
+    `SELECT code, amount_enc FROM payslip_lines
+     WHERE payslip_id=? AND is_deleted=0`,
+    [payslipId],
+  );
+  const lines: { code: string; amount: number }[] = [];
+  for (const row of rawLines) {
+    const plain = await decodeFieldValue(row.amount_enc);
+    const amount = parseDa(plain);
+    if (row.code) lines.push({ code: row.code, amount });
+  }
+  const archived = buildPayslipCalcFromArchiveLines(lines, {
+    mutuelle: adj.mutuelle_da,
+    oeuvreSocial: adj.oeuvre_social_da,
+    autresPrelevements: adj.other_deduction_da,
+    absenceDays: adj.absence_days,
+  });
+  if (archived) return archived;
+  return calcForWorker(w, adj, extras);
+}
+
+/** Prior-year monthly ded for R1: in January, reuse December Y−1 الحسم when present. */
+export async function loadMonthlyDedPriorYearDa(
+  employeeId: string,
+  year: number,
+  month: number,
+): Promise<number> {
+  if (month !== 1) return 0;
+  const rows = await queryAll<{ other_deduction_da: number | null }>(
+    `SELECT p.other_deduction_da
+     FROM payslips p
+     JOIN payroll_runs r ON r.id = p.run_id
+     WHERE p.employee_id=? AND r.year=? AND r.month=12
+       AND p.is_deleted=0 AND r.is_deleted=0
+     ORDER BY p.updated_at DESC
+     LIMIT 1`,
+    [employeeId, year - 1],
+  );
+  return Math.max(0, parseDa(rows[0]?.other_deduction_da));
 }
 
 /** Load monthly rendement share for employee in a given calendar month. */
@@ -233,28 +327,38 @@ export async function persistPayslipCalc(
   calc: PayslipCalcResult,
   adj: SlipAdj,
   now = new Date().toISOString(),
-): Promise<string> {
+  opts?: { reviveDeleted?: boolean },
+): Promise<string | null> {
   // UNIQUE(run_id, employee_id) applies even to soft-deleted rows — reuse that row.
-  const existing = await queryAll<{ id: string }>(
-    `SELECT id FROM payslips WHERE run_id=? AND employee_id=? ORDER BY is_deleted ASC LIMIT 1`,
+  const existing = await queryAll<{ id: string; is_deleted: number | null }>(
+    `SELECT id, is_deleted FROM payslips WHERE run_id=? AND employee_id=?
+     ORDER BY is_deleted ASC LIMIT 1`,
     [runId, employeeId],
   );
-  let slipId = existing[0]?.id;
+  const row = existing[0];
+  let slipId = row?.id;
+  const wasDeleted = !!row && Number(row.is_deleted) !== 0;
+
+  // Removed-from-month workers stay out unless explicitly re-added.
+  if (wasDeleted && !opts?.reviveDeleted) {
+    return null;
+  }
+
   if (!slipId) {
     slipId = crypto.randomUUID();
     await runSql(
       `INSERT INTO payslips (
         id, run_id, employee_id, base_salary_enc, iep_enc, gross_enc, ss_enc, taxable_enc, irg_enc, net_enc,
-        absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da,
+        absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da, monthly_ded_prior_year_da,
         created_at, updated_at, is_deleted, is_synced
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
       [
         slipId,
         runId,
         employeeId,
         await encodeFieldValue(calc.sb),
         await encodeFieldValue(calc.iep),
-        await encodeFieldValue(calc.baseImposable),
+        await encodeFieldValue(brutComptable(calc)),
         await encodeFieldValue(calc.ss),
         await encodeFieldValue(calc.imposable),
         await encodeFieldValue(calc.irg),
@@ -263,6 +367,7 @@ export async function persistPayslipCalc(
         adj.mutuelle_da,
         adj.oeuvre_social_da,
         adj.other_deduction_da,
+        adj.monthly_ded_prior_year_da,
         now,
         now,
       ],
@@ -270,13 +375,13 @@ export async function persistPayslipCalc(
   } else {
     await runSql(
       `UPDATE payslips SET base_salary_enc=?, iep_enc=?, gross_enc=?, ss_enc=?, taxable_enc=?, irg_enc=?, net_enc=?,
-        absence_days=?, mutuelle_da=?, oeuvre_social_da=?, other_deduction_da=?,
+        absence_days=?, mutuelle_da=?, oeuvre_social_da=?, other_deduction_da=?, monthly_ded_prior_year_da=?,
         updated_at=?, is_deleted=0, is_synced=0
        WHERE id=?`,
       [
         await encodeFieldValue(calc.sb),
         await encodeFieldValue(calc.iep),
-        await encodeFieldValue(calc.baseImposable),
+        await encodeFieldValue(brutComptable(calc)),
         await encodeFieldValue(calc.ss),
         await encodeFieldValue(calc.imposable),
         await encodeFieldValue(calc.irg),
@@ -285,6 +390,7 @@ export async function persistPayslipCalc(
         adj.mutuelle_da,
         adj.oeuvre_social_da,
         adj.other_deduction_da,
+        adj.monthly_ded_prior_year_da,
         now,
         slipId,
       ],

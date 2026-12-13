@@ -19,7 +19,10 @@ import {
   statusCodeFromPersonnel,
 } from './mapEmployee';
 import { buildCareerSeparationEvents } from './mapCareerEvents';
-import { healNullCareerIndicesRows } from './healCareerIndices';
+import {
+  healNullCareerIndicesRows,
+  syncCareerIndicesFromScaleRows,
+} from './healCareerIndices';
 import { repairMisimportedCareerRow } from './repairCareerImport';
 import { employmentTypeFromFiliere } from './sql';
 import type { MapContext } from './types';
@@ -252,6 +255,24 @@ describe('healNullCareerIndices', () => {
       '2026-08-06T12:00:00.000Z',
     );
     assert.equal(ops.length, 0);
+  });
+
+  it('syncs stale NBRE_IEP to scale échelon points', () => {
+    const ops = syncCareerIndicesFromScaleRows(
+      [
+        {
+          id: 'c3',
+          category_no: 11,
+          echelon: 5,
+          base_index: 698,
+          echelon_index: 140, // stale previous échelon
+        },
+      ],
+      [CAT11],
+      '2026-08-06T12:00:00.000Z',
+    );
+    assert.equal(ops.length, 1);
+    assert.match(ops[0]!.sql, /echelon_index=175/);
   });
 });
 

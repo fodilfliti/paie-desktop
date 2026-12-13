@@ -52,6 +52,8 @@ describe('settlementDecompte helpers', () => {
   it('mois_annee MMYYYY round-trip', () => {
     assert.equal(settlementMoisAnnee(2026, 7), '072026');
     assert.deepEqual(parseSettlementMoisAnnee('072026'), { year: 2026, month: 7 });
+    assert.deepEqual(parseSettlementMoisAnnee('72026'), { year: 2026, month: 7 });
+    assert.deepEqual(parseSettlementMoisAnnee('92026'), { year: 2026, month: 9 });
     assert.equal(parseSettlementMoisAnnee('bad'), null);
   });
 

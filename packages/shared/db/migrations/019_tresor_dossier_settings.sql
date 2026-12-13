@@ -6,7 +6,7 @@ INSERT OR IGNORE INTO app_settings (id, key, value_plain, created_at, updated_at
 ('a1000001-0019-4019-8019-000000000003', 'tresor.compte_tresor', '12-3000', datetime('now'), datetime('now'), 0, 0),
 ('a1000001-0019-4019-8019-000000000004', 'tresor.rit', '00813001913100002192', datetime('now'), datetime('now'), 0, 0),
 ('a1000001-0019-4019-8019-000000000005', 'tresor.nif', '', datetime('now'), datetime('now'), 0, 0),
-('a1000001-0019-4019-8019-000000000006', 'tresor.program_portfolio', '005', datetime('now'), datetime('now'), 0, 0),
+('a1000001-0019-4019-8019-000000000006', 'tresor.program_portfolio', '', datetime('now'), datetime('now'), 0, 0),
 ('a1000001-0019-4019-8019-000000000007', 'tresor.program', '019', datetime('now'), datetime('now'), 0, 0),
 ('a1000001-0019-4019-8019-000000000008', 'tresor.sub_program', '2013', datetime('now'), datetime('now'), 0, 0),
 ('a1000001-0019-4019-8019-000000000009', 'tresor.activity', '02', datetime('now'), datetime('now'), 0, 0),

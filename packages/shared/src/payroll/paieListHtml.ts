@@ -1,15 +1,19 @@
 /**
- * HTML for قائمة التسديد — r_paie_tresor / r_paie_global (A3 landscape).
- *
- * FR3: PaperWidth 420 × PaperHeight 297, margins 10mm → printable ~400×277mm.
- * Screen: fixed page box; print: @page A3 landscape + 10mm (WebView2 may still need manual A3).
- * TD R1: max 15 workers per printed page (CCP/banks/Trésor) with per-page totals.
+ * HTML بيان الراتب — photo layout:
+ * titles → same row: label/value lines | mid 2-col table | LOLF 3-col
+ * then workers. No colors.
  */
 import type { PaieListDocument } from './paieList';
 import { paieListLabels } from './paieListFr3';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
-import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
+import { pageGeometryCss } from '../print/pageGeometry';
+import { DEFAULT_TRESOR_META } from '../config/tresorSettings';
+import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
+import {
+  lolf3TableHtml,
+  tresorRepublicHeaderHtml,
+} from './tresorFormHeaderHtml';
 
 function esc(s: string): string {
   return s
@@ -27,6 +31,132 @@ function fmtDa(n: number): string {
   });
 }
 
+function fmtDaOrBlank(n: number): string {
+  if (!Number.isFinite(n)) return '';
+  return fmtDa(n);
+}
+
+function stripLeadZeros(code: string | undefined): string {
+  const s = (code ?? '').trim();
+  if (!s) return '';
+  const stripped = s.replace(/^0+/, '');
+  return stripped || '0';
+}
+
+/** Article code under a column header (comptable ref). */
+function codeLine(code: string): string {
+  const c = code.trim();
+  return c ? `<div class="code">${esc(c)}</div>` : '';
+}
+
+/**
+ * Budget header codes: chapter/mid then detail
+ * e.g. article `11110/11100` + chapter 11000 → `11000/11100` then `11110`.
+ */
+function budgetCodeLines(article: string, chapter: string): string {
+  const raw = article.trim();
+  if (!raw) return '';
+  const [detail, mid] = raw.split('/');
+  const parent = mid?.trim()
+    ? `${chapter.trim()}/${mid.trim()}`
+    : chapter.trim();
+  const d = (detail ?? '').trim();
+  if (parent && d) {
+    return `<div class="code">${esc(parent)}</div><div class="code">${esc(d)}</div>`;
+  }
+  return codeLine(raw);
+}
+
+const COL_COUNT = 20;
+
+function meta2Rows(
+  doc: PaieListDocument,
+  locale: DocumentLocale,
+  L: ReturnType<typeof paieListLabels>,
+): Array<[string, string]> {
+  const fr = locale === 'fr';
+  const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
+  const bank = fr ? doc.bankLabel_fr : doc.bankLabel_ar;
+  const paymentMode =
+    (fr ? doc.pack?.paymentMode_fr : doc.pack?.paymentMode_ar)?.trim() || bank;
+  const subject = fr ? doc.subject_fr : doc.subject_ar;
+  const p = doc.pack;
+  const rows: Array<[string, string]> = [
+    [L.ordonnateur, doc.ordonnateurCode],
+    [L.fiscalYear, String(doc.year)],
+    [L.mandatNo, p?.mandatNo ?? ''],
+    [L.date, p?.mandatDate || doc.printDate],
+    [L.employeesSection, employees],
+    [L.subject, subject],
+    [L.paymentMode, paymentMode],
+    [L.paymentCount, String(doc.headcount)],
+  ];
+  return rows;
+}
+
+/** Compact middle table — keeps header short on the page. */
+function mid2Rows(
+  doc: PaieListDocument,
+  locale: DocumentLocale,
+  L: ReturnType<typeof paieListLabels>,
+  pageNo: number,
+): Array<[string, string]> {
+  const fr = locale === 'fr';
+  const bank = fr ? doc.bankLabel_fr : doc.bankLabel_ar;
+  const treasurerVal = (fr ? doc.pack?.treasurer_fr : doc.pack?.treasurer_ar) ?? '';
+  const p = doc.pack;
+  const compte = (p?.compte_tresor ?? DEFAULT_TRESOR_META.compte_tresor).trim();
+  const rit = (p?.rit ?? DEFAULT_TRESOR_META.rit).trim();
+  return [
+    [L.monthOf, locale === 'fr' ? payrollMonthNameFr(doc.month) : payrollMonthNameAr(doc.month)],
+    [L.bankInstitution, bank],
+    [L.comptablePublic, treasurerVal],
+    [L.rip, compte],
+    [L.rit, rit],
+    [L.nif, (p?.nif ?? DEFAULT_TRESOR_META.nif ?? '').trim()],
+    [L.matrix, String(pageNo)],
+  ];
+}
+
+function lolf3Rows(
+  doc: PaieListDocument,
+  locale: DocumentLocale,
+  L: ReturnType<typeof paieListLabels>,
+): Array<[string, string, string]> {
+  const fr = locale === 'fr';
+  const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
+  const direction = fr ? doc.org.direction_fr : doc.org.direction_ar;
+  const office = fr ? doc.org.office_fr : doc.org.office_ar;
+  const p = doc.pack;
+  return [
+    [
+      ministry,
+      stripLeadZeros(p?.program_portfolio ?? DEFAULT_TRESOR_META.program_portfolio),
+      L.portfolio,
+    ],
+    [
+      direction,
+      stripLeadZeros(p?.program ?? DEFAULT_TRESOR_META.program),
+      L.program,
+    ],
+    [
+      office,
+      stripLeadZeros(p?.sub_program ?? DEFAULT_TRESOR_META.sub_program),
+      L.subProgram,
+    ],
+    [
+      '',
+      stripLeadZeros(p?.activity ?? DEFAULT_TRESOR_META.activity),
+      L.activity,
+    ],
+    [
+      '',
+      stripLeadZeros(p?.sub_activity ?? DEFAULT_TRESOR_META.sub_activity),
+      L.subActivity,
+    ],
+  ];
+}
+
 function docPageHtml(
   doc: PaieListDocument,
   locale: DocumentLocale,
@@ -35,120 +165,176 @@ function docPageHtml(
 ): string {
   const fr = locale === 'fr';
   const L = paieListLabels(locale);
-  const republic = fr ? doc.org.republic_fr : doc.org.republic_ar;
-  const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
-  const office = fr ? doc.org.office_fr : doc.org.office_ar;
   const place = fr ? doc.org.place_fr : doc.org.place_ar;
-  const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
-  const bank = fr ? doc.bankLabel_fr : doc.bankLabel_ar;
-  const paymentMode =
-    (fr ? doc.pack?.paymentMode_fr : doc.pack?.paymentMode_ar)?.trim() || bank;
-  const subject = fr ? doc.subject_fr : doc.subject_ar;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
-  const title = L.title.replace(/\n/g, '<br/>');
   const T = doc.totals;
-  const chap = (code: string) =>
-    `${esc(L.chapter)}<br/><span class="chap-code">${esc(code)}</span>`;
 
-  const rows = doc.rows
+  const artSalary =
+    doc.pack?.articleSalary?.trim() || DEFAULT_TRESOR_META.article_salary;
+  const artIndemnity =
+    doc.pack?.articleIndemnity?.trim() || DEFAULT_TRESOR_META.article_indemnity;
+  const artOther =
+    doc.pack?.articleOther?.trim() || DEFAULT_TRESOR_META.article_other;
+  const artIncreases = '13110/13100';
+  const accSs =
+    doc.pack?.accountSs?.trim() || DEFAULT_TRESOR_META.account_ss;
+  const accMonthlyPrior =
+    doc.pack?.accountMonthlyPrior?.trim() ||
+    DEFAULT_TRESOR_META.account_monthly_prior;
+  const accMonthlyCurrent =
+    doc.pack?.accountMonthlyCurrent?.trim() ||
+    DEFAULT_TRESOR_META.account_monthly_current;
+  const accIrg =
+    doc.pack?.accountIrg?.trim() || DEFAULT_TRESOR_META.account_irg;
+
+  const metaLines = meta2Rows(doc, locale, L)
     .map(
-      (r) => `<tr>
-      <td class="n">${r.lineNo}</td>
-      <td class="name">${esc(r.designation)}</td>
-      <td class="st">${esc(r.statut)}</td>
-      <td class="acc">${esc(r.account)}</td>
-      <td class="num">${esc(fmtDa(r.net))}</td>
-      <td class="idx">${esc(r.indexNo)}</td>
-      <td class="num">${esc(fmtDa(r.ss))}</td>
-      <td class="num">${esc(fmtDa(r.mutuelle))}</td>
-      <td class="num">${esc(fmtDa(r.otherDed))}</td>
-      <td class="num">${esc(fmtDa(r.irg))}</td>
-      <td class="num">${esc(fmtDa(r.oeuvreSocial))}</td>
-      <td class="num">${esc(fmtDa(r.gross))}</td>
-      <td class="num">${esc(fmtDa(r.sp))}</td>
-      <td class="num">${esc(fmtDa(r.totalPrime))}</td>
-      <td class="num">${esc(fmtDa(r.af))}</td>
-      <td class="num">${r.absenceDays ? esc(fmtDa(r.absenceDays)) : ''}</td>
-    </tr>`,
+      ([lab, val]) =>
+        `<div class="kv"><span class="k">${esc(lab)} :</span> <span class="v">${esc(val)}</span></div>`,
     )
     .join('\n');
 
+  const midRows = mid2Rows(doc, locale, L, pageNo)
+    .map(
+      ([lab, val]) =>
+        `<tr><td class="lab">${esc(lab)}</td><td>${esc(val)}</td></tr>`,
+    )
+    .join('\n');
+
+  const lolfTable = lolf3TableHtml(lolf3Rows(doc, locale, L), locale);
+
+  const recap = doc.variant === 'global';
+  const colCount = recap ? 16 : COL_COUNT;
+  const leadColspan = recap ? 2 : 6;
+  // Columns before الخام: lead + net + monthly×2 + SS/other/IRG/COS
+  const empColspan = recap ? 9 : 13;
+
+  const rows = doc.rows
+    .map((r) => {
+      const dayCell =
+        r.dayDed > 0 || r.absenceDays > 0
+          ? `${esc(fmtDa(r.dayDed))}${
+              r.absenceDays
+                ? `<div class="days">${esc(String(r.absenceDays))} ${esc(L.dayDedHint)}</div>`
+                : ''
+            }`
+          : '';
+      const idCols = recap
+        ? ''
+        : `<td class="idx">${esc(r.indexNo)}</td>
+      <td class="n">${esc(r.degree)}</td>
+      <td class="st">${esc(r.familyStatus)}</td>
+      <td class="acc">${esc(r.account)}</td>`;
+      return `<tr${recap ? ' class="recap"' : ''}>
+      <td class="n">${r.lineNo}</td>
+      <td class="name">${esc(r.designation)}</td>
+      ${idCols}
+      <td class="num num-imp">${esc(fmtDa(r.net))}</td>
+      <td class="num num-key">${esc(fmtDa(r.ss))}</td>
+      <td class="num">${esc(fmtDaOrBlank(r.monthlyDedPriorYear))}</td>
+      <td class="num">${esc(fmtDaOrBlank(r.monthlyDedCurrentYear))}</td>
+      <td class="num">${esc(fmtDaOrBlank(r.otherDed))}</td>
+      <td class="num num-key">${esc(fmtDa(r.irg))}</td>
+      <td class="num">${esc(fmtDaOrBlank(r.oeuvreSocial))}</td>
+      <td class="num num-imp">${esc(fmtDa(r.gross))}</td>
+      <td class="num">${esc(fmtDaOrBlank(r.sp))}</td>
+      <td class="num">${esc(fmtDaOrBlank(r.allowances))}</td>
+      <td class="num">${esc(fmtDaOrBlank(r.increases))}</td>
+      <td class="num">${esc(fmtDaOrBlank(r.salaireUnique))}</td>
+      <td class="num">${esc(fmtDaOrBlank(r.af))}</td>
+      <td class="num day">${dayCell}</td>
+    </tr>`;
+    })
+    .join('\n');
+
   return `<section class="page${pageBreak ? ' break' : ''}">
-  <header class="hdr">
-    <div class="hdr-title">${title}</div>
-    <div class="hdr-org">
-      <div>${esc(republic)}</div>
-      <div>${esc(ministry)}</div>
-      <div class="wilaya">${esc(place)}</div>
-      <div>${esc(office)}</div>
-    </div>
+  <header class="hdr-text">
+    ${tresorRepublicHeaderHtml(doc.org)}
+    <div class="t1">${esc(L.title)}</div>
+    <div class="t2">${esc(L.titleSub)}</div>
   </header>
 
-  <div class="meta">
-    <div class="box"><span class="lab">${esc(L.preambuleNo)}</span><br/>${doc.pack?.programCodes ? `<strong>${esc(doc.pack.programCodes)}</strong>` : ''}</div>
-    <div class="box"><span class="lab">${esc(L.mandatNo)}</span><br/>${doc.pack?.mandatNo ? `<strong>${esc(doc.pack.mandatNo)}</strong>` : ''}</div>
-    <div class="box"><span class="lab">${esc(L.date)}</span><br/><strong>${esc(doc.pack?.mandatDate || doc.printDate)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.employeesSection)}</span><br/><strong>${esc(employees)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.paymentMode)}</span><br/><strong>${esc(paymentMode)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.matrix)}</span><br/><strong>${pageNo}</strong></div>
-    <div class="box"><span class="lab">${esc(L.fiscalYear)}</span><br/><strong>${doc.year}</strong></div>
-    <div class="box"><span class="lab">${esc(L.ordonnateur)}</span><br/><strong>${esc(doc.ordonnateurCode)}</strong></div>
-    <div class="box"><span class="lab">${esc(fr ? 'Trésorier' : 'أمين الخزينة')}</span><br/>${
-      (fr ? doc.pack?.treasurer_fr : doc.pack?.treasurer_ar)
-        ? `<strong>${esc((fr ? doc.pack?.treasurer_fr : doc.pack?.treasurer_ar) ?? '')}</strong>`
-        : ''
-    }</div>
-    <div class="box"><span class="lab">${esc(L.month)}</span><br/><strong>${doc.month}</strong></div>
-    <div class="box"><span class="lab">${esc(L.bankInstitution)}</span><br/><strong>${esc(bank)}</strong></div>
-    <div class="box wide"><span class="lab">${esc(L.subject)}</span><br/><strong>${esc(subject)}</strong></div>
+  <div class="hdr-row">
+    <div class="meta-kv">
+      ${metaLines}
+    </div>
+    <table class="mid2">
+      <tbody>${midRows}</tbody>
+    </table>
+    ${lolfTable}
   </div>
 
   <table class="body">
     <thead>
-      <tr>
+      <tr class="h1">
         <th rowspan="2">${esc(L.lineNo)}</th>
         <th rowspan="2">${esc(L.designation)}</th>
-        <th rowspan="2">${esc(L.statut)}</th>
-        <th rowspan="2">${esc(L.accountNo)}</th>
-        <th rowspan="2">${esc(L.net)}</th>
-        <th rowspan="2">${esc(L.indexNo)}</th>
-        <th colspan="5">${esc(L.deductions)}</th>
-        <th rowspan="2">${esc(L.gross)}</th>
-        <th colspan="3">${esc(L.insertion)}</th>
-        <th rowspan="2">${esc(L.absencePresence)}</th>
+        ${
+          recap
+            ? ''
+            : `<th rowspan="2">${esc(L.indexNo)}</th>
+        <th rowspan="2">${esc(L.degree)}</th>
+        <th rowspan="2">${esc(L.familyStatus)}</th>
+        <th rowspan="2">${esc(L.accountNo)}</th>`
+        }
+        <th rowspan="2" class="th-imp">${esc(L.net)}</th>
+        <th rowspan="2">${esc(L.ss)}${codeLine(accSs)}</th>
+        <th colspan="2">${esc(L.monthlyDed)}</th>
+        <th rowspan="2">${esc(L.otherDed)}${codeLine(artOther)}</th>
+        <th rowspan="2">${esc(L.irg)}${codeLine(accIrg)}</th>
+        <th rowspan="2">${esc(L.oeuvreSocial)}</th>
+        <th rowspan="2" class="th-imp">${esc(L.gross)}</th>
+        <th rowspan="2">${esc(L.salaries)}${budgetCodeLines(artSalary, '11000')}</th>
+        <th rowspan="2">${esc(L.allowances)}${budgetCodeLines(artIndemnity, '12000')}</th>
+        <th rowspan="2">${esc(L.increases)}${budgetCodeLines(artIncreases, '13000')}</th>
+        <th colspan="2">${esc(L.socialEmployerGroup)}</th>
+        <th rowspan="2">${esc(L.dayDed)}</th>
       </tr>
-      <tr>
-        <th>${esc(L.ss)}</th>
-        <th>${esc(L.mutuelle)}</th>
-        <th>${esc(L.otherDed)}</th>
-        <th>${esc(L.irg)}</th>
-        <th>${esc(L.oeuvreSocial)}</th>
-        <th class="chap">${chap(L.chapter3111)}</th>
-        <th class="chap">${chap(L.chapter3112)}</th>
-        <th class="chap">${chap(L.chapter3111)}</th>
+      <tr class="h2">
+        <th>${esc(L.monthlyDedPriorYear)}${codeLine(accMonthlyPrior)}</th>
+        <th>${esc(L.monthlyDedCurrentYear)}${codeLine(accMonthlyCurrent)}</th>
+        <th>${esc(L.salaireUnique)}</th>
+        <th>${esc(L.familyAllow)}</th>
       </tr>
     </thead>
     <tbody>
-      ${rows || `<tr><td colspan="16" class="empty">—</td></tr>`}
+      ${rows || `<tr><td colspan="${colCount}" class="empty">—</td></tr>`}
       <tr class="tot">
-        <td colspan="4">${esc(L.total)}</td>
-        <td class="num">${esc(fmtDa(T.net))}</td>
-        <td></td>
-        <td class="num">${esc(fmtDa(T.ss))}</td>
-        <td class="num">${esc(fmtDa(T.mutuelle))}</td>
-        <td class="num">${esc(fmtDa(T.otherDed))}</td>
-        <td class="num">${esc(fmtDa(T.irg))}</td>
-        <td class="num">${esc(fmtDa(T.oeuvreSocial))}</td>
-        <td class="num">${esc(fmtDa(T.gross))}</td>
-        <td class="num">${esc(fmtDa(T.sp))}</td>
-        <td class="num">${esc(fmtDa(T.totalPrime))}</td>
-        <td class="num">${esc(fmtDa(T.af))}</td>
-        <td></td>
+        <td colspan="${leadColspan}">${esc(L.total)}</td>
+        <td class="num num-imp">${esc(fmtDa(T.net))}</td>
+        <td class="num num-key">${esc(fmtDa(T.ss))}</td>
+        <td class="num">${esc(fmtDaOrBlank(T.monthlyDedPriorYear))}</td>
+        <td class="num">${esc(fmtDaOrBlank(T.monthlyDedCurrentYear))}</td>
+        <td class="num">${esc(fmtDaOrBlank(T.otherDed))}</td>
+        <td class="num num-key">${esc(fmtDa(T.irg))}</td>
+        <td class="num">${esc(fmtDaOrBlank(T.oeuvreSocial))}</td>
+        <td class="num num-imp">${esc(fmtDa(T.gross))}</td>
+        <td class="num">${esc(fmtDaOrBlank(T.sp))}</td>
+        <td class="num">${esc(fmtDaOrBlank(T.allowances))}</td>
+        <td class="num">${esc(fmtDaOrBlank(T.increases))}</td>
+        <td class="num">${esc(fmtDaOrBlank(T.salaireUnique))}</td>
+        <td class="num">${esc(fmtDaOrBlank(T.af))}</td>
+        <td class="num">${esc(fmtDaOrBlank(T.dayDed))}</td>
       </tr>
       <tr class="tot emp">
-        <td colspan="11">${esc(L.employerShare)}</td>
-        <td class="num">${esc(fmtDa(T.employerSs))}</td>
-        <td colspan="4" class="num">${esc(fmtDa(T.grossWithEmployer))}</td>
+        <td colspan="${empColspan}">${esc(L.employerShare)}</td>
+        <td class="num num-imp">${esc(fmtDa(T.employerSs))}</td>
+        <td class="num"></td>
+        <td class="num"></td>
+        <td class="num"></td>
+        <td class="num"></td>
+        <td class="num"></td>
+        <td class="num"></td>
+      </tr>
+      <tr class="tot emp">
+        <td colspan="${empColspan}">${esc(L.grossWithEmployer)}</td>
+        <td class="num num-imp">${esc(fmtDa(T.grossWithEmployer))}</td>
+        <td class="num"></td>
+        <td class="num"></td>
+        <td class="num"></td>
+        <td class="num"></td>
+        <td class="num"></td>
+        <td class="num"></td>
       </tr>
     </tbody>
   </table>
@@ -164,90 +350,144 @@ function docPageHtml(
 </section>`;
 }
 
-/** Printable area = A3 landscape − 10mm margins (FR3). */
 const CSS = `
 ${pageGeometryCss('a3-landscape')}
 * { box-sizing: border-box; }
 body {
   margin: 0;
   font-family: Arial, "Segoe UI", Tahoma, sans-serif;
-  font-size: 8pt;
+  font-size: 9pt;
   color: #000;
   background: #fff;
 }
 .page { direction: rtl; }
 .page.break { page-break-after: always; break-after: page; }
+/* Keep each logical list page on one sheet when possible (avoids 2× PDF pages). */
+@media print {
+  .page {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
 .lang-fr .page { direction: ltr; }
-.hdr {
-  display: grid;
-  grid-template-columns: 1.1fr 1fr;
-  gap: 8px;
-  margin-bottom: 6px;
-}
-.hdr-title {
-  font-size: 14pt;
-  font-weight: 700;
+.hdr-text {
   text-align: center;
-  line-height: 1.25;
+  line-height: 1.4;
+  margin-bottom: 3mm;
 }
-.hdr-org {
-  text-align: right;
-  font-weight: 700;
-  font-size: 10pt;
-  line-height: 1.3;
+.hdr-text .republic { font-weight: 700; font-size: calc(11pt + 4px); }
+.hdr-text .republic-fr { font-weight: 700; font-size: calc(9pt + 4px); margin-top: 1px; letter-spacing: 0.02em; }
+.hdr-text .t1 { font-size: 14pt; font-weight: 700; margin-top: 2px; }
+.hdr-text .t2 { font-size: 9.5pt; margin-top: 1px; }
+.hdr-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  margin-bottom: 4mm;
 }
-.lang-fr .hdr-org { text-align: left; }
-.hdr-org .wilaya { text-decoration: underline; }
-.meta {
-  display: grid;
-  grid-template-columns: repeat(6, 1fr);
-  gap: 0;
-  margin-bottom: 4px;
+.meta-kv {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 9pt;
+  line-height: 1.5;
+  padding: 1px 2px;
 }
-.meta .box {
+.meta-kv .kv { margin: 0 0 2px; }
+.meta-kv .k { font-weight: 700; }
+.meta-kv .v { font-weight: 600; }
+table.mid2,
+table.lolf3 {
+  flex: 0 0 auto;
+  width: 78mm;
+  border-collapse: collapse;
+  font-size: 9pt;
+  margin: 0;
+}
+table.mid2 {
+  margin-inline: 8px;
+}
+table.lolf3 {
+  width: 92mm;
+}
+table.mid2 td,
+table.lolf3 th,
+table.lolf3 td {
   border: 1px solid #000;
-  margin: -1px 0 0 -1px;
-  padding: 3px 4px;
-  text-align: center;
-  min-height: 28px;
-  font-size: 7.5pt;
+  padding: 1.8mm 2mm;
+  vertical-align: middle;
+  background: transparent;
+  color: #000;
 }
-.meta .box.wide { grid-column: span 2; }
-.meta .lab { font-weight: 700; font-size: 7pt; }
+table.mid2 td.lab {
+  font-weight: 700;
+  width: 48%;
+  white-space: nowrap;
+}
+table.lolf3 th {
+  font-weight: 700;
+  text-align: center;
+}
+table.lolf3 .c {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
 table.body {
   width: 100%;
   border-collapse: collapse;
-  font-size: 7pt;
+  font-size: 8.5pt;
+  margin-top: 3mm;
 }
-table.body th, table.body td {
+table.body th,
+table.body td {
   border: 1px solid #000;
-  padding: 2px 3px;
+  padding: 1.6mm 1.2mm;
   vertical-align: middle;
+  background: transparent;
+  color: #000;
 }
-table.body th {
+table.body thead th {
   font-weight: 700;
   text-align: center;
-  background: #f5f5f5;
+  line-height: 1.25;
+  padding: 1.8mm 1.2mm;
 }
-table.body th.chap { font-size: 6.5pt; line-height: 1.2; }
-table.body th.chap .chap-code { font-size: 7pt; }
+table.body thead th .code {
+  display: block;
+  font-family: Consolas, monospace;
+  font-size: 7pt;
+  font-weight: 700;
+  margin-top: 1px;
+}
 thead { display: table-header-group; }
 tfoot, .foot { break-inside: avoid; page-break-inside: avoid; }
-td.num { text-align: left; font-variant-numeric: tabular-nums; white-space: nowrap; }
-.lang-fr td.num { text-align: right; }
-td.n, td.st, td.idx { text-align: center; }
-td.name { text-align: right; max-width: 40mm; }
+td.num {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+td.num-imp,
+th.th-imp {
+  font-weight: 700;
+}
+td.num-key {
+  font-weight: 600;
+}
+td.n, td.idx, td.st { text-align: center; }
+td.name { text-align: right; max-width: 32mm; }
 .lang-fr td.name { text-align: left; }
-td.acc { font-family: Consolas, monospace; font-size: 6.5pt; }
+td.acc { font-family: Consolas, monospace; font-size: 7pt; text-align: center; }
+td.day { text-align: center; }
+td.day .days { font-size: 7pt; }
 td.empty { text-align: center; }
 tr.tot td { font-weight: 700; }
-tr.tot.emp td { background: #fafafa; }
+tr.recap td { font-weight: 700; }
 .foot {
   display: grid;
   direction: ltr;
   grid-template-columns: 2fr 1fr;
   gap: 12px;
-  margin-top: 8px;
+  margin-top: 5mm;
   font-size: 10pt;
   font-weight: 700;
 }
@@ -270,11 +510,10 @@ export function buildPaieListHtml(
 <html lang="${locale}" dir="${locale === 'fr' ? 'ltr' : 'rtl'}">
 <head>
 <meta charset="utf-8"/>
-<title>${locale === 'fr' ? 'Liste de paie' : 'قائمة التسديد'}</title>
+<title>${locale === 'fr' ? 'Relevé de salaire' : 'بيان الراتب'}</title>
 <style>${CSS}</style>
 </head>
 <body class="${langClass.trim()}">
-${printPaperHintHtml(locale, 'a3-landscape')}
 ${pages}
 </body>
 </html>`;

@@ -2,6 +2,8 @@
  * Epic EM — États matrices (initiale / complémentaire) from payroll month.
  * Practical Instruction-1995-style lists (not pixel FR3 until samples).
  */
+import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
+
 export type MatrixChangeKind = 'stable' | 'entree' | 'sortie' | 'regularisation';
 
 export interface MatrixSlipInput {
@@ -143,8 +145,8 @@ export function buildMatriceInitiale(opts: {
     ordonnateurCode: opts.ordonnateurCode ?? '107413',
     rows,
     ...T,
-    title_ar: `الحالة المصفوفة الأولية — ${String(opts.month).padStart(2, '0')}/${opts.year}`,
-    title_fr: `État matrice initiale — ${String(opts.month).padStart(2, '0')}/${opts.year}`,
+    title_ar: `الحالة المصفوفة الأولية — ${payrollMonthNameAr(opts.month)} ${opts.year}`,
+    title_fr: `État matrice initiale — ${payrollMonthNameFr(opts.month)} ${opts.year}`,
     programCodes: opts.programCodes ?? '',
   };
 }
@@ -214,8 +216,8 @@ export function buildMatriceComplementaire(opts: {
     rows,
     ...Tall,
     headcount: rows.length,
-    title_ar: `الحالة المصفوفة التكميلية — ${String(opts.month).padStart(2, '0')}/${opts.year} (مقابل ${String(opts.priorMonth).padStart(2, '0')}/${opts.priorYear})`,
-    title_fr: `État matrice complémentaire — ${String(opts.month).padStart(2, '0')}/${opts.year} (vs ${String(opts.priorMonth).padStart(2, '0')}/${opts.priorYear})`,
+    title_ar: `الحالة المصفوفة التكميلية — ${payrollMonthNameAr(opts.month)} ${opts.year} (مقابل ${payrollMonthNameAr(opts.priorMonth)} ${opts.priorYear})`,
+    title_fr: `État matrice complémentaire — ${payrollMonthNameFr(opts.month)} ${opts.year} (vs ${payrollMonthNameFr(opts.priorMonth)} ${opts.priorYear})`,
     programCodes: opts.programCodes ?? '',
   };
 }
@@ -283,7 +285,7 @@ export function buildFicheEngagement(opts: {
     totalSs: round2(opts.totalSs),
     totalIrg: round2(opts.totalIrg),
     totalNet: round2(opts.totalNet),
-    title_ar: `بطاقة الالتزام — رواتب ${String(opts.month).padStart(2, '0')}/${opts.year}`,
-    title_fr: `Fiche d’engagement — salaires ${String(opts.month).padStart(2, '0')}/${opts.year}`,
+    title_ar: `بطاقة الالتزام — رواتب ${payrollMonthNameAr(opts.month)} ${opts.year}`,
+    title_fr: `Fiche d’engagement — salaires ${payrollMonthNameFr(opts.month)} ${opts.year}`,
   };
 }

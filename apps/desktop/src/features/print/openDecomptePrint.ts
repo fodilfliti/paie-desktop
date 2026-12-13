@@ -7,7 +7,9 @@ import {
   buildBulletinHtml,
   buildMandatHtml,
   buildCnasHtml,
+  buildCnasDetailHtml,
   buildCosHtml,
+  buildCosGlobalHtml,
   buildPaieListHtml,
   buildSettlementListHtml,
   buildSettlementSsHtml,
@@ -33,9 +35,11 @@ import {
   type AttestationDocument,
   type BulletinDocument,
   type CnasDocument,
+  type CnasDetailDocument,
   type CompteEmpDocument,
   type CongeDocument,
   type CosDocument,
+  type CosGlobalDocument,
   type DecompteDocument,
   type DocumentLocale,
   type ExperienceDocument,
@@ -58,6 +62,22 @@ import {
   type SettlementSsDocument,
   type TresorRecapDocument,
   buildTresorMandatRecapHtml,
+  buildTresorAvisHtml,
+  buildTresorIcharHtml,
+  buildTresorChahadatAdaaHtml,
+  buildTresorSosialHtml,
+  buildTresorCnas25Html,
+  buildTresorHawalaTableHtml,
+  buildTresorCnas14100Html,
+  buildTresorCnas25SanadHtml,
+  buildTresorCnas25BayanHtml,
+  type TresorAvisDocument,
+  type TresorIcharDocument,
+  type TresorChahadatAdaaDocument,
+  type TresorSosialDocument,
+  type TresorCnas25Document,
+  type TresorHawalaTableDocument,
+  type TresorCnas25SanadDocument,
   type Declaration301Document,
   type DeclarationG50Document,
   type DeclarationDasDocument,
@@ -75,6 +95,7 @@ import {
   FR3_OVERLAY_MAPS,
   fr3OverlayCss,
   fr3OverlayHtml,
+  stampPrintPageNumbers,
 } from '@paie/shared';
 
 export type { DocumentLocale };
@@ -84,6 +105,7 @@ export {
   buildBulletinHtml,
   buildMandatHtml,
   buildCnasHtml,
+  buildCnasDetailHtml,
   buildCosHtml,
   buildPaieListHtml,
   buildSettlementListHtml,
@@ -110,7 +132,6 @@ export {
 
 const PRINT_PAYLOAD_KEY = 'ojor.print.payload';
 const PRINT_LOCALE_KEY = 'ojor.printDocumentLocale';
-const IFRAME_ID = 'ojor-decompte-print-frame';
 const PRINT_WINDOW_LABEL = 'print';
 
 export interface PrintPayload {
@@ -134,7 +155,7 @@ export const PRINT_KIND_FR3_OVERLAY: Record<string, string> = {
 
 /**
  * Screen-only inset so preview matches print margins visually.
- * Print uses @page margins — body padding must be 0 when printing.
+ * Print margins come from @page (every sheet, including page 2+ top).
  */
 const PREVIEW_SCREEN_CSS = `
 <style data-ojor-preview-pad>
@@ -152,7 +173,7 @@ const PREVIEW_SCREEN_CSS = `
   }
 }
 @media print {
-  html, body { background: #fff !important; }
+  html, body { background: #fff !important; margin: 0 !important; }
   body { padding: 0 !important; }
   .fr3-overlay { display: none !important; }
 }
@@ -160,9 +181,29 @@ const PREVIEW_SCREEN_CSS = `
 `;
 
 /**
+ * Do not force @page { margin: 0 }. Page numbers are stamped on `.page`
+ * (`stampPrintPageNumbers`) — WebView2 Print skips CSS margin-box counters.
+ */
+const NO_CHROME_HEADERS_CSS = `
+<style data-ojor-no-chrome-hf>
+/* Intentionally empty: margins from pageGeometryCss; numbers stamped on .page. */
+</style>
+`;
+
+function injectHeadStyles(html: string, styles: string): string {
+  if (/<\/head>/i.test(html)) {
+    return html.replace(/<\/head>/i, `${styles}</head>`);
+  }
+  if (/<body[\s>]/i.test(html)) {
+    return html.replace(/<body([^>]*)>/i, `<body$1>${styles}`);
+  }
+  return `${styles}${html}`;
+}
+
+/**
  * Strip document title so Chromium print header does not show
  * "تفصيل الحساب · localhost:1420/#print".
- * Also inject screen-only preview padding (does not change printed @page margins).
+ * Empty title + anti-chrome CSS + screen preview pad.
  * Optional FR3 field overlay for calibration (hidden unless overlayOn).
  */
 export function preparePrintHtml(
@@ -177,14 +218,11 @@ export function preparePrintHtml(
   } else {
     out = `<!DOCTYPE html><html><head><title></title></head><body>${out}</body></html>`;
   }
+  if (!/data-ojor-no-chrome-hf/.test(out)) {
+    out = injectHeadStyles(out, NO_CHROME_HEADERS_CSS);
+  }
   if (!/data-ojor-preview-pad/.test(out)) {
-    if (/<\/head>/i.test(out)) {
-      out = out.replace(/<\/head>/i, `${PREVIEW_SCREEN_CSS}</head>`);
-    } else if (/<body[\s>]/i.test(out)) {
-      out = out.replace(/<body([^>]*)>/i, `<body$1>${PREVIEW_SCREEN_CSS}`);
-    } else {
-      out = `${PREVIEW_SCREEN_CSS}${out}`;
-    }
+    out = injectHeadStyles(out, PREVIEW_SCREEN_CSS);
   }
 
   const key = opts?.fr3OverlayKey;
@@ -213,7 +251,7 @@ export function preparePrintHtml(
     }
   }
 
-  return out;
+  return stampPrintPageNumbers(out);
 }
 
 export function storePrintPayload(payload: PrintPayload): void {
@@ -261,46 +299,117 @@ function printPageUrl(): string {
   return u.toString();
 }
 
-function ensurePrintFrame(): HTMLIFrameElement {
-  let frame = document.getElementById(IFRAME_ID) as HTMLIFrameElement | null;
-  if (!frame) {
-    frame = document.createElement('iframe');
-    frame.id = IFRAME_ID;
-    frame.setAttribute('aria-hidden', 'true');
-    frame.style.cssText =
-      'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
-    document.body.appendChild(frame);
-  }
-  return frame;
-}
+/**
+ * Fallback: print HTML from a detached about:blank iframe → system print dialog.
+ * Keep real @page margins (pageGeometry). Never print srcDoc / #print shell.
+ * Prefer printHtmlForUser on Tauri (WebView2 headers off).
+ */
+export function printHtmlViaAboutBlank(
+  html: string,
+  prepareOpts?: { fr3OverlayKey?: string | null; overlayOn?: boolean },
+): boolean {
+  const prepared = preparePrintHtml(html, prepareOpts);
+  const frame = document.createElement('iframe');
+  frame.setAttribute('aria-hidden', 'true');
+  // No srcDoc — that inherits the parent URL into print headers.
+  frame.style.cssText =
+    'position:fixed;right:0;bottom:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
+  document.body.appendChild(frame);
 
-function printViaIframe(html: string): boolean {
-  const frame = ensurePrintFrame();
+  const cleanup = () => {
+    try {
+      frame.remove();
+    } catch {
+      /* ignore */
+    }
+  };
+
   const win = frame.contentWindow;
   const doc = frame.contentDocument;
-  if (!win || !doc) return false;
+  if (!win || !doc) {
+    cleanup();
+    return false;
+  }
+
   doc.open();
-  doc.write(preparePrintHtml(html));
+  doc.write(prepared);
   doc.close();
   try {
     doc.title = '';
   } catch {
     /* ignore */
   }
-  const trigger = () => {
+
+  const run = () => {
     try {
       win.focus();
       win.print();
     } catch {
       /* ignore */
+    } finally {
+      setTimeout(cleanup, 2000);
     }
   };
-  if (doc.readyState === 'complete') {
-    setTimeout(trigger, 50);
-  } else {
-    frame.onload = () => setTimeout(trigger, 50);
-  }
+  // Wait a tick so layout/@page apply before the print dialog.
+  setTimeout(run, 100);
   return true;
+}
+
+type Webview2PrintResult = {
+  ok: boolean;
+  jobLabel: string;
+  error?: string | null;
+};
+
+/** `direct` = silent to named printer; `dialog` = Windows print options UI. */
+export type PrintUserMode = 'direct' | 'dialog';
+
+/**
+ * Canonical interactive print.
+ * - dialog: WebView2 ShowPrintUI (preferred printer pre-selected).
+ * - direct: WebView2 silent Print to the chosen printer (no dialog).
+ * Fallback: about:blank → window.print().
+ */
+export async function printHtmlForUser(
+  html: string,
+  prepareOpts?: { fr3OverlayKey?: string | null; overlayOn?: boolean },
+  jobLabel = 'report',
+  printer?: string | null,
+  mode: PrintUserMode = 'dialog',
+): Promise<boolean> {
+  const prepared = preparePrintHtml(html, {
+    ...prepareOpts,
+    overlayOn: false,
+  });
+  const printerName = printer && printer.trim() ? printer.trim() : null;
+  if (isTauriRuntime()) {
+    try {
+      const { invoke } = await import('@tauri-apps/api/core');
+      if (mode === 'direct') {
+        if (!printerName) return false;
+        const res = await invoke<Webview2PrintResult>('webview2_silent_print_html', {
+          html: prepared,
+          jobLabel,
+          printer: printerName,
+        });
+        if (res.ok) return true;
+      } else {
+        const res = await invoke<Webview2PrintResult>('webview2_print_html', {
+          html: prepared,
+          jobLabel,
+          printer: printerName,
+        });
+        if (res.ok) return true;
+      }
+    } catch {
+      /* fall through */
+    }
+  }
+  return printHtmlViaAboutBlank(html, { ...prepareOpts, overlayOn: false });
+}
+
+function printViaIframe(html: string): boolean {
+  return printHtmlViaAboutBlank(html);
 }
 
 /** One print job at a time — next opens only after previous window closes. */
@@ -338,11 +447,21 @@ async function waitForBrowserPopupClosed(popup: Window): Promise<void> {
 }
 
 async function printViaBrowserWindow(html: string, _title: string): Promise<boolean> {
-  const popup = window.open('', '_blank', 'width=920,height=1100');
+  // about:blank — empty '' often inherits opener URL into print headers (localhost/#print).
+  const popup = window.open('about:blank', '_blank', 'width=920,height=1100');
   if (!popup) return false;
-  popup.document.open();
-  popup.document.write(preparePrintHtml(html));
-  popup.document.close();
+  try {
+    popup.document.open();
+    popup.document.write(preparePrintHtml(html));
+    popup.document.close();
+  } catch {
+    try {
+      popup.close();
+    } catch {
+      /* ignore */
+    }
+    return false;
+  }
   // Keep <title> empty — setting document.title feeds Chromium print headers
   try {
     popup.document.title = '';
@@ -536,6 +655,34 @@ export async function openCnasPrint(
   return openPrintPreview({ html, title, locale, kind: 'cnas' });
 }
 
+/** Open سند الإيرادات worker detail (name / نقاط الاستدلال / amount). */
+export async function openCnasDetailPrint(
+  docs: CnasDetailDocument | CnasDetailDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+  const html = buildCnasDetailHtml(list, locale);
+  const title =
+    locale === 'fr' ? 'Titre de recettes — détail' : 'سند الإيرادات — تفصيل';
+  return openPrintPreview({ html, title, locale, kind: 'cnasDetail' });
+}
+
+/** Open سند الإيرادات COS global (OS + 9/100). */
+export async function openCosGlobalPrint(
+  docs: CosGlobalDocument | CosGlobalDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+  const html = buildCosGlobalHtml(list, locale);
+  const title =
+    locale === 'fr'
+      ? 'Titre de recettes (COS) — global'
+      : 'سند الإيرادات (أعمال اجتماعية) — شامل';
+  return openPrintPreview({ html, title, locale, kind: 'cos' });
+}
+
 /** Open سند الإيرادات COS (œuvre sociale detail list). */
 export async function openCosPrint(
   docs: CosDocument | CosDocument[],
@@ -548,6 +695,107 @@ export async function openCosPrint(
   const title =
     locale === 'fr' ? 'Titre de recettes (COS)' : 'سند الإيرادات (أعمال اجتماعية)';
   return openPrintPreview({ html, title, locale, kind: 'cos' });
+}
+
+/** Open بيان بالتحويل (ETAT VIRMENT). */
+export async function openTresorAvisPrint(
+  docs: TresorAvisDocument | TresorAvisDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+  const html = buildTresorAvisHtml(list, locale);
+  const title = locale === 'fr' ? 'Avis de virement' : 'بيان بالتحويل';
+  return openPrintPreview({ html, title, locale, kind: 'tresorAvis' });
+}
+
+/** Open R5 إشعار بالتحويل (COS institutional notice). */
+export async function openTresorIcharPrint(
+  doc: TresorIcharDocument,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildTresorIcharHtml(doc, locale);
+  const title = locale === 'fr' ? 'Avis de virement COS' : 'إشعار بالتحويل';
+  return openPrintPreview({ html, title, locale, kind: 'tresorIchar' });
+}
+
+/** Open R6 شهادة أداء الخدمة. */
+export async function openTresorChahadatPrint(
+  doc: TresorChahadatAdaaDocument,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildTresorChahadatAdaaHtml(doc, locale);
+  const title =
+    locale === 'fr' ? 'Attestation de service fait' : 'شهادة أداء الخدمة';
+  return openPrintPreview({ html, title, locale, kind: 'tresorChahadat' });
+}
+
+/** Open مساهمة الخدمات الاجتماعية (SOSIAL). */
+export async function openTresorSosialPrint(
+  docs: TresorSosialDocument | TresorSosialDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const list = Array.isArray(docs) ? docs : [docs];
+  if (list.length === 0) return false;
+  const html = buildTresorSosialHtml(list, locale);
+  const title =
+    locale === 'fr' ? 'Cotisation œuvres sociales' : 'مساهمة الخدمات الاجتماعية';
+  return openPrintPreview({ html, title, locale, kind: 'tresorSosial' });
+}
+
+/** Open حوالة 14100 (group 7 — one payment table, not T1 nafaqat). */
+export async function openTresorCnas14100Print(
+  doc: TresorRecapDocument,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildTresorCnas14100Html(doc, locale);
+  const title = locale === 'fr' ? 'Mandat 14100 CNAS' : 'حوالة 14100 ضمان اجتماعي';
+  return openPrintPreview({ html, title, locale, kind: 'tresorCnas14100' });
+}
+
+/** Open سند الإيرادات 25% (group 7 — all types, employer only). */
+export async function openTresorCnas25SanadPrint(
+  doc: TresorCnas25SanadDocument,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildTresorCnas25SanadHtml(doc, locale);
+  const title =
+    locale === 'fr' ? 'Titre de recettes 25 %' : 'سند الإيرادات 25%';
+  return openPrintPreview({ html, title, locale, kind: 'tresorCnas25Sanad' });
+}
+
+/** Open بيان مساهمة 25% (group 7 — one table by salary hawala). */
+export async function openTresorCnas25BayanPrint(
+  doc: TresorCnas25Document,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildTresorCnas25BayanHtml(doc, locale);
+  const title =
+    locale === 'fr' ? 'État cotisation SS 25 %' : 'بيان مساهمة الضمان 25%';
+  return openPrintPreview({ html, title, locale, kind: 'tresorCnas25Bayan' });
+}
+
+/** Open جدول الحوالات (7th dossier group). */
+export async function openTresorHawalaTablePrint(
+  doc: TresorHawalaTableDocument,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildTresorHawalaTableHtml(doc, locale);
+  const title = locale === 'fr' ? 'Tableau des mandats' : 'جدول الحوالات';
+  return openPrintPreview({ html, title, locale, kind: 'tresorHawalaTable' });
+}
+
+/** Open بيان مساهمة ضمان 25% multi-hawala. */
+export async function openTresorCnas25Print(
+  doc: TresorCnas25Document,
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const html = buildTresorCnas25Html(doc, locale);
+  const title =
+    locale === 'fr'
+      ? 'Cotisation SS 25%'
+      : 'بيان مساهمة الضمان 25%';
+  return openPrintPreview({ html, title, locale, kind: 'tresorCnas25' });
 }
 
 /** Open قائمة التسديد (r_paie_tresor / r_paie_global). */
@@ -580,7 +828,9 @@ export async function openTresorRecapPrint(
 
   const html = buildTresorMandatRecapHtml(list, locale);
   const title =
-    locale === 'fr' ? 'Mandat récap Trésorerie' : 'حوالة ملخص الخزينة';
+    locale === 'fr'
+      ? 'Nafaqat salaires (T1 / RECAP)'
+      : 'نفقات الراتب (حوالة T1 / شامل)';
   return openPrintPreview({ html, title, locale, kind: 'tresorRecap' });
 }
 
@@ -594,13 +844,13 @@ export async function openDeclaration301Print(
   return openPrintPreview({ html, title, locale, kind: 'decl301' });
 }
 
-/** Open DECL3 — G50 IRG remittance. */
+/** Open DECL3 — G50 IRG remittance (HTML form layout). */
 export async function openDeclarationG50Print(
   doc: DeclarationG50Document,
   locale: DocumentLocale = 'ar',
 ): Promise<boolean> {
   const html = buildDeclarationG50Html(doc, locale);
-  const title = locale === 'fr' ? 'Récap IRG G50' : 'ملخص IRG G50';
+  const title = locale === 'fr' ? 'G50 GN50A — IRG' : 'G50 GN50A — IRG';
   return openPrintPreview({ html, title, locale, kind: 'declG50' });
 }
 

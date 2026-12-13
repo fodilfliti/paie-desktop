@@ -10,12 +10,16 @@ export type PayrollReportKind =
   | 'print-bulletin-all'
   | 'print-mandat'
   | 'print-cnas'
+  | 'print-cnas-detail'
   | 'print-cos'
   | 'print-paie-list'
   | 'print-paie-global'
   | 'print-compte-emp'
   | 'print-allocation'
   | 'print-prelevements'
+  | 'print-tresor-avis'
+  | 'print-tresor-sosial'
+  | 'print-tresor-cnas25'
   | 'export-ccp'
   | 'export-tresor'
   | 'export-banks';
@@ -91,6 +95,12 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
     group: 'print',
   },
   {
+    kind: 'print-cnas-detail',
+    labelKey: 'payroll.printBatchCnasDetail',
+    fields: PRINT_FIELDS,
+    group: 'print',
+  },
+  {
     kind: 'print-cos',
     labelKey: 'payroll.printBatchCos',
     fields: PRINT_FIELDS,
@@ -123,6 +133,24 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
   {
     kind: 'print-prelevements',
     labelKey: 'payroll.printBatchPrelevements',
+    fields: PRINT_FIELDS,
+    group: 'print',
+  },
+  {
+    kind: 'print-tresor-avis',
+    labelKey: 'payroll.printBatchTresorAvis',
+    fields: PRINT_FIELDS,
+    group: 'print',
+  },
+  {
+    kind: 'print-tresor-sosial',
+    labelKey: 'payroll.printBatchTresorSosial',
+    fields: PRINT_FIELDS,
+    group: 'print',
+  },
+  {
+    kind: 'print-tresor-cnas25',
+    labelKey: 'payroll.printBatchTresorCnas25',
     fields: PRINT_FIELDS,
     group: 'print',
   },

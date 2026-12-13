@@ -16,6 +16,7 @@ import {
   useFlash,
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
+import { showAdvancedAdminTools } from '../../config/env';
 import { pickArFr } from '../../lib/labels';
 import { useAuth } from '../auth/types';
 import { usePayrollReport } from './PayrollReportProvider';
@@ -48,6 +49,9 @@ import {
   mapWorkerCalcRow,
   parseDa,
   persistPayslipCalc,
+  emptySlipAdj,
+  slipAdjFromRow,
+  loadMonthlyDedPriorYearDa,
   WORKER_CALC_FROM_SQL,
   WORKER_CALC_SELECT_SQL,
   type SlipAdj,
@@ -94,6 +98,8 @@ interface SlipRow {
   net_enc: string | null;
   gross_enc: string | null;
   absence_days: number | null;
+  oeuvre_social_da: number | null;
+  other_deduction_da: number | null;
   employment_type: string | null;
   filiere_code: string | null;
   payment_method_code: string | null;
@@ -101,23 +107,32 @@ interface SlipRow {
   payment_name_fr: string | null;
 }
 
+/** Local list edits before batch recalc (jours / OS / retenues mensuelles). */
+type SlipListAdjDraft = {
+  absence_days?: number;
+  oeuvre_social_da?: number;
+  other_deduction_da?: number;
+};
+
 export function PayrollPage() {
   const { t } = useTranslation();
   const { flash } = useFlash();
   const { openPayrollReport, setPayrollPagePrefill } = usePayrollReport();
-  const { go, hasRole, nav } = useAuth();
+  const { go, hasRole, nav, user } = useAuth();
   const canCalc = hasRole('accountant', 'admin');
+  const showDevTools = showAdvancedAdminTools(user?.username);
   const [runs, setRuns] = useState<RunRow[]>([]);
   const [slips, setSlips] = useState<SlipRow[]>([]);
   const [newYear, setNewYear] = useState(new Date().getFullYear());
   const [newMonth, setNewMonth] = useState(new Date().getMonth() + 1);
   const [confirmClose, setConfirmClose] = useState(false);
-  /** Local jours edits before batch recalc */
-  const [joursDraft, setJoursDraft] = useState<Record<string, number>>({});
+  /** Dev-only: unlock imported/closed month for edit (cutover experiments). */
+  const [confirmReopen, setConfirmReopen] = useState(false);
+  const [adjDraft, setAdjDraft] = useState<Record<string, SlipListAdjDraft>>({});
   const [search, setSearch] = useState('');
   /** Defer list filter so typing in search stays responsive on large months. */
   const deferredSearch = useDeferredValue(search);
-  const [joursDirty, setJoursDirty] = useState(false);
+  const [adjDirty, setAdjDirty] = useState(false);
   const [calcBusy, setCalcBusy] = useState(false);
   const [listScope, setListScope] = useState<PayrollListScope>(DEFAULT_PAYROLL_SCOPE);
   const [addOpen, setAddOpen] = useState(false);
@@ -127,6 +142,8 @@ export function PayrollPage() {
   const deferredAddSearch = useDeferredValue(addSearch);
   const [addBusy, setAddBusy] = useState(false);
   const [removeSlipId, setRemoveSlipId] = useState<string | null>(null);
+  /** Dev: source month for copying œuvres sociales / absence days onto this month. */
+  const [devCopySourceRunId, setDevCopySourceRunId] = useState('');
 
   const runId = nav.runId ?? '';
   const focusWorkerId = nav.workerId ?? null;
@@ -152,6 +169,7 @@ export function PayrollPage() {
   async function reloadSlips(id: string) {
     const rows = await queryAll<SlipRow>(
       `SELECT p.id, p.employee_id, p.net_enc, p.gross_enc, p.absence_days,
+              p.oeuvre_social_da, p.other_deduction_da,
               e.matricule, e.last_name_ar, e.first_name_ar,
               e.last_name_fr, e.first_name_fr,
               e.employment_type, e.filiere_code,
@@ -173,8 +191,8 @@ export function PayrollPage() {
       })),
     );
     setSlips(revealed);
-    setJoursDraft({});
-    setJoursDirty(false);
+    setAdjDraft({});
+    setAdjDirty(false);
   }
 
   useEffect(() => {
@@ -184,8 +202,8 @@ export function PayrollPage() {
   useEffect(() => {
     if (!runId) {
       setSlips([]);
-      setJoursDraft({});
-      setJoursDirty(false);
+      setAdjDraft({});
+      setAdjDirty(false);
       return;
     }
     void reloadSlips(runId);
@@ -342,27 +360,48 @@ export function PayrollPage() {
     });
   }
 
-  function joursValue(s: SlipRow): number {
-    if (Object.prototype.hasOwnProperty.call(joursDraft, s.id)) {
-      return joursDraft[s.id]!;
+  function adjFieldValue(
+    s: SlipRow,
+    field: keyof SlipListAdjDraft,
+    stored: number | null | undefined,
+  ): number {
+    const d = adjDraft[s.id];
+    if (d && Object.prototype.hasOwnProperty.call(d, field)) {
+      return d[field]!;
     }
-    return parseDa(s.absence_days);
+    return parseDa(stored);
   }
 
-  function setJoursForSlip(slipId: string, days: number) {
-    setJoursDraft((prev) => ({ ...prev, [slipId]: Math.max(0, days) }));
-    setJoursDirty(true);
+  function patchAdjDraft(slipId: string, patch: SlipListAdjDraft) {
+    setAdjDraft((prev) => ({
+      ...prev,
+      [slipId]: { ...prev[slipId], ...patch },
+    }));
+    setAdjDirty(true);
   }
 
-  /** Persist pending jours edits to payslips before calc. */
-  async function flushJoursDrafts() {
-    const entries = Object.entries(joursDraft);
+  /** Persist pending list adj edits to payslips before calc. */
+  async function flushAdjDrafts() {
+    const entries = Object.entries(adjDraft);
     if (entries.length === 0) return;
     const now = new Date().toISOString();
-    for (const [slipId, days] of entries) {
+    for (const [slipId, draft] of entries) {
+      const slip = slips.find((s) => s.id === slipId);
+      if (!slip) continue;
+      const absence =
+        draft.absence_days != null ? Math.max(0, draft.absence_days) : parseDa(slip.absence_days);
+      const os =
+        draft.oeuvre_social_da != null
+          ? Math.max(0, draft.oeuvre_social_da)
+          : parseDa(slip.oeuvre_social_da);
+      const monthly =
+        draft.other_deduction_da != null
+          ? Math.max(0, draft.other_deduction_da)
+          : parseDa(slip.other_deduction_da);
       await runSql(
-        `UPDATE payslips SET absence_days=?, updated_at=?, is_synced=0 WHERE id=? AND is_deleted=0`,
-        [Math.max(0, days), now, slipId],
+        `UPDATE payslips SET absence_days=?, oeuvre_social_da=?, other_deduction_da=?,
+          updated_at=?, is_synced=0 WHERE id=? AND is_deleted=0`,
+        [absence, os, monthly, now, slipId],
       );
       scheduleAfterMutation('payslips', slipId);
     }
@@ -370,16 +409,23 @@ export function PayrollPage() {
 
   async function loadAdjForEmployee(employeeId: string): Promise<SlipAdj> {
     const existingAdj = await queryAll<SlipAdj>(
-      `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da
-       FROM payslips WHERE run_id=? AND employee_id=? ORDER BY is_deleted ASC LIMIT 1`,
+      `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da, monthly_ded_prior_year_da
+       FROM payslips WHERE run_id=? AND employee_id=? AND is_deleted=0 LIMIT 1`,
       [runId, employeeId],
     );
-    return {
-      absence_days: parseDa(existingAdj[0]?.absence_days),
-      mutuelle_da: parseDa(existingAdj[0]?.mutuelle_da),
-      oeuvre_social_da: parseDa(existingAdj[0]?.oeuvre_social_da),
-      other_deduction_da: parseDa(existingAdj[0]?.other_deduction_da),
-    };
+    const adj = slipAdjFromRow(existingAdj[0]);
+    if (
+      adj.monthly_ded_prior_year_da <= 0 &&
+      current &&
+      current.month === 1
+    ) {
+      adj.monthly_ded_prior_year_da = await loadMonthlyDedPriorYearDa(
+        employeeId,
+        current.year,
+        current.month,
+      );
+    }
+    return adj;
   }
 
   /** Recalc one employee already on the month (after jours / focused updates). */
@@ -394,8 +440,108 @@ export function PayrollPage() {
     const adj = await loadAdjForEmployee(employeeId);
     const rend = await loadRendementMensuel(employeeId, year, month);
     const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
-    await persistPayslipCalc(runId, employeeId, calc, adj, now);
-    return true;
+    const slipId = await persistPayslipCalc(runId, employeeId, calc, adj, now);
+    return slipId != null;
+  }
+
+  /**
+   * Dev helper: copy œuvre sociale (دين أعمال اجتماعية) from a past month
+   * onto the people currently shown in this month's list, then recalc them.
+   */
+  async function copySocialDebtFromMonth() {
+    if (!showDevTools || !canCalc || !runId || !current || immutable || calcBusy) return;
+    if (!devCopySourceRunId || devCopySourceRunId === runId) {
+      flash(t('payroll.copySocialNeedMonth'), 'error');
+      return;
+    }
+    setCalcBusy(true);
+    await new Promise<void>((r) => setTimeout(r, 0));
+    try {
+      const src = await queryAll<{ employee_id: string; oeuvre_social_da: number | null }>(
+        `SELECT employee_id, oeuvre_social_da
+         FROM payslips WHERE run_id=? AND is_deleted=0`,
+        [devCopySourceRunId],
+      );
+      const byEmp = new Map(src.map((r) => [r.employee_id, parseDa(r.oeuvre_social_da)]));
+      const targets = displaySlips.filter((s) => byEmp.has(s.employee_id));
+      const now = new Date().toISOString();
+      let n = 0;
+      for (const slip of targets) {
+        const amount = byEmp.get(slip.employee_id) ?? 0;
+        await runSql(
+          `UPDATE payslips SET oeuvre_social_da=?, updated_at=?, is_synced=0
+           WHERE id=? AND is_deleted=0`,
+          [amount, now, slip.id],
+        );
+        scheduleAfterMutation('payslips', slip.id);
+        if (await recalcEmployeeSlip(slip.employee_id, current.year, current.month, now)) {
+          n += 1;
+        }
+      }
+      setAdjDraft({});
+      setAdjDirty(false);
+      await reloadSlips(runId);
+      flash(
+        n > 0
+          ? t('payroll.copySocialDone', { count: n })
+          : t('payroll.copySocialNone'),
+        n > 0 ? 'ok' : 'error',
+      );
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setCalcBusy(false);
+    }
+  }
+
+  /**
+   * Dev helper: copy absence days (أيام الغياب) from a past month
+   * onto the people currently shown in this month's list, then recalc them.
+   */
+  async function copyAbsenceDaysFromMonth() {
+    if (!showDevTools || !canCalc || !runId || !current || immutable || calcBusy) return;
+    if (!devCopySourceRunId || devCopySourceRunId === runId) {
+      flash(t('payroll.copySocialNeedMonth'), 'error');
+      return;
+    }
+    setCalcBusy(true);
+    await new Promise<void>((r) => setTimeout(r, 0));
+    try {
+      const src = await queryAll<{ employee_id: string; absence_days: number | null }>(
+        `SELECT employee_id, absence_days
+         FROM payslips WHERE run_id=? AND is_deleted=0`,
+        [devCopySourceRunId],
+      );
+      const byEmp = new Map(src.map((r) => [r.employee_id, Math.max(0, parseDa(r.absence_days))]));
+      const targets = displaySlips.filter((s) => byEmp.has(s.employee_id));
+      const now = new Date().toISOString();
+      let n = 0;
+      for (const slip of targets) {
+        const days = byEmp.get(slip.employee_id) ?? 0;
+        await runSql(
+          `UPDATE payslips SET absence_days=?, updated_at=?, is_synced=0
+           WHERE id=? AND is_deleted=0`,
+          [days, now, slip.id],
+        );
+        scheduleAfterMutation('payslips', slip.id);
+        if (await recalcEmployeeSlip(slip.employee_id, current.year, current.month, now)) {
+          n += 1;
+        }
+      }
+      setAdjDraft({});
+      setAdjDirty(false);
+      await reloadSlips(runId);
+      flash(
+        n > 0
+          ? t('payroll.copyAbsenceDone', { count: n })
+          : t('payroll.copyAbsenceNone'),
+        n > 0 ? 'ok' : 'error',
+      );
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setCalcBusy(false);
+    }
   }
 
   async function calculateDraft() {
@@ -408,13 +554,13 @@ export function PayrollPage() {
     // Let the busy label paint before heavy DB/crypto work.
     await new Promise<void>((r) => setTimeout(r, 0));
     try {
-      const dirtySlipIds = Object.keys(joursDraft);
-      const wasJoursRecalc = dirtySlipIds.length > 0;
-      await flushJoursDrafts();
+      const dirtySlipIds = Object.keys(adjDraft);
+      const wasPartialRecalc = dirtySlipIds.length > 0;
+      await flushAdjDrafts();
       const now = new Date().toISOString();
 
-      if (wasJoursRecalc) {
-        // Only recalculate slips whose absence days changed — not the whole roster.
+      if (wasPartialRecalc) {
+        // Only recalculate slips whose list fields changed — not the whole roster.
         let n = 0;
         for (const slipId of dirtySlipIds) {
           const slip = slips.find((s) => s.id === slipId);
@@ -432,12 +578,18 @@ export function PayrollPage() {
         }
         await reloadSlips(runId);
         flash(
-          n > 0 ? t('payroll.recalcAfterJoursDone') : t('payroll.recalcAfterJoursNone'),
+          n > 0 ? t('payroll.recalcChangedDone', { count: n }) : t('payroll.recalcChangedNone'),
           n > 0 ? 'ok' : 'error',
         );
         return;
       }
 
+      // Month membership = non-deleted payslips. Full calc must not re-add removed workers.
+      const monthMembers = await queryAll<{ employee_id: string }>(
+        `SELECT employee_id FROM payslips WHERE run_id=? AND is_deleted=0`,
+        [runId],
+      );
+      const memberIds = new Set(monthMembers.map((m) => m.employee_id));
       const workersRaw = (
         await queryAll(
           `${WORKER_CALC_SELECT_SQL}
@@ -445,7 +597,10 @@ export function PayrollPage() {
            WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'`,
         )
       ).map(mapWorkerCalcRow);
-      const workers = filterByPayrollScope(workersRaw.filter(isActiveForPayroll), listScope);
+      const scoped = filterByPayrollScope(workersRaw.filter(isActiveForPayroll), listScope);
+      // Empty month → first fill from roster/scope. Otherwise only current members.
+      const workers =
+        memberIds.size === 0 ? scoped : scoped.filter((w) => memberIds.has(w.id));
       for (const w of workers) {
         const adj = await loadAdjForEmployee(w.id);
         const rend = await loadRendementMensuel(w.id, current.year, current.month);
@@ -466,13 +621,6 @@ export function PayrollPage() {
     }
   }
 
-  async function saveJoursOnly() {
-    if (!canCalc || !runId || immutable || !joursDirty) return;
-    await flushJoursDrafts();
-    await reloadSlips(runId);
-    flash(t('payroll.joursSaved'));
-  }
-
   async function createFocusedSlip() {
     if (!canCalc || !runId || !focusWorkerId || !current || immutable) return;
     try {
@@ -481,15 +629,23 @@ export function PayrollPage() {
         flash(t('payroll.workerMissing'), 'error');
         return;
       }
-      const adj0: SlipAdj = {
-        absence_days: 0,
-        mutuelle_da: 0,
-        oeuvre_social_da: 0,
-        other_deduction_da: 0,
-      };
+      const adj0 = emptySlipAdj();
+      if (current.month === 1) {
+        adj0.monthly_ded_prior_year_da = await loadMonthlyDedPriorYearDa(
+          focusWorkerId,
+          current.year,
+          current.month,
+        );
+      }
       const rend = await loadRendementMensuel(focusWorkerId, current.year, current.month);
       const calc = calcForWorker(worker, adj0, { rendementMensuel: rend });
-      const slipId = await persistPayslipCalc(runId, focusWorkerId, calc, adj0);
+      const slipId = await persistPayslipCalc(runId, focusWorkerId, calc, adj0, undefined, {
+        reviveDeleted: true,
+      });
+      if (!slipId) {
+        flash(t('payroll.workerMissing'), 'error');
+        return;
+      }
       if (current.status === 'draft') {
         await runSql(`UPDATE payroll_runs SET status='calculated', updated_at=? WHERE id=?`, [
           new Date().toISOString(),
@@ -561,21 +717,27 @@ export function PayrollPage() {
     }
     setAddBusy(true);
     try {
-      const adj0: SlipAdj = {
-        absence_days: 0,
-        mutuelle_da: 0,
-        oeuvre_social_da: 0,
-        other_deduction_da: 0,
-      };
+      const adj0 = emptySlipAdj();
       const now = new Date().toISOString();
       let n = 0;
       for (const employeeId of ids) {
         const worker = await loadWorkerForCalc(employeeId);
         if (!worker || !isActiveForPayroll(worker)) continue;
+        if (current.month === 1) {
+          adj0.monthly_ded_prior_year_da = await loadMonthlyDedPriorYearDa(
+            employeeId,
+            current.year,
+            current.month,
+          );
+        } else {
+          adj0.monthly_ded_prior_year_da = 0;
+        }
         const rend = await loadRendementMensuel(employeeId, current.year, current.month);
         const calc = calcForWorker(worker, adj0, { rendementMensuel: rend });
-        await persistPayslipCalc(runId, employeeId, calc, adj0, now);
-        n += 1;
+        const slipId = await persistPayslipCalc(runId, employeeId, calc, adj0, now, {
+          reviveDeleted: true,
+        });
+        if (slipId) n += 1;
       }
       if (current.status === 'draft' && n > 0) {
         await runSql(`UPDATE payroll_runs SET status='calculated', updated_at=? WHERE id=?`, [
@@ -627,6 +789,20 @@ export function PayrollPage() {
     setConfirmClose(false);
     await reloadRuns();
     flash(t('payroll.closed'));
+  }
+
+  /** Dev/advanced only: imported|closed → calculated so OS / jours / recalc work. */
+  async function reopenRunForDev() {
+    if (!showDevTools || !canCalc || !runId || !current || !immutable) return;
+    const now = new Date().toISOString();
+    await runSql(
+      `UPDATE payroll_runs SET status='calculated', updated_at=?, is_synced=0 WHERE id=?`,
+      [now, runId],
+    );
+    scheduleAfterMutation('payroll_runs', runId);
+    setConfirmReopen(false);
+    await reloadRuns();
+    flash(t('payroll.reopenDevDone'));
   }
 
   function openReport(kind: PayrollReportKind) {
@@ -755,6 +931,56 @@ export function PayrollPage() {
               {viewYear}-{String(viewMonth).padStart(2, '0')} — {t('payroll.needCreateMonth')}
             </span>
           )}
+          {showDevTools && canCalc && current && immutable && (
+            <>
+              <CommandSep />
+              <Button
+                variant="warning"
+                title={t('payroll.reopenDevHint')}
+                onClick={() => setConfirmReopen(true)}
+              >
+                {t('payroll.reopenDev')}
+              </Button>
+            </>
+          )}
+          {showDevTools && canCalc && current && !immutable && (
+            <>
+              <CommandSep />
+              <ToolbarSelect
+                className="!w-36"
+                value={devCopySourceRunId}
+                onChange={(e) => setDevCopySourceRunId(e.target.value)}
+                aria-label={t('payroll.copySocialMonth')}
+                title={t('payroll.copyDevSourceHint')}
+                disabled={calcBusy}
+              >
+                <option value="">{t('payroll.copySocialMonth')}</option>
+                {runs
+                  .filter((r) => r.id !== runId)
+                  .map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.year}-{String(r.month).padStart(2, '0')}
+                    </option>
+                  ))}
+              </ToolbarSelect>
+              <Button
+                variant="warning"
+                disabled={calcBusy || !devCopySourceRunId}
+                title={t('payroll.copySocialHint')}
+                onClick={() => void copySocialDebtFromMonth()}
+              >
+                {t('payroll.copySocialApply')}
+              </Button>
+              <Button
+                variant="warning"
+                disabled={calcBusy || !devCopySourceRunId}
+                title={t('payroll.copyAbsenceHint')}
+                onClick={() => void copyAbsenceDaysFromMonth()}
+              >
+                {t('payroll.copyAbsenceApply')}
+              </Button>
+            </>
+          )}
           <CommandSep />
           <ToolbarMenu
             label={t('payroll.printMenu')}
@@ -799,8 +1025,8 @@ export function PayrollPage() {
               >
                 {calcBusy
                   ? t('common.loading')
-                  : joursDirty
-                    ? t('payroll.recalcAfterJours')
+                  : adjDirty
+                    ? t('payroll.recalcChanged')
                     : t('payroll.calculate')}
               </Button>
               <Button
@@ -827,14 +1053,6 @@ export function PayrollPage() {
                       onClick: () => void openOrCreateMonth(viewYear, viewMonth),
                     });
                   }
-                  if (joursDirty) {
-                    items.push({
-                      id: 'save-jours',
-                      label: t('payroll.saveJours'),
-                      disabled: immutable || !runId,
-                      onClick: () => void saveJoursOnly(),
-                    });
-                  }
                   if (items.length > 0) {
                     items.push({ id: 'sep-close', label: '', separator: true });
                   }
@@ -844,6 +1062,14 @@ export function PayrollPage() {
                     disabled: immutable || !runId || !current,
                     onClick: () => setConfirmClose(true),
                   });
+                  if (showDevTools && current && immutable) {
+                    items.push({ id: 'sep-reopen', label: '', separator: true });
+                    items.push({
+                      id: 'reopen-dev',
+                      label: t('payroll.reopenDev'),
+                      onClick: () => setConfirmReopen(true),
+                    });
+                  }
                   return items;
                 })()}
               />
@@ -936,12 +1162,66 @@ export function PayrollPage() {
                   min={0}
                   step={0.5}
                   className="desk-control h-6 w-14 px-1 text-end font-mono text-[11px]"
-                  value={joursValue(s)}
+                  value={adjFieldValue(s, 'absence_days', s.absence_days)}
                   title={t('payroll.absenceDays')}
-                  onChange={(e) => setJoursForSlip(s.id, Number(e.target.value))}
+                  onChange={(e) =>
+                    patchAdjDraft(s.id, { absence_days: Math.max(0, Number(e.target.value)) })
+                  }
                 />
               ) : (
                 <span className="font-mono text-ink-muted">{parseDa(s.absence_days)}</span>
+              ),
+          },
+          {
+            key: 'os',
+            header: t('payroll.colOeuvreSocial'),
+            width: '88px',
+            stopRowClick: true,
+            cell: (s) =>
+              canCalc && !immutable ? (
+                <input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  className="desk-control h-6 w-[5.25rem] px-1 text-end font-mono text-[11px]"
+                  value={adjFieldValue(s, 'oeuvre_social_da', s.oeuvre_social_da)}
+                  title={t('payroll.oeuvreSocial')}
+                  onChange={(e) =>
+                    patchAdjDraft(s.id, {
+                      oeuvre_social_da: Math.max(0, Number(e.target.value)),
+                    })
+                  }
+                />
+              ) : (
+                <span className="font-mono text-ink-muted">
+                  {parseDa(s.oeuvre_social_da)}
+                </span>
+              ),
+          },
+          {
+            key: 'monthlyDed',
+            header: t('payroll.colMonthlyDed'),
+            width: '88px',
+            stopRowClick: true,
+            cell: (s) =>
+              canCalc && !immutable ? (
+                <input
+                  type="number"
+                  min={0}
+                  step={0.01}
+                  className="desk-control h-6 w-[5.25rem] px-1 text-end font-mono text-[11px]"
+                  value={adjFieldValue(s, 'other_deduction_da', s.other_deduction_da)}
+                  title={t('payroll.monthlyDedCurrent')}
+                  onChange={(e) =>
+                    patchAdjDraft(s.id, {
+                      other_deduction_da: Math.max(0, Number(e.target.value)),
+                    })
+                  }
+                />
+              ) : (
+                <span className="font-mono text-ink-muted">
+                  {parseDa(s.other_deduction_da)}
+                </span>
               ),
           },
           {
@@ -1021,6 +1301,16 @@ export function PayrollPage() {
         cancelLabel={t('common.cancel')}
         onCancel={() => setConfirmClose(false)}
         onConfirm={() => void closeRun()}
+      />
+      <ConfirmDialog
+        open={confirmReopen}
+        title={t('payroll.reopenDev')}
+        message={t('payroll.reopenDevConfirm')}
+        danger
+        confirmLabel={t('payroll.reopenDev')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setConfirmReopen(false)}
+        onConfirm={() => void reopenRunForDev()}
       />
       <ConfirmDialog
         open={!!removeSlipId}
@@ -1146,17 +1436,13 @@ export function PayslipDetailPage() {
     mutuelle_da: number | null;
     oeuvre_social_da: number | null;
     other_deduction_da: number | null;
+    monthly_ded_prior_year_da?: number | null;
   } | null>(null);
   const [workerMonths, setWorkerMonths] = useState<
     { run_id: string; payslip_id: string; year: number; month: number; status: string }[]
   >([]);
   const [allRuns, setAllRuns] = useState<RunRow[]>([]);
-  const [adj, setAdj] = useState<SlipAdj>({
-    absence_days: 0,
-    mutuelle_da: 0,
-    oeuvre_social_da: 0,
-    other_deduction_da: 0,
-  });
+  const [adj, setAdj] = useState<SlipAdj>(emptySlipAdj);
   const [busy, setBusy] = useState(false);
   const [printLocale, setPrintLocale] = useState<DocumentLocale>(() => loadPrintLocale('ar'));
   const [emptyMonth, setEmptyMonth] = useState<{
@@ -1210,9 +1496,11 @@ export function PayslipDetailPage() {
       mutuelle_da: number | null;
       oeuvre_social_da: number | null;
       other_deduction_da: number | null;
+      monthly_ded_prior_year_da: number | null;
     }>(
       `SELECT p.net_enc, p.gross_enc, p.employee_id, p.run_id,
               p.absence_days, p.mutuelle_da, p.oeuvre_social_da, p.other_deduction_da,
+              p.monthly_ded_prior_year_da,
               r.status AS run_status, r.year, r.month,
               e.matricule, e.last_name_ar, e.first_name_ar
        FROM payslips p
@@ -1228,12 +1516,18 @@ export function PayslipDetailPage() {
     }
     setMeta(row);
     if (row) {
-      setAdj({
-        absence_days: parseDa(row.absence_days),
-        mutuelle_da: parseDa(row.mutuelle_da),
-        oeuvre_social_da: parseDa(row.oeuvre_social_da),
-        other_deduction_da: parseDa(row.other_deduction_da),
-      });
+      let next = slipAdjFromRow(row);
+      if (next.monthly_ded_prior_year_da <= 0 && row.month === 1 && row.employee_id) {
+        next = {
+          ...next,
+          monthly_ded_prior_year_da: await loadMonthlyDedPriorYearDa(
+            row.employee_id,
+            row.year ?? new Date().getFullYear(),
+            row.month ?? 1,
+          ),
+        };
+      }
+      setAdj(next);
       if (row.employee_id) await loadWorkerMonthIndex(row.employee_id);
     }
     const raw = await queryAll<{
@@ -1348,9 +1642,11 @@ export function PayslipDetailPage() {
               mutuelle_da: 0,
               oeuvre_social_da: 0,
               other_deduction_da: 0,
+              monthly_ded_prior_year_da: 0,
             },
       );
       setLines([]);
+      setAdj(emptySlipAdj());
       go({ page: 'payroll-slip', runId: run.id, payslipId: null, workerId });
       flash(t('payroll.noSlipThisMonth'), 'error');
     } finally {
@@ -1368,15 +1664,23 @@ export function PayslipDetailPage() {
         flash(t('payroll.workerMissing'), 'error');
         return;
       }
-      const adj0: SlipAdj = {
-        absence_days: 0,
-        mutuelle_da: 0,
-        oeuvre_social_da: 0,
-        other_deduction_da: 0,
-      };
+      const adj0 = emptySlipAdj();
+      if (emptyMonth.month === 1) {
+        adj0.monthly_ded_prior_year_da = await loadMonthlyDedPriorYearDa(
+          workerId,
+          emptyMonth.year,
+          emptyMonth.month,
+        );
+      }
       const rend = await loadRendementMensuel(workerId, emptyMonth.year, emptyMonth.month);
       const calc = calcForWorker(worker, adj0, { rendementMensuel: rend });
-      const slipId = await persistPayslipCalc(emptyMonth.runId, workerId, calc, adj0);
+      const slipId = await persistPayslipCalc(emptyMonth.runId, workerId, calc, adj0, undefined, {
+        reviveDeleted: true,
+      });
+      if (!slipId) {
+        flash(t('payroll.workerMissing'), 'error');
+        return;
+      }
       if (emptyMonth.status === 'draft') {
         await runSql(`UPDATE payroll_runs SET status='calculated', updated_at=? WHERE id=?`, [
           new Date().toISOString(),
@@ -1539,6 +1843,7 @@ export function PayslipDetailPage() {
         mutuelle_da: Math.max(0, parseDa(adj.mutuelle_da)),
         oeuvre_social_da: Math.max(0, parseDa(adj.oeuvre_social_da)),
         other_deduction_da: Math.max(0, parseDa(adj.other_deduction_da)),
+        monthly_ded_prior_year_da: Math.max(0, parseDa(adj.monthly_ded_prior_year_da)),
       };
       const rend = await loadRendementMensuel(
         meta.employee_id,
@@ -1547,6 +1852,10 @@ export function PayslipDetailPage() {
       );
       const calc = calcForWorker(worker, nextAdj, { rendementMensuel: rend });
       const slipId = await persistPayslipCalc(meta.run_id, meta.employee_id, calc, nextAdj);
+      if (!slipId) {
+        flash(t('payroll.workerMissing'), 'error');
+        return;
+      }
       go({
         page: 'payroll-slip',
         runId: meta.run_id,
@@ -1562,10 +1871,35 @@ export function PayslipDetailPage() {
     }
   }
 
-  const earnings = lines.filter((l) => l.line_kind === 'earning');
-  const deductions = lines.filter((l) => l.line_kind === 'deduction');
-  const infos = lines.filter((l) => l.line_kind === 'info');
-  const nets = lines.filter((l) => l.line_kind === 'net');
+  function isLegacyPriOrAnnualLine(code: string | null | undefined): boolean {
+    const c = (code ?? '').trim().toUpperCase();
+    if (!c) return false;
+    if (c.startsWith('PRI_')) return true;
+    if (/^BRUT[1-4]$/.test(c) || c === 'BRUT_AN') return true;
+    if (/^SS[1-4]$/.test(c)) return true;
+    if (/^RET[1-4]$/.test(c) || c === 'RET_AN') return true;
+    return false;
+  }
+
+  function isPriNoteLine(code: string | null | undefined): boolean {
+    return /^PRI_N[1-5]$/i.test((code ?? '').trim());
+  }
+
+  function isPriAmountLine(code: string | null | undefined): boolean {
+    return /^PRI_A[1-5]$/i.test((code ?? '').trim());
+  }
+
+  const legacyLines = lines.filter((l) => isLegacyPriOrAnnualLine(l.code));
+  const mainLines = lines.filter((l) => !isLegacyPriOrAnnualLine(l.code));
+  const earnings = mainLines.filter((l) => l.line_kind === 'earning');
+  const deductions = mainLines.filter((l) => l.line_kind === 'deduction');
+  const infos = mainLines.filter((l) => l.line_kind === 'info');
+  const nets = mainLines.filter((l) => l.line_kind === 'net');
+  const priNotes = legacyLines.filter((l) => isPriNoteLine(l.code));
+  const priAmounts = legacyLines.filter((l) => isPriAmountLine(l.code));
+  const priCompanions = legacyLines.filter(
+    (l) => !isPriNoteLine(l.code) && !isPriAmountLine(l.code),
+  );
 
   function LineTable({
     title,
@@ -1751,7 +2085,7 @@ export function PayslipDetailPage() {
                 <p className="mb-2 text-[10px] text-ink-muted">
                   {immutable ? t('payroll.adjReadOnly') : t('payroll.adjHelp')}
                 </p>
-                <div className="grid gap-2 sm:grid-cols-4">
+                <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
                   <TextField
                     label={t('payroll.absenceDays')}
                     type="number"
@@ -1780,13 +2114,24 @@ export function PayslipDetailPage() {
                     onChange={(e) => setAdj({ ...adj, oeuvre_social_da: Number(e.target.value) })}
                   />
                   <TextField
-                    label={t('payroll.otherDeduction')}
+                    label={t('payroll.monthlyDedCurrent')}
                     type="number"
                     min={0}
                     step="0.01"
                     disabled={immutable || !canEdit}
                     value={adj.other_deduction_da}
                     onChange={(e) => setAdj({ ...adj, other_deduction_da: Number(e.target.value) })}
+                  />
+                  <TextField
+                    label={t('payroll.monthlyDedPrior')}
+                    type="number"
+                    min={0}
+                    step="0.01"
+                    disabled={immutable || !canEdit}
+                    value={adj.monthly_ded_prior_year_da}
+                    onChange={(e) =>
+                      setAdj({ ...adj, monthly_ded_prior_year_da: Number(e.target.value) })
+                    }
                   />
                 </div>
               </section>
@@ -1802,6 +2147,18 @@ export function PayslipDetailPage() {
                 <LineTable title={t('payroll.sectionNet')} rows={nets} />
               </div>
             </div>
+
+            {legacyLines.length > 0 && (
+              <section className="space-y-2 rounded-sm border border-desk bg-desk-chrome p-2">
+                <h3 className="text-[11px] font-semibold text-navy">{t('payroll.sectionLegacyPri')}</h3>
+                <p className="text-[10px] text-ink-muted">{t('payroll.sectionLegacyPriHelp')}</p>
+                <div className="grid gap-2 lg:grid-cols-3">
+                  <LineTable title={t('payroll.sectionPriNotes')} rows={priNotes} />
+                  <LineTable title={t('payroll.sectionPriAmounts')} rows={priAmounts} />
+                  <LineTable title={t('payroll.sectionPriCompanions')} rows={priCompanions} />
+                </div>
+              </section>
+            )}
 
             {lines.length === 0 && (
               <p className="rounded-sm border border-desk bg-desk-raised px-3 py-6 text-center text-ink-muted">

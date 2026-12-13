@@ -5,6 +5,7 @@ import type { SettlementAffSBancaireDocument } from './settlementAffSBancaire';
 import { settlementAffSBancaireLabels } from './settlementAffSBancaire';
 import type { DocumentLocale } from './decompteHtml';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
+import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 
 function esc(s: string): string {
@@ -37,7 +38,7 @@ function docPageHtml(
   const mode = fr ? doc.paymentMode_fr : doc.paymentMode_ar;
   const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
-  const period = `${String(doc.month).padStart(2, '0')}/${doc.year}`;
+  const period = `${locale === 'fr' ? payrollMonthNameFr(doc.month) : payrollMonthNameAr(doc.month)} ${doc.year}`;
   const lastName = doc.lastName || doc.fullName;
   const firstName = doc.firstName;
 

@@ -130,3 +130,29 @@ export function fillCareerIndicesFromScale(
   }
   return { base_index: base, echelon_index: ech, changed };
 }
+
+/**
+ * Align career indices to the official grille for current category + échelon.
+ * Paradox slips often keep a stale NBRE_IEP (previous échelon); live calc must use eN.
+ */
+export function syncCareerIndicesFromScale(
+  career: CareerIndexFields,
+  scale: CategoryScaleRow | null | undefined,
+): { base_index: number | null; echelon_index: number | null; changed: boolean } {
+  let base = career.base_index ?? null;
+  let ech = career.echelon_index ?? null;
+  let changed = false;
+  if (scale?.base_index != null && Number.isFinite(Number(scale.base_index))) {
+    const nextBase = Number(scale.base_index);
+    if (base !== nextBase) {
+      base = nextBase;
+      changed = true;
+    }
+  }
+  const fromE = echelonPointsFromScale(scale, career.echelon);
+  if (fromE != null && ech !== fromE) {
+    ech = fromE;
+    changed = true;
+  }
+  return { base_index: base, echelon_index: ech, changed };
+}

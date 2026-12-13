@@ -47,7 +47,9 @@ export function settlementMoisAnnee(year: number, month: number): string {
 }
 
 export function parseSettlementMoisAnnee(raw: string): { year: number; month: number } | null {
-  const digits = String(raw ?? '').replace(/\D/g, '');
+  // Paradox stores MMYYYY (072026). Some decomptes rows omit the leading zero (72026 / 92026).
+  let digits = String(raw ?? '').replace(/\D/g, '');
+  if (digits.length === 5) digits = `0${digits}`;
   if (digits.length !== 6) return null;
   const month = Number(digits.slice(0, 2));
   const year = Number(digits.slice(2));

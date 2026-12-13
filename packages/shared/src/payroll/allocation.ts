@@ -4,6 +4,8 @@
  */
 import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
 import { MANDAT_AR } from './mandatFr3';
+import { payrollMonthNameAr } from './payrollMonthNames';
+import { sortPaymentWorkers } from './sortPaymentWorkers';
 
 export interface AllocationRowInput {
   fullName: string;
@@ -13,6 +15,8 @@ export interface AllocationRowInput {
   primeEnfant: number;
   majoration: number;
   isContractuel: boolean;
+  indexNo?: number | null;
+  degree?: string | number | null;
 }
 
 export interface AllocationRow {
@@ -138,7 +142,7 @@ export function buildAllocationDocument(opts: {
   );
   if (withAmt.length === 0) return null;
 
-  const sorted = [...withAmt].sort((a, b) => a.fullName.localeCompare(b.fullName, 'ar'));
+  const sorted = sortPaymentWorkers(withAmt);
   const rows: AllocationRow[] = sorted.map((r, i) => {
     const mensuel = round2(r.primeUnique + r.primeEnfant + r.majoration);
     return {
@@ -167,7 +171,7 @@ export function buildAllocationDocument(opts: {
   return {
     year: opts.year,
     month: opts.month,
-    periodLabel: opts.periodLabel ?? `${String(opts.month).padStart(2, '0')}/${opts.year}`,
+    periodLabel: opts.periodLabel ?? `${payrollMonthNameAr(opts.month)} ${opts.year}`,
     ordonnateurCode: opts.ordonnateurCode ?? MANDAT_AR.defaultOrdonnateurCode,
     employeesLabel_ar: mix.ar,
     employeesLabel_fr: mix.fr,

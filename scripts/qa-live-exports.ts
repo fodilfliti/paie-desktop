@@ -21,6 +21,15 @@ import {
   buildPaieListHtml,
   buildRappelDocument,
   buildRappelHtml,
+  buildTresorMandatRecap,
+  buildTresorMandatRecapHtml,
+  buildTresorAvisDocuments,
+  buildTresorAvisHtml,
+  buildTresorSosialDocuments,
+  buildTresorSosialHtml,
+  buildTresorCnas25Document,
+  buildTresorCnas25Html,
+  DEFAULT_TRESOR_META,
   calculatePayslipReference,
   calculatePrimePoste,
   isMarriedForAllowances,
@@ -185,10 +194,14 @@ function main() {
       fullName,
       account: '00000000000000000000', // placeholder — live accounts are v1. encrypted
       indexNo: Number(r.base_index ?? 0),
+      degree: r.echelon_index ?? null,
+      maritalStatus: r.marital_status ?? null,
+      childrenCount: Number(r.children_count ?? 0),
       paymentMethodCode: r.payment_method_code ?? 'UNKNOWN',
       bankLabel_ar: r.payment_method_code ?? 'غير محدد',
       bankLabel_fr: r.payment_method_code ?? 'UNDEFINED',
       isContractuel,
+      monthlyDedPriorYear: MONTH === 1 ? 25 : 0,
     });
     declInputs.push({
       matricule,
@@ -242,6 +255,44 @@ function main() {
     });
   }
 
+  // TX HTML samples even when live month is empty (preview before accountant QA).
+  if (paieSlips.length === 0) {
+    findings.push('NOTE: no live slips — seeding synthetic TX preview workers.');
+    const synth = [
+      { name: 'عامل CCP مرسم', code: 'CCP', cont: false, os: 80 },
+      { name: 'عامل خزينة مرسم', code: 'ORDER', cont: false, os: 70 },
+      { name: 'عامل بنك مرسم', code: 'BEA', cont: false, os: 60 },
+      { name: 'متعاقد CCP', code: 'CCP', cont: true, os: 40 },
+      { name: 'متعاقد بنك', code: 'BNA', cont: true, os: 35 },
+    ];
+    for (const s of synth) {
+      const calc = calculatePayslipReference({
+        pointCategorie: 498,
+        pointEchelon: 25,
+        categoryNo: 11,
+        filiere: s.cont ? 'contractuel' : 'administratif',
+        childrenCount: 1,
+        childrenOver10: 0,
+        married: true,
+        spouseUnemployed: true,
+        oeuvreSocial: s.os,
+        autresPrelevements: 50,
+        valeurPoint: POINT_VALUE_DA,
+      });
+      paieSlips.push({
+        calc,
+        fullName: s.name,
+        account: '00799999001403597093',
+        indexNo: 498,
+        paymentMethodCode: s.code,
+        bankLabel_ar: s.code,
+        bankLabel_fr: s.code,
+        isContractuel: s.cont,
+        monthlyDedPriorYear: 120,
+      });
+    }
+  }
+
   const matrice = buildMatriceInitiale({
     slips: matrixSlips,
     year: YEAR,
@@ -286,6 +337,94 @@ function main() {
   findings.push(
     `PRINT OK: R1-style paie list ${paieDocs.length} page(s) (placeholder accounts) → qa-out/paie-list-r1-ar.html`,
   );
+
+  // --- TX pack samples (R2 T1 + TX3 standalone) from same slips ---
+  const ccpTit = paieSlips.filter(
+    (s) => !s.isContractuel && paymentChannelOf(s.paymentMethodCode) === 'CCP',
+  );
+  if (ccpTit.length > 0) {
+    const r2 = buildTresorMandatRecap({
+      slips: ccpTit.map((s) => ({
+        calc: s.calc,
+        paymentMethodCode: s.paymentMethodCode,
+        paymentMethodLabel: s.bankLabel_ar,
+        isContractuel: s.isContractuel,
+        oeuvreSocial: s.calc.oeuvreSocial,
+      })),
+      meta: DEFAULT_TRESOR_META,
+      pack: {
+        year: YEAR,
+        month: MONTH,
+        mandatNo: '069',
+        mandatDate: '01/07/2026',
+        paymentMode: 'CCP',
+        subject_ar: 'دفع مرتب شهر جويلية 2026 — مرسمون × CCP',
+        subject_fr: 'Salaires 7/2026 — Tit CCP',
+      },
+    });
+    if (r2) {
+      writeFileSync(join(OUT, 'tx-r2-t1-ccp-tit-ar.html'), buildTresorMandatRecapHtml(r2, 'ar'));
+      findings.push(
+        `PRINT OK: TX1 R2 T1 CCP tit net=${r2.net} → qa-out/tx-r2-t1-ccp-tit-ar.html`,
+      );
+    }
+  }
+
+  const avisDocs = buildTresorAvisDocuments({
+    slips: paieSlips.map((s) => ({
+      fullName: s.fullName,
+      account: s.account,
+      net: s.calc.net,
+      paymentMethodCode: s.paymentMethodCode,
+      isContractuel: s.isContractuel,
+    })),
+    year: YEAR,
+    month: MONTH,
+    mandatStart: 83,
+    ordonnateurCode: '107413',
+  });
+  if (avisDocs.length > 0) {
+    writeFileSync(join(OUT, 'tx-avis-virement-ar.html'), buildTresorAvisHtml(avisDocs, 'ar'));
+    findings.push(
+      `PRINT OK: TX3 avis ${avisDocs.length} page(s) → qa-out/tx-avis-virement-ar.html`,
+    );
+  }
+
+  const sosialDocs = buildTresorSosialDocuments({
+    slips: paieSlips.map((s) => ({
+      fullName: s.fullName,
+      indexNo: s.indexNo,
+      oeuvreSocial: s.calc.oeuvreSocial,
+      paymentMethodCode: s.paymentMethodCode,
+      isContractuel: s.isContractuel,
+    })),
+    year: YEAR,
+    month: MONTH,
+    mandatStart: 90,
+  });
+  if (sosialDocs.length > 0) {
+    writeFileSync(join(OUT, 'tx-sosial-ar.html'), buildTresorSosialHtml(sosialDocs, 'ar'));
+    findings.push(
+      `PRINT OK: TX3 SOSIAL ${sosialDocs.length} page(s) → qa-out/tx-sosial-ar.html`,
+    );
+  }
+
+  const cnas25 = buildTresorCnas25Document({
+    slips: paieSlips.map((s) => ({
+      calc: s.calc,
+      paymentMethodCode: s.paymentMethodCode,
+      isContractuel: s.isContractuel,
+    })),
+    year: YEAR,
+    month: MONTH,
+    hawalaStart: 99,
+  });
+  if (cnas25) {
+    writeFileSync(join(OUT, 'tx-cnas25-ar.html'), buildTresorCnas25Html(cnas25, 'ar'));
+    findings.push(
+      `PRINT OK: TX3 CNAS25 lines=${cnas25.lines.length} parent=${cnas25.parentHawalaNo} → qa-out/tx-cnas25-ar.html`,
+    );
+  }
 
   const d301 = buildDeclaration301Document({
     year: YEAR,

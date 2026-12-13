@@ -56,7 +56,7 @@ ${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 11pt; color: #111; }
 .hdr { text-align: center; margin-bottom: 5mm; }
-.hdr .rep { font-size: 16pt; font-weight: 700; }
+.hdr .rep { font-size: calc(16pt + 4px); font-weight: 700; }
 .hdr .org { font-size: 12pt; font-weight: 700; margin-top: 2mm; white-space: pre-line; }
 .hdr .title { font-size: 13pt; font-weight: 800; margin-top: 5mm; }
 .hdr .mois { font-size: 14pt; font-weight: 700; margin-top: 3mm; }
@@ -64,7 +64,7 @@ table { width: 100%; border-collapse: collapse; margin-top: 3mm; }
 th, td { border: 1px solid #333; padding: 1.5mm 2mm; }
 th { background: #f2f2f2; font-weight: 700; }
 td.n, td.mat { text-align: center; }
-td.num { text-align: end; font-variant-numeric: tabular-nums; font-family: "Courier New", monospace; }
+td.num { text-align: center; font-variant-numeric: tabular-nums; font-family: "Courier New", monospace; }
 tfoot td { font-weight: 700; background: #f7f7f7; }
 </style>
 </head>

@@ -1,63 +1,130 @@
 /**
- * قائمة تسديدات — employee list (r_paie_tresor) + bank aggregates (r_paie_global).
- * Legacy: btn_tit / printClick loop banks × titulaires|contractuels.
+ * بيان الراتب — employee list (R1) + bank aggregates (r_paie_global).
+ * Column set aligned to D:\PAY\ETAT * PAYMENT 2026.QRP (TX2).
  */
 import type { PayslipCalcResult } from './engine';
 import { amountInWords } from './amountWords';
+import { payrollSubjectAr, payrollSubjectFr } from './payrollMonthNames';
 import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
 import {
   PAIE_LIST_AR,
   PAIE_LIST_FR,
   PAIE_LIST_SS_EMPLOYER_RATE,
 } from './paieListFr3';
+import { isMarriedForAllowances } from './engine';
+import { paymentChannelOf } from './paymentChannel';
+import { sortPaymentWorkers } from './sortPaymentWorkers';
 
 export type PaieListVariant = 'employee' | 'global';
 export type PaieListWorkerKind = 'titulaire' | 'contractuel';
+
+/**
+ * Legacy print code: M = marié, C = célibataire/other — plus children count.
+ * Example: `M 2` = married with 2 children.
+ */
+export function formatPaieListFamilyStatus(
+  maritalStatus: string | null | undefined,
+  childrenCount: number | null | undefined,
+): string {
+  const raw = (maritalStatus ?? '').trim();
+  const m = /^([MCmc])\s*(\d+)\s*$/.exec(raw);
+  if (m) {
+    const n = Math.max(0, Math.floor(Number(m[2]) || 0));
+    return `${m[1]!.toUpperCase()} ${n}`;
+  }
+  const code = isMarriedForAllowances(maritalStatus) ? 'M' : 'C';
+  const n = Math.max(0, Math.floor(Number(childrenCount ?? 0) || 0));
+  return `${code} ${n}`;
+}
 
 export interface PaieListSlipInput {
   calc: PayslipCalcResult;
   fullName: string;
   account?: string | null;
-  /** Base index / pi */
+  /** Base index / pi — الرقم الاستدلالي */
   indexNo?: number | null;
+  /** درجة — عرض **نقاط** الدرجة (echelon_index) وليس رقم الدرجة */
+  degree?: string | number | null;
+  /** نقاط المنصب الأعلى — sort key */
+  postePoints?: number | null;
+  /** حالة عائلية خام أو جاهزة؛ إن وُجد childrenCount يُفضَّل formatPaieListFamilyStatus */
+  familyStatus?: string | null;
+  childrenCount?: number | null;
+  maritalStatus?: string | null;
   paymentMethodCode: string | null | undefined;
   bankLabel_ar?: string | null;
   bankLabel_fr?: string | null;
   isContractuel: boolean;
+  /**
+   * اقتطاعات الشهرية — previous civil year (Dec→Jan boundary).
+   * Omit / 0 when not applicable; do not invent amounts.
+   */
+  monthlyDedPriorYear?: number | null;
+  /**
+   * اقتطاعات الشهرية — current year. When omitted, uses `autresPrelevements`.
+   */
+  monthlyDedCurrentYear?: number | null;
 }
 
 export interface PaieListRow {
   lineNo: number;
   designation: string;
-  statut: string;
+  indexNo: string;
+  degree: string;
+  familyStatus: string;
   account: string;
   net: number;
-  indexNo: string;
+  /** اقتطاعات الشهرية — سنة سابقة */
+  monthlyDedPriorYear: number;
+  /** اقتطاعات الشهرية — سنة جارية */
+  monthlyDedCurrentYear: number;
   ss: number;
   mutuelle: number;
+  /** اقتطاعات أخرى (mutuelle only — days go to dayDed) */
   otherDed: number;
   irg: number;
   oeuvreSocial: number;
+  af: number;
+  salaireUnique: number;
+  /** العلاوات التعويضات = totalPrimes */
+  allowances: number;
+  /** التعويضات فقط (ISAA/IRA/…) — kept for data; R1 shows combined allowances */
+  indemnities: number;
+  /** الزيادات = علاوة المنصب (poste × 45) */
+  increases: number;
+  /** IEP points × valeur (kept for data; R1 الزيادات shows poste) */
+  iep: number;
   gross: number;
   sp: number;
   totalPrime: number;
-  af: number;
+  /** عدد أيام الاقتطاع */
   absenceDays: number;
+  /** اقتطاعات (يوم) — مبلغ */
+  dayDed: number;
 }
 
 export interface PaieListTotals {
   net: number;
+  monthlyDedPriorYear: number;
+  monthlyDedCurrentYear: number;
   ss: number;
   mutuelle: number;
   otherDed: number;
   irg: number;
   oeuvreSocial: number;
+  af: number;
+  salaireUnique: number;
+  allowances: number;
+  indemnities: number;
+  increases: number;
+  iep: number;
   gross: number;
   employerSs: number;
   grossWithEmployer: number;
   sp: number;
   totalPrime: number;
-  af: number;
+  absenceDays: number;
+  dayDed: number;
 }
 
 /** Optional Trésor pack header (R1 بيان الراتب). */
@@ -72,6 +139,29 @@ export interface PaieListPackMeta {
   /** Channel label (CCP / Trésor / Bancaire) — distinct from per-bank institution. */
   paymentMode_ar?: string;
   paymentMode_fr?: string;
+  /**
+   * Excel T1 article codes — shown on R1 column headers (comptable ref).
+   * Defaults: 11110/11100, 12110/12100, 13100/13000, 15110/15000, 15130/15000.
+   */
+  articleSalary?: string;
+  articleIndemnity?: string;
+  articleFamily?: string;
+  articleCos?: string;
+  articleOther?: string;
+  /** R1 column-label accounts (SS / monthly / IRG) — default 0000000000. */
+  accountSs?: string;
+  accountMonthlyPrior?: string;
+  accountMonthlyCurrent?: string;
+  accountIrg?: string;
+  /** LOLF codes for the 3-column header table (Excel T1 / بيان). */
+  program_portfolio?: string;
+  program?: string;
+  sub_program?: string;
+  activity?: string;
+  sub_activity?: string;
+  compte_tresor?: string;
+  rit?: string;
+  nif?: string;
 }
 
 export interface PaieListDocument {
@@ -110,60 +200,186 @@ function bankKey(s: PaieListSlipInput): string {
 }
 
 function bankLabels(s: PaieListSlipInput): { ar: string; fr: string } {
-  const code = (s.paymentMethodCode ?? '').toUpperCase() || '—';
+  const code = (s.paymentMethodCode ?? '').trim().toUpperCase() || '—';
   return {
     ar: (s.bankLabel_ar ?? '').trim() || code,
     fr: (s.bankLabel_fr ?? '').trim() || code,
   };
 }
 
+/** Recap line: CCP → one CCP row; TRESOR → الخزينة; BANKS → one row per bank name. */
+function recapDestination(s: PaieListSlipInput): {
+  key: string;
+  ar: string;
+  fr: string;
+  rank: number;
+} {
+  const ch = paymentChannelOf(s.paymentMethodCode);
+  if (ch === 'CCP') {
+    return {
+      key: 'CCP',
+      ar: PAIE_LIST_AR.recapCcp,
+      fr: PAIE_LIST_FR.recapCcp,
+      rank: 0,
+    };
+  }
+  if (ch === 'TRESOR') {
+    return {
+      key: 'TRESOR',
+      ar: PAIE_LIST_AR.recapTresor,
+      fr: PAIE_LIST_FR.recapTresor,
+      rank: 1,
+    };
+  }
+  const labels = bankLabels(s);
+  const name = labels.ar || labels.fr || (s.paymentMethodCode ?? 'BANQUE').trim();
+  return { key: `BANK:${name}`, ar: labels.ar || name, fr: labels.fr || name, rank: 2 };
+}
+
+function recapRowFromGroup(
+  slips: PaieListSlipInput[],
+  designation: string,
+  lineNo: number,
+): PaieListRow {
+  const totals = sumRows(slips.map((s, i) => rowFromSlip(s, i + 1)));
+  return {
+    lineNo,
+    designation,
+    indexNo: '',
+    degree: '',
+    familyStatus: '',
+    account: '',
+    net: totals.net,
+    monthlyDedPriorYear: totals.monthlyDedPriorYear,
+    monthlyDedCurrentYear: totals.monthlyDedCurrentYear,
+    ss: totals.ss,
+    mutuelle: totals.mutuelle,
+    otherDed: totals.otherDed,
+    irg: totals.irg,
+    oeuvreSocial: totals.oeuvreSocial,
+    af: totals.af,
+    salaireUnique: totals.salaireUnique,
+    allowances: totals.allowances,
+    indemnities: totals.indemnities,
+    increases: totals.increases,
+    iep: totals.iep,
+    gross: totals.gross,
+    sp: totals.sp,
+    totalPrime: totals.totalPrime,
+    absenceDays: totals.absenceDays,
+    dayDed: totals.dayDed,
+  };
+}
+
+function resolveMonthlyDed(s: PaieListSlipInput): {
+  prior: number;
+  current: number;
+} {
+  const c = s.calc;
+  const prior =
+    s.monthlyDedPriorYear != null && Number.isFinite(s.monthlyDedPriorYear)
+      ? round2(s.monthlyDedPriorYear)
+      : 0;
+  const current =
+    s.monthlyDedCurrentYear != null && Number.isFinite(s.monthlyDedCurrentYear)
+      ? round2(s.monthlyDedCurrentYear)
+      : round2(c.autresPrelevements);
+  return { prior, current };
+}
+
 function rowFromSlip(s: PaieListSlipInput, lineNo: number): PaieListRow {
   const c = s.calc;
+  const { prior, current } = resolveMonthlyDed(s);
+  const ind = c.indemnities;
+  const indemnities = round2(
+    (ind?.isaa ?? 0) +
+      (ind?.ira ?? 0) +
+      (ind?.nuisance ?? 0) +
+      (ind?.ifs ?? 0) +
+      (ind?.ifc ?? 0),
+  );
+  /**
+   * العلاوات التعويضات = totalPrimes only.
+   * المنح العائلية = AF + majoration (أبناء فوق 10).
+   * Comptable sum (without الزيادات) equals الخام:
+   *   الرواتب + العلاوات التعويضات + منحة الأجر الوحيد + المنح العائلية = الخام
+   * الزيادات (علاوة المنصب) is already inside العلاوات — do not add it again.
+   */
+  const allowancesFinal = round2(c.totalPrimes);
+  /** Column الزيادات = علاوة المنصب (poste × 45); 0 when no poste supérieur. */
+  const increases = round2(c.primePoste ?? 0);
+  const dayDed = round2(c.absenceDeduction);
+  const otherDed = round2(c.mutuelle);
+  // درجة = نقاط (pi echelon), e.g. 274 — not ordinal 5
+  const degree =
+    s.degree != null && String(s.degree).trim() !== ''
+      ? String(s.degree).trim()
+      : '';
+  const familyStatus = formatPaieListFamilyStatus(
+    s.maritalStatus ?? s.familyStatus,
+    s.childrenCount,
+  );
+  const sp = round2(c.salairePrincipal);
+  /** AF column includes منحة أبناء فوق 10. */
+  const af = round2(c.af + (c.majoration ?? 0));
+  const salaireUnique = round2(c.salaireUnique);
+  const gross = round2(c.baseImposable + c.af + c.salaireUnique + (c.majoration ?? 0));
   return {
     lineNo,
     designation: s.fullName.trim(),
-    statut: '',
+    indexNo: s.indexNo != null && Number.isFinite(s.indexNo) ? String(s.indexNo) : '',
+    degree,
+    familyStatus,
     account: (s.account ?? '').trim(),
     net: round2(c.net),
-    indexNo: s.indexNo != null && Number.isFinite(s.indexNo) ? String(s.indexNo) : '',
+    monthlyDedPriorYear: prior,
+    monthlyDedCurrentYear: current,
     ss: round2(c.ss),
     mutuelle: round2(c.mutuelle),
-    otherDed: round2(c.autresPrelevements + c.absenceDeduction),
+    otherDed,
     irg: round2(c.irg),
     oeuvreSocial: round2(c.oeuvreSocial),
-    gross: round2(c.baseImposable),
-    sp: round2(c.salairePrincipal),
+    af,
+    salaireUnique,
+    allowances: allowancesFinal,
+    indemnities,
+    increases,
+    iep: round2(c.iep),
+    gross,
+    sp,
     totalPrime: round2(c.totalPrimes),
-    af: round2(c.af + c.salaireUnique + c.majoration),
     absenceDays: round2(c.absenceDays),
+    dayDed,
   };
 }
 
 function sumRows(rows: PaieListRow[]): PaieListTotals {
-  const net = round2(rows.reduce((s, r) => s + r.net, 0));
-  const ss = round2(rows.reduce((s, r) => s + r.ss, 0));
-  const mutuelle = round2(rows.reduce((s, r) => s + r.mutuelle, 0));
-  const otherDed = round2(rows.reduce((s, r) => s + r.otherDed, 0));
-  const irg = round2(rows.reduce((s, r) => s + r.irg, 0));
-  const oeuvreSocial = round2(rows.reduce((s, r) => s + r.oeuvreSocial, 0));
-  const gross = round2(rows.reduce((s, r) => s + r.gross, 0));
+  const sum = (fn: (r: PaieListRow) => number) =>
+    round2(rows.reduce((s, r) => s + fn(r), 0));
+  const gross = sum((r) => r.gross);
   const employerSs = round2(gross * PAIE_LIST_SS_EMPLOYER_RATE);
-  const sp = round2(rows.reduce((s, r) => s + r.sp, 0));
-  const totalPrime = round2(rows.reduce((s, r) => s + r.totalPrime, 0));
-  const af = round2(rows.reduce((s, r) => s + r.af, 0));
   return {
-    net,
-    ss,
-    mutuelle,
-    otherDed,
-    irg,
-    oeuvreSocial,
+    net: sum((r) => r.net),
+    monthlyDedPriorYear: sum((r) => r.monthlyDedPriorYear),
+    monthlyDedCurrentYear: sum((r) => r.monthlyDedCurrentYear),
+    ss: sum((r) => r.ss),
+    mutuelle: sum((r) => r.mutuelle),
+    otherDed: sum((r) => r.otherDed),
+    irg: sum((r) => r.irg),
+    oeuvreSocial: sum((r) => r.oeuvreSocial),
+    af: sum((r) => r.af),
+    salaireUnique: sum((r) => r.salaireUnique),
+    allowances: sum((r) => r.allowances),
+    indemnities: sum((r) => r.indemnities),
+    increases: sum((r) => r.increases),
+    iep: sum((r) => r.iep),
     gross,
     employerSs,
     grossWithEmployer: round2(gross + employerSs),
-    sp,
-    totalPrime,
-    af,
+    sp: sum((r) => r.sp),
+    totalPrime: sum((r) => r.totalPrime),
+    absenceDays: sum((r) => r.absenceDays),
+    dayDed: sum((r) => r.dayDed),
   };
 }
 
@@ -194,20 +410,29 @@ function buildPage(
       {
         lineNo: 1,
         designation: opts.bankLabel_ar,
-        statut: '',
+        indexNo: '',
+        degree: '',
+        familyStatus: '',
         account: '',
         net: totals.net,
-        indexNo: '',
+        monthlyDedPriorYear: totals.monthlyDedPriorYear,
+        monthlyDedCurrentYear: totals.monthlyDedCurrentYear,
         ss: totals.ss,
         mutuelle: totals.mutuelle,
         otherDed: totals.otherDed,
         irg: totals.irg,
         oeuvreSocial: totals.oeuvreSocial,
+        af: totals.af,
+        salaireUnique: totals.salaireUnique,
+        allowances: totals.allowances,
+        indemnities: totals.indemnities,
+        increases: totals.increases,
+        iep: totals.iep,
         gross: totals.gross,
         sp: totals.sp,
         totalPrime: totals.totalPrime,
-        af: totals.af,
-        absenceDays: round2(slips.reduce((s, x) => s + x.calc.absenceDays, 0)),
+        absenceDays: totals.absenceDays,
+        dayDed: totals.dayDed,
       },
     ];
   } else {
@@ -230,10 +455,10 @@ function buildPage(
 
   const subject_ar =
     opts.pack?.subject_ar ??
-    `${PAIE_LIST_AR.subjectPrefix}${opts.month} ${opts.year}`;
+    payrollSubjectAr(PAIE_LIST_AR.subjectPrefix, opts.month, opts.year);
   const subject_fr =
     opts.pack?.subject_fr ??
-    `${PAIE_LIST_FR.subjectPrefix}${opts.month} ${opts.year}`;
+    payrollSubjectFr(PAIE_LIST_FR.subjectPrefix, opts.month, opts.year);
 
   return {
     variant: opts.variant,
@@ -256,6 +481,54 @@ function buildPage(
     headcount: slips.length,
     legacyFr3: opts.variant === 'global' ? 'r_paie_global.fr3' : 'r_paie_tresor.fr3',
     pack: opts.pack,
+  };
+}
+
+function buildRecapPage(
+  slips: PaieListSlipInput[],
+  opts: {
+    workerKind: PaieListWorkerKind;
+    year: number;
+    month: number;
+    org: OrgHeader;
+    printDate: string;
+    ordonnateurCode: string;
+    pack?: PaieListPackMeta;
+  },
+): PaieListDocument | null {
+  if (slips.length === 0) return null;
+  const groups = new Map<
+    string,
+    { dest: ReturnType<typeof recapDestination>; slips: PaieListSlipInput[] }
+  >();
+  for (const s of slips) {
+    const dest = recapDestination(s);
+    const g = groups.get(dest.key);
+    if (g) g.slips.push(s);
+    else groups.set(dest.key, { dest, slips: [s] });
+  }
+  const sorted = [...groups.values()].sort((a, b) => {
+    if (a.dest.rank !== b.dest.rank) return a.dest.rank - b.dest.rank;
+    return a.dest.ar.localeCompare(b.dest.ar, 'ar');
+  });
+  const rows = sorted.map((g, i) => recapRowFromGroup(g.slips, g.dest.ar, i + 1));
+  const only = sorted.length === 1 ? sorted[0]!.dest : null;
+  const shell = buildPage(slips, {
+    ...opts,
+    variant: 'global',
+    bankLabel_ar: only?.ar ?? PAIE_LIST_AR.recapAll,
+    bankLabel_fr: only?.fr ?? PAIE_LIST_FR.recapAll,
+  });
+  if (!shell) return null;
+  const totals = sumRows(rows);
+  return {
+    ...shell,
+    rows,
+    totals,
+    amountInWords_ar: amountInWords(totals.net, 'ar'),
+    amountInWords_fr: amountInWords(totals.net, 'fr'),
+    headcount: slips.length,
+    legacyFr3: 'r_paie_global.fr3',
   };
 }
 
@@ -298,29 +571,32 @@ function groupAndBuild(
       list.push(s);
       byBank.set(key, list);
     }
+    if (kindSlips.length === 0) continue;
     const keys = [...byBank.keys()].sort((a, b) => a.localeCompare(b, 'ar'));
-    for (const key of keys) {
-      const group = byBank.get(key)!;
-      const labels = bankLabels(group[0]!);
-      // Employee list: paginate 15/page with per-page totals (CCP / banks / Trésor).
-      // Global aggregate stays one row per bank — no chunk.
-      const chunks =
-        opts.variant === 'employee'
-          ? chunkSlips(group, PAIE_LIST_ROWS_PER_PAGE)
-          : [group];
-      let lineNoOffset = 0;
-      for (const chunk of chunks) {
-        const doc = buildPage(chunk, {
-          ...opts,
-          workerKind: kind,
-          bankLabel_ar: labels.ar,
-          bankLabel_fr: labels.fr,
-          lineNoOffset,
-        });
-        if (doc) out.push(doc);
-        lineNoOffset += chunk.length;
+    if (opts.variant === 'employee') {
+      for (const key of keys) {
+        const group = sortPaymentWorkers(byBank.get(key)!);
+        const labels = bankLabels(group[0]!);
+        const chunks = chunkSlips(group, PAIE_LIST_ROWS_PER_PAGE);
+        let lineNoOffset = 0;
+        for (const chunk of chunks) {
+          const doc = buildPage(chunk, {
+            ...opts,
+            workerKind: kind,
+            bankLabel_ar: labels.ar,
+            bankLabel_fr: labels.fr,
+            lineNoOffset,
+          });
+          if (doc) out.push(doc);
+          lineNoOffset += chunk.length;
+        }
       }
     }
+    const recap = buildRecapPage(kindSlips, {
+      ...opts,
+      workerKind: kind,
+    });
+    if (recap) out.push(recap);
   }
   return out;
 }
@@ -345,7 +621,7 @@ function baseOpts(opts: {
   };
 }
 
-/** Employee list pages (r_paie_tresor) — bank × tit/cont, max 15 workers/page. */
+/** Employee list pages (بيان الراتب) — bank × tit/cont, max 15 workers/page. */
 export function buildPaieListDocuments(opts: {
   slips: PaieListSlipInput[];
   year: number;

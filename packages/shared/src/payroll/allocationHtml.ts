@@ -60,7 +60,7 @@ ${pageGeometryCss('a3-landscape')}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 10pt; color: #111; }
 .hdr { text-align: center; margin-bottom: 3mm; }
-.hdr .rep { font-size: 16pt; font-weight: 800; }
+.hdr .rep { font-size: calc(16pt + 4px); font-weight: 800; }
 .hdr .org { font-size: 11pt; font-weight: 700; margin-top: 2mm; }
 .meta { display: flex; flex-wrap: wrap; gap: 3mm 10mm; justify-content: space-between; margin: 2mm 0 4mm; font-size: 11pt; font-weight: 700; }
 table { width: 100%; border-collapse: collapse; }

@@ -1,15 +1,21 @@
 /**
  * Standalone print preview (Tauri WebviewWindow label=print).
- * Prints via about:blank iframe so headers do not show localhost/#print.
- * Optional FR3 field overlay for calibration (P0 reports).
+ * Choose default printer, then print directly or open Windows options.
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import {
   clearPrintPayload,
   loadPrintPayload,
   preparePrintHtml,
+  printHtmlForUser,
   type PrintPayload,
+  type PrintUserMode,
 } from './openDecomptePrint';
+import {
+  getPrinterForKind,
+  listSystemPrinters,
+  setPrinterForKind,
+} from './printPrinterPrefs';
 
 async function closePrintWindow(): Promise<void> {
   try {
@@ -24,52 +30,17 @@ async function closePrintWindow(): Promise<void> {
   window.close();
 }
 
-function printHtmlClean(html: string, fr3OverlayKey?: string | null): void {
-  const frame = document.createElement('iframe');
-  frame.setAttribute('aria-hidden', 'true');
-  frame.style.cssText =
-    'position:fixed;inset:0;width:0;height:0;border:0;opacity:0;pointer-events:none;';
-  document.body.appendChild(frame);
-  const win = frame.contentWindow;
-  const doc = frame.contentDocument;
-  if (!win || !doc) {
-    frame.remove();
-    window.print();
-    return;
-  }
-  doc.open();
-  // Never print with overlay on
-  doc.write(preparePrintHtml(html, { fr3OverlayKey, overlayOn: false }));
-  doc.close();
-  try {
-    doc.title = '';
-  } catch {
-    /* ignore */
-  }
-  const cleanup = () => {
-    try {
-      frame.remove();
-    } catch {
-      /* ignore */
-    }
-  };
-  const run = () => {
-    try {
-      win.focus();
-      win.print();
-    } finally {
-      setTimeout(cleanup, 1000);
-    }
-  };
-  if (doc.readyState === 'complete') setTimeout(run, 50);
-  else frame.onload = () => setTimeout(run, 50);
-}
-
 export function PrintPreviewPage() {
   const [payload, setPayload] = useState<PrintPayload | null>(null);
   const [missing, setMissing] = useState(false);
   const [overlayOn, setOverlayOn] = useState(false);
+  const [printing, setPrinting] = useState(false);
+  const [printError, setPrintError] = useState<string | null>(null);
+  const [printers, setPrinters] = useState<string[]>([]);
+  const [printer, setPrinter] = useState('');
+  const [printersLoading, setPrintersLoading] = useState(false);
   const previewRef = useRef<HTMLIFrameElement>(null);
+  const printingRef = useRef(false);
 
   useEffect(() => {
     const p = loadPrintPayload();
@@ -78,7 +49,7 @@ export function PrintPreviewPage() {
       return;
     }
     setPayload(p);
-    // Empty title — Ctrl+P on this shell must not print "تفصيل الحساب"
+    setPrinter(getPrinterForKind(p.kind || ''));
     document.title = '\u00A0';
     try {
       const clean = `${window.location.pathname}${window.location.hash || '#print'}`;
@@ -86,6 +57,24 @@ export function PrintPreviewPage() {
     } catch {
       /* ignore */
     }
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+    setPrintersLoading(true);
+    void listSystemPrinters()
+      .then((names) => {
+        if (!cancelled) setPrinters(names);
+      })
+      .catch(() => {
+        if (!cancelled) setPrinters([]);
+      })
+      .finally(() => {
+        if (!cancelled) setPrintersLoading(false);
+      });
+    return () => {
+      cancelled = true;
+    };
   }, []);
 
   const previewHtml = useMemo(() => {
@@ -96,17 +85,65 @@ export function PrintPreviewPage() {
     });
   }, [payload, overlayOn]);
 
-  const onPrint = useCallback(() => {
-    if (payload?.html) {
-      printHtmlClean(payload.html, payload.fr3OverlayKey);
-      return;
-    }
-    const win = previewRef.current?.contentWindow;
-    if (win) {
-      win.focus();
-      win.print();
-    }
-  }, [payload]);
+  const onPrint = useCallback(
+    async (mode: PrintUserMode) => {
+      if (!payload?.html || printingRef.current) return;
+      if (mode === 'direct' && !printer.trim()) {
+        setPrintError(
+          payload.locale === 'fr'
+            ? 'Choisissez une imprimante pour imprimer directement.'
+            : 'اختر طابعة للطباعة المباشرة.',
+        );
+        return;
+      }
+      printingRef.current = true;
+      setPrinting(true);
+      setPrintError(null);
+      const kind = payload.kind || '';
+      if (kind && printer.trim()) {
+        setPrinterForKind(kind, printer.trim());
+      }
+      try {
+        const ok = await printHtmlForUser(
+          payload.html,
+          { fr3OverlayKey: payload.fr3OverlayKey, overlayOn: false },
+          kind || payload.title || 'report',
+          printer.trim() || null,
+          mode,
+        );
+        if (!ok) {
+          setPrintError(
+            payload.locale === 'fr'
+              ? 'Impression impossible.'
+              : 'تعذّرت الطباعة.',
+          );
+        }
+      } finally {
+        printingRef.current = false;
+        setPrinting(false);
+      }
+    },
+    [payload, printer],
+  );
+
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.ctrlKey || e.metaKey) && (e.key === 'p' || e.key === 'P')) {
+        e.preventDefault();
+        e.stopPropagation();
+        void onPrint('dialog');
+      }
+    };
+    const onBeforePrint = () => {
+      /* shell must stay empty; intentional prints use onPrint */
+    };
+    window.addEventListener('keydown', onKey, true);
+    window.addEventListener('beforeprint', onBeforePrint, true);
+    return () => {
+      window.removeEventListener('keydown', onKey, true);
+      window.removeEventListener('beforeprint', onBeforePrint, true);
+    };
+  }, [onPrint]);
 
   const onClose = useCallback(() => {
     clearPrintPayload();
@@ -115,10 +152,11 @@ export function PrintPreviewPage() {
 
   const ar = payload?.locale !== 'fr';
   const canOverlay = Boolean(payload?.fr3OverlayKey);
+  const hasPrinter = Boolean(printer.trim());
 
   if (missing) {
     return (
-      <div style={shellStyle}>
+      <div className="print-shell" style={shellStyle}>
         <p style={{ padding: 24, fontFamily: 'Arial, sans-serif' }}>
           لا توجد بيانات للطباعة / Aucune donnée d’impression.
         </p>
@@ -130,14 +168,62 @@ export function PrintPreviewPage() {
   }
 
   if (!payload) {
-    return <div style={shellStyle}>…</div>;
+    return <div className="print-shell" style={shellStyle}>…</div>;
   }
 
   return (
-    <div style={shellStyle} dir={ar ? 'rtl' : 'ltr'}>
+    <div className="print-shell" style={shellStyle} dir={ar ? 'rtl' : 'ltr'}>
       <div className="print-toolbar no-print" style={toolbarStyle}>
         <strong style={{ fontFamily: 'Arial, sans-serif' }}>{payload.title}</strong>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
+        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+          {printError ? (
+            <span style={{ fontFamily: 'Arial, sans-serif', fontSize: 12, color: '#fca5a5' }}>
+              {printError}
+            </span>
+          ) : null}
+          <div className="print-printer-wrap">
+            <select
+              className="print-printer-select"
+              value={printer}
+              disabled={printing || printersLoading}
+              onChange={(e) => {
+                setPrinter(e.target.value);
+                setPrintError(null);
+                const kind = payload.kind || '';
+                if (kind && e.target.value.trim()) {
+                  setPrinterForKind(kind, e.target.value.trim());
+                }
+              }}
+              title={ar ? 'الطابعة' : 'Imprimante'}
+              aria-label={ar ? 'الطابعة' : 'Imprimante'}
+            >
+              <option value="">
+                {printersLoading
+                  ? ar
+                    ? 'جاري التحميل…'
+                    : 'Chargement…'
+                  : ar
+                    ? 'اختر طابعة'
+                    : 'Choisir une imprimante'}
+              </option>
+              {printers.map((p) => (
+                <option key={p} value={p} title={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+            <span className="print-printer-icon" aria-hidden="true">
+              <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                <path
+                  d="M2.5 4.25L6 7.75L9.5 4.25"
+                  stroke="currentColor"
+                  strokeWidth="1.6"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                />
+              </svg>
+            </span>
+          </div>
           {canOverlay ? (
             <button
               type="button"
@@ -148,8 +234,45 @@ export function PrintPreviewPage() {
               {ar ? (overlayOn ? 'إخفاء FR3' : 'معايرة FR3') : overlayOn ? 'Masquer FR3' : 'Calibrer FR3'}
             </button>
           ) : null}
-          <button type="button" onClick={onPrint} style={primaryBtn}>
-            {ar ? 'طباعة' : 'Imprimer'}
+          <button
+            type="button"
+            onClick={() => void onPrint('direct')}
+            style={{
+              ...directBtn,
+              opacity: printing || !hasPrinter ? 0.65 : 1,
+              cursor: printing ? 'wait' : hasPrinter ? 'pointer' : 'not-allowed',
+            }}
+            disabled={printing || !hasPrinter}
+            title={
+              ar
+                ? 'طباعة مباشرة إلى الطابعة المختارة'
+                : 'Impression directe sur l’imprimante choisie'
+            }
+          >
+            {printing
+              ? ar
+                ? 'جاري الإرسال…'
+                : 'Envoi…'
+              : ar
+                ? 'طباعة مباشرة'
+                : 'Imprimer maintenant'}
+          </button>
+          <button
+            type="button"
+            onClick={() => void onPrint('dialog')}
+            style={{
+              ...dialogBtn,
+              opacity: printing ? 0.75 : 1,
+              cursor: printing ? 'wait' : 'pointer',
+            }}
+            disabled={printing}
+            title={
+              ar
+                ? 'خيارات الطباعة (Windows)'
+                : 'Options d’impression (Windows)'
+            }
+          >
+            {ar ? 'خيارات الطباعة…' : 'Options d’impression…'}
           </button>
           <button type="button" onClick={onClose} style={btnStyle}>
             {ar ? 'إغلاق' : 'Fermer'}
@@ -165,8 +288,97 @@ export function PrintPreviewPage() {
         />
       </div>
       <style>{`
+        /* Shell-only if mis-printed. Reports keep FR3 @page via pageGeometryCss. */
+        @page { margin: 0 !important; }
         @media print {
           .no-print, .print-toolbar { display: none !important; }
+          body, #root, .print-shell { visibility: hidden !important; }
+        }
+        .print-printer-wrap {
+          position: relative;
+          display: inline-flex;
+          align-items: center;
+          min-width: 220px;
+          max-width: 340px;
+          vertical-align: middle;
+        }
+        .print-printer-select {
+          appearance: none;
+          -webkit-appearance: none;
+          -moz-appearance: none;
+          box-sizing: border-box;
+          width: 100%;
+          height: 34px;
+          margin: 0;
+          padding: 0 34px 0 12px;
+          border: 1px solid #64748b;
+          border-radius: 4px;
+          background: #fff;
+          color: #0f172a;
+          font-family: "Segoe UI", Arial, Tahoma, sans-serif;
+          font-size: 13px;
+          font-weight: 500;
+          line-height: 32px;
+          white-space: nowrap;
+          overflow: hidden;
+          text-overflow: ellipsis;
+          cursor: pointer;
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+          transition: border-color 0.12s ease, box-shadow 0.12s ease, background-color 0.12s ease;
+        }
+        .print-shell[dir="rtl"] .print-printer-select {
+          padding: 0 12px 0 34px;
+        }
+        .print-printer-icon {
+          position: absolute;
+          top: 0;
+          right: 0;
+          width: 34px;
+          height: 34px;
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          color: #334155;
+          pointer-events: none;
+          border-inline-start: 1px solid #e2e8f0;
+        }
+        .print-shell[dir="rtl"] .print-printer-icon {
+          right: auto;
+          left: 0;
+          border-inline-start: none;
+          border-inline-end: 1px solid #e2e8f0;
+        }
+        .print-printer-wrap:hover .print-printer-select:not(:disabled) {
+          border-color: #3b82f6;
+          background: #f8fafc;
+        }
+        .print-printer-wrap:hover .print-printer-icon {
+          color: #1d4ed8;
+        }
+        .print-printer-select:focus {
+          outline: none;
+          border-color: #2563eb;
+          box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35);
+        }
+        .print-printer-select:disabled {
+          opacity: 0.65;
+          cursor: wait;
+          background: #f1f5f9;
+          color: #64748b;
+        }
+        .print-printer-select:disabled + .print-printer-icon {
+          color: #94a3b8;
+        }
+        .print-printer-select option {
+          color: #0f172a;
+          background: #fff;
+          font-weight: 500;
+          font-size: 13px;
+        }
+        .print-printer-select option:disabled,
+        .print-printer-select option[value=""] {
+          color: #64748b;
+          font-weight: 400;
         }
       `}</style>
     </div>
@@ -210,7 +422,22 @@ const primaryBtn: CSSProperties = {
   borderColor: '#1d4ed8',
 };
 
-/** White frame with inset so content is not flush to the window edge. */
+const directBtn: CSSProperties = {
+  ...btnStyle,
+  background: '#15803d',
+  color: '#fff',
+  borderColor: '#166534',
+  fontWeight: 600,
+};
+
+const dialogBtn: CSSProperties = {
+  ...btnStyle,
+  background: '#1e3a5f',
+  color: '#e2e8f0',
+  borderColor: '#3b82f6',
+  fontWeight: 600,
+};
+
 const frameWrapStyle: CSSProperties = {
   flex: 1,
   minHeight: 0,

@@ -4,6 +4,7 @@
 import type { Declaration301Document } from './declaration301bis';
 import type { DocumentLocale } from './decompteHtml';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
+import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
 
 function esc(s: string): string {
   return s
@@ -31,7 +32,7 @@ export function buildDeclaration301Html(
   const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
   const office = fr ? doc.org.office_fr : doc.org.office_ar;
   const place = fr ? doc.org.place_fr : doc.org.place_ar;
-  const period = `${String(doc.month).padStart(2, '0')}/${doc.year}`;
+  const period = `${fr ? payrollMonthNameFr(doc.month) : payrollMonthNameAr(doc.month)} ${doc.year}`;
 
   const L = fr
     ? {

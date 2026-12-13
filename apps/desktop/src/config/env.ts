@@ -1,6 +1,7 @@
 import {
   allowsUiModeOverride,
   isCloudSyncEnabled,
+  parseAllowBddImport,
   parseDeployMode,
   parseLocalFieldCrypto,
   shouldQueueOutbox,
@@ -33,6 +34,11 @@ export interface DesktopBootstrapConfig {
    * Env: `VITE_OJOR_LOCAL_FIELD_CRYPTO=0|1`. CLI: `--encrypt-local`.
    */
   localFieldCrypto: boolean;
+  /**
+   * Allow Paradox + SQL Server BDD import (single gate). Default true.
+   * Env: `VITE_OJOR_ALLOW_BDD_IMPORT`. CLI: `--allow-bdd-import` / `--no-allow-bdd-import`.
+   */
+  allowBddImport: boolean;
   /** Derived helpers */
   queueOutbox: boolean;
   cloudSyncEnabled: boolean;
@@ -68,6 +74,7 @@ export function loadDesktopBootstrapConfig(): DesktopBootstrapConfig {
     allowModeOverrideInUi,
     showAdvancedTools: boolEnv('VITE_OJOR_SHOW_ADVANCED_TOOLS', false),
     localFieldCrypto: parseLocalFieldCrypto(env('VITE_OJOR_LOCAL_FIELD_CRYPTO'), false),
+    allowBddImport: parseAllowBddImport(env('VITE_OJOR_ALLOW_BDD_IMPORT'), true),
     queueOutbox: shouldQueueOutbox(deployMode),
     cloudSyncEnabled: isCloudSyncEnabled(deployMode),
   };

@@ -6,13 +6,21 @@ import {
   buildBankExportFile,
   buildBulletinDocuments,
   buildCnasDocuments,
+  buildCnasDetailDocuments,
   buildCompteEmpDocument,
   buildCosDocuments,
+  buildCosGlobalDocuments,
   buildDecompteDocument,
   buildMandatDocuments,
-  buildPaieGlobalListDocuments,
   buildPaieListDocuments,
   buildPrelevementsDocument,
+  buildTresorAvisDocuments,
+  buildTresorSosialDocuments,
+  buildTresorCnas25Document,
+  buildTresorNafaqatGlobalDocuments,
+  formatTresorProgramCodes,
+  hawalaNextAfterPrint,
+  tresorPayArticlesForKind,
   decompteVariantForFiliere,
   filterByPayrollScope,
   matchesBankAsciiChannel,
@@ -30,20 +38,32 @@ import {
   openAllocationPrint,
   openBulletinPrint,
   openCnasPrint,
+  openCnasDetailPrint,
   openCompteEmpPrint,
   openCosPrint,
+  openCosGlobalPrint,
   openDecomptePrint,
   openMandatPrint,
   openPaieListPrint,
   openPrelevementsPrint,
+  openTresorAvisPrint,
+  openTresorSosialPrint,
+  openTresorCnas25Print,
+  openTresorRecapPrint,
   savePrintLocale,
 } from '../print/openDecomptePrint';
 import {
-  calcForWorker,
+  loadTresorHawala,
+  loadTresorMeta,
+  persistTresorHawala,
+} from '../print/loadTresorMeta';
+import {
+  calcForPayslipPreferArchive,
   decodeFieldValue,
   loadRendementMensuel,
   loadWorkerForCalc,
   parseDa,
+  slipAdjFromRow,
   type SlipAdj,
 } from './payrollCalc';
 import {
@@ -120,16 +140,11 @@ async function loadSlipsForRun(runId: string): Promise<SlipRow[]> {
 
 async function loadAdj(payslipId: string): Promise<SlipAdj> {
   const adjRows = await queryAll<SlipAdj>(
-    `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da
+    `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da, monthly_ded_prior_year_da
      FROM payslips WHERE id=? AND is_deleted=0 LIMIT 1`,
     [payslipId],
   );
-  return {
-    absence_days: parseDa(adjRows[0]?.absence_days),
-    mutuelle_da: parseDa(adjRows[0]?.mutuelle_da),
-    oeuvre_social_da: parseDa(adjRows[0]?.oeuvre_social_da),
-    other_deduction_da: parseDa(adjRows[0]?.other_deduction_da),
-  };
+  return slipAdjFromRow(adjRows[0]);
 }
 
 function isContractuel(slip: SlipRow): boolean {
@@ -290,7 +305,7 @@ export async function runPayrollReport(
       if (!worker) continue;
       const adj = await loadAdj(slip.id);
       const rend = await loadRendementMensuel(slip.employee_id, year, month);
-      const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+      const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, { rendementMensuel: rend });
       docs.push(
         buildDecompteDocument({
           calc,
@@ -323,7 +338,7 @@ export async function runPayrollReport(
       if (!worker) continue;
       const adj = await loadAdj(slip.id);
       const rend = await loadRendementMensuel(slip.employee_id, year, month);
-      const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+      const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, { rendementMensuel: rend });
       items.push({
         calc,
         employee: {
@@ -364,7 +379,7 @@ export async function runPayrollReport(
       if (!worker) continue;
       const adj = await loadAdj(slip.id);
       const rend = await loadRendementMensuel(slip.employee_id, year, month);
-      const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+      const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, { rendementMensuel: rend });
       slipInputs.push({
         calc,
         paymentMethodCode: slip.payment_method_code,
@@ -379,21 +394,31 @@ export async function runPayrollReport(
     return ok('payroll.printMandatOpened', { count: docs.length });
   }
 
-  if (kind === 'print-cnas') {
+  if (kind === 'print-cnas' || kind === 'print-cnas-detail') {
     const slipInputs = [];
     for (const slip of scopedSlips) {
       const worker = await loadWorkerForCalc(slip.employee_id);
       if (!worker) continue;
       const adj = await loadAdj(slip.id);
       const rend = await loadRendementMensuel(slip.employee_id, year, month);
-      const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+      const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, { rendementMensuel: rend });
       slipInputs.push({
         calc,
         paymentMethodCode: slip.payment_method_code,
         isContractuel: isContractuel(slip),
+        fullName: `${slip.last_name_ar ?? ''} ${slip.first_name_ar ?? ''}`.trim(),
+        indexNo: worker.base_index ?? null,
+        degree: worker.echelon_index ?? null,
+        postePoints: worker.poste_superieur_index ?? null,
       });
     }
-    const docs = buildCnasDocuments({ slips: slipInputs, year, month, org });
+    if (kind === 'print-cnas-detail') {
+      const docs = buildCnasDetailDocuments({ slips: slipInputs, year, month, org });
+      if (docs.length === 0) return fail('payroll.printScopeEmpty');
+      if (!(await openCnasDetailPrint(docs, locale))) return fail('payroll.printBlocked');
+      return ok('payroll.printCnasDetailOpened', { count: docs.length });
+    }
+    const docs = buildCnasDocuments({ slips: slipInputs, year, month, org, meta: await loadTresorMeta() });
     if (docs.length === 0) return fail('payroll.printScopeEmpty');
     if (!(await openCnasPrint(docs, locale))) return fail('payroll.printBlocked');
     return ok('payroll.printCnasOpened', { count: docs.length });
@@ -402,32 +427,53 @@ export async function runPayrollReport(
   if (kind === 'print-cos') {
     const slipInputs = [];
     for (const slip of scopedSlips) {
-      const adjRows = await queryAll<{ oeuvre_social_da: number | string | null }>(
-        `SELECT oeuvre_social_da FROM payslips WHERE id=? AND is_deleted=0 LIMIT 1`,
-        [slip.id],
-      );
+      const worker = await loadWorkerForCalc(slip.employee_id);
+      if (!worker) continue;
+      const adj = await loadAdj(slip.id);
+      const rend = await loadRendementMensuel(slip.employee_id, year, month);
+      const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, { rendementMensuel: rend });
       slipInputs.push({
         matricule: slip.matricule ?? '',
         fullName: `${slip.last_name_ar ?? ''} ${slip.first_name_ar ?? ''}`.trim(),
-        oeuvreSocial: parseDa(adjRows[0]?.oeuvre_social_da),
+        oeuvreSocial: adj.oeuvre_social_da,
+        baseImposable: calc.baseImposable,
         paymentMethodCode: slip.payment_method_code,
         isContractuel: isContractuel(slip),
+        indexNo: worker.base_index ?? null,
+        degree: worker.echelon_index ?? null,
+        postePoints: worker.poste_superieur_index ?? null,
       });
     }
+    const tresorMeta = await loadTresorMeta();
+    const globalDocs = buildCosGlobalDocuments({
+      slips: slipInputs,
+      year,
+      month,
+      org,
+      meta: tresorMeta,
+    });
     const docs = buildCosDocuments({ slips: slipInputs, year, month, org });
-    if (docs.length === 0) return fail('payroll.printCosEmpty');
-    if (!(await openCosPrint(docs, locale))) return fail('payroll.printBlocked');
-    return ok('payroll.printCosOpened', { count: docs.length });
+    if (globalDocs.length === 0 && docs.length === 0) return fail('payroll.printCosEmpty');
+    if (globalDocs.length > 0) {
+      if (!(await openCosGlobalPrint(globalDocs, locale))) return fail('payroll.printBlocked');
+    }
+    if (docs.length > 0) {
+      if (!(await openCosPrint(docs, locale))) return fail('payroll.printBlocked');
+    }
+    return ok('payroll.printCosOpened', { count: globalDocs.length + docs.length });
   }
 
-  if (kind === 'print-paie-list' || kind === 'print-paie-global') {
+  if (kind === 'print-paie-list') {
+    const meta = await loadTresorMeta();
     const slipInputs = [];
     for (const slip of scopedSlips) {
       const worker = await loadWorkerForCalc(slip.employee_id);
       if (!worker) continue;
       const adj = await loadAdj(slip.id);
       const rend = await loadRendementMensuel(slip.employee_id, year, month);
-      const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+      const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, {
+        rendementMensuel: rend,
+      });
       const lnFr = (slip.last_name_fr ?? '').trim();
       const fnFr = (slip.first_name_fr ?? '').trim();
       const lnAr = (slip.last_name_ar ?? '').trim();
@@ -441,24 +487,90 @@ export async function runPayrollReport(
         fullName,
         account,
         indexNo: worker.base_index,
+        degree: worker.echelon_index,
+        postePoints: worker.poste_superieur_index ?? null,
+        maritalStatus: worker.marital_status,
+        childrenCount: Number(worker.children_count ?? 0),
         paymentMethodCode: slip.payment_method_code,
         bankLabel_ar: slip.payment_name_ar ?? slip.payment_method_code,
         bankLabel_fr: slip.payment_name_fr ?? slip.payment_method_code,
         isContractuel: isContractuel(slip),
+        monthlyDedPriorYear: adj.monthly_ded_prior_year_da,
+        monthlyDedCurrentYear: adj.other_deduction_da,
       });
     }
-    const docs =
-      kind === 'print-paie-global'
-        ? buildPaieGlobalListDocuments({ slips: slipInputs, year, month, org })
-        : buildPaieListDocuments({ slips: slipInputs, year, month, org });
+    const payArt = tresorPayArticlesForKind(
+      meta,
+      slipInputs.length > 0 && slipInputs.every((s) => s.isContractuel),
+    );
+    const docs = buildPaieListDocuments({
+      slips: slipInputs,
+      year,
+      month,
+      org,
+      ordonnateurCode: meta.ordonnateur_code,
+      pack: {
+        treasurer_ar: meta.treasurer_ar,
+        treasurer_fr: meta.treasurer_fr,
+        articleSalary: payArt.article_salary,
+        articleIndemnity: payArt.article_indemnity,
+        articleFamily: meta.article_family,
+        articleCos: meta.article_cos,
+        articleOther: meta.article_other,
+        accountSs: meta.account_ss,
+        accountMonthlyPrior: meta.account_monthly_prior,
+        accountMonthlyCurrent: meta.account_monthly_current,
+        accountIrg: meta.account_irg,
+        program_portfolio: meta.program_portfolio,
+        program: meta.program,
+        sub_program: meta.sub_program,
+        activity: meta.activity,
+        sub_activity: meta.sub_activity,
+        compte_tresor: meta.compte_tresor,
+        rit: meta.rit,
+        nif: meta.nif,
+      },
+    });
     if (docs.length === 0) return fail('payroll.printScopeEmpty');
     if (!(await openPaieListPrint(docs, locale))) return fail('payroll.printBlocked');
-    return ok(
-      kind === 'print-paie-global'
-        ? 'payroll.printPaieGlobalOpened'
-        : 'payroll.printPaieListOpened',
-      { count: docs.length },
-    );
+    return ok('payroll.printPaieListOpened', { count: docs.length });
+  }
+
+  /**
+   * Global نفقات الراتب — Excel `مرتب شهر…` / PAY RECAP:
+   * channel net (CCP…) + articles 11110/11100 + CNAS / IRG / sosial.
+   */
+  if (kind === 'print-paie-global') {
+    const meta = await loadTresorMeta();
+    const hawala = await loadTresorHawala(year);
+    const slipInputs = [];
+    for (const slip of scopedSlips) {
+      const worker = await loadWorkerForCalc(slip.employee_id);
+      if (!worker) continue;
+      const adj = await loadAdj(slip.id);
+      const rend = await loadRendementMensuel(slip.employee_id, year, month);
+      const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, { rendementMensuel: rend });
+      slipInputs.push({
+        calc,
+        paymentMethodCode: slip.payment_method_code,
+        paymentMethodLabel: slip.payment_name_ar ?? slip.payment_method_code,
+        isContractuel: isContractuel(slip),
+        oeuvreSocial: adj.oeuvre_social_da,
+      });
+    }
+    const docs = buildTresorNafaqatGlobalDocuments({
+      slips: slipInputs,
+      year,
+      month,
+      org,
+      meta,
+      mandatStart: String(hawala.next),
+      mandatDate: new Date().toISOString().slice(0, 10).split('-').reverse().join('/'),
+      incrementHawala: hawala.autoIncrement,
+    });
+    if (docs.length === 0) return fail('payroll.printScopeEmpty');
+    if (!(await openTresorRecapPrint(docs, locale))) return fail('payroll.printBlocked');
+    return ok('payroll.printPaieGlobalOpened', { count: docs.length });
   }
 
   if (kind === 'print-allocation') {
@@ -468,7 +580,7 @@ export async function runPayrollReport(
       if (!worker) continue;
       const adj = await loadAdj(slip.id);
       const rend = await loadRendementMensuel(slip.employee_id, year, month);
-      const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+      const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, { rendementMensuel: rend });
       rows.push({
         fullName: `${slip.last_name_ar ?? ''} ${slip.first_name_ar ?? ''}`.trim(),
         gradeLabel: (worker.grade_name_ar ?? '').trim(),
@@ -500,6 +612,128 @@ export async function runPayrollReport(
     if (!doc) return fail('payroll.printScopeEmpty');
     if (!(await openPrelevementsPrint(doc, locale))) return fail('payroll.printBlocked');
     return ok('payroll.printPrelevementsOpened', { count: doc.headcount });
+  }
+
+  if (kind === 'print-tresor-avis') {
+    const meta = await loadTresorMeta();
+    const hawala = await loadTresorHawala(year);
+    const slipInputs = [];
+    for (const slip of scopedSlips) {
+      const worker = await loadWorkerForCalc(slip.employee_id);
+      if (!worker) continue;
+      const adj = await loadAdj(slip.id);
+      const rend = await loadRendementMensuel(slip.employee_id, year, month);
+      const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, { rendementMensuel: rend });
+      const accountRaw = await decodeFieldValue(worker.bank_account_enc ?? null);
+      const account = accountRaw === '—' ? '' : accountRaw;
+      const lnAr = (slip.last_name_ar ?? '').trim();
+      const fnAr = (slip.first_name_ar ?? '').trim();
+      slipInputs.push({
+        fullName: `${lnAr} ${fnAr}`.trim() || slip.matricule || '',
+        account,
+        net: calc.net,
+        paymentMethodCode: slip.payment_method_code,
+        isContractuel: isContractuel(slip),
+        indexNo: worker.base_index ?? null,
+        degree: worker.echelon_index ?? null,
+        postePoints: worker.poste_superieur_index ?? null,
+      });
+    }
+    const docs = buildTresorAvisDocuments({
+      slips: slipInputs,
+      year,
+      month,
+      org,
+      ordonnateurCode: meta.ordonnateur_code,
+      mandatStart: hawala.next,
+      autoIncrementMandat: hawala.autoIncrement,
+      programCodes: formatTresorProgramCodes(meta),
+      treasurer_ar: meta.treasurer_ar,
+      treasurer_fr: meta.treasurer_fr,
+    });
+    if (docs.length === 0) return fail('payroll.printScopeEmpty');
+    if (!(await openTresorAvisPrint(docs, locale))) return fail('payroll.printBlocked');
+    await persistTresorHawala({
+      next: hawalaNextAfterPrint(hawala.next, docs.length, hawala.autoIncrement),
+      year,
+      autoIncrement: hawala.autoIncrement,
+    });
+    return ok('payroll.printTresorAvisOpened', { count: docs.length });
+  }
+
+  if (kind === 'print-tresor-sosial') {
+    const meta = await loadTresorMeta();
+    const hawala = await loadTresorHawala(year);
+    const slipInputs = [];
+    for (const slip of scopedSlips) {
+      const worker = await loadWorkerForCalc(slip.employee_id);
+      if (!worker) continue;
+      const adj = await loadAdj(slip.id);
+      const lnAr = (slip.last_name_ar ?? '').trim();
+      const fnAr = (slip.first_name_ar ?? '').trim();
+      slipInputs.push({
+        fullName: `${lnAr} ${fnAr}`.trim() || slip.matricule || '',
+        indexNo: worker.base_index,
+        degree: worker.echelon_index ?? null,
+        postePoints: worker.poste_superieur_index ?? null,
+        oeuvreSocial: adj.oeuvre_social_da,
+        paymentMethodCode: slip.payment_method_code,
+        isContractuel: isContractuel(slip),
+      });
+    }
+    const docs = buildTresorSosialDocuments({
+      slips: slipInputs,
+      year,
+      month,
+      org,
+      ordonnateurCode: meta.ordonnateur_code,
+      mandatStart: hawala.next,
+      autoIncrementMandat: hawala.autoIncrement,
+    });
+    if (docs.length === 0) return fail('payroll.printCosEmpty');
+    if (!(await openTresorSosialPrint(docs, locale))) return fail('payroll.printBlocked');
+    await persistTresorHawala({
+      next: hawalaNextAfterPrint(hawala.next, docs.length, hawala.autoIncrement),
+      year,
+      autoIncrement: hawala.autoIncrement,
+    });
+    return ok('payroll.printTresorSosialOpened', { count: docs.length });
+  }
+
+  if (kind === 'print-tresor-cnas25') {
+    const meta = await loadTresorMeta();
+    const hawala = await loadTresorHawala(year);
+    const slipInputs = [];
+    for (const slip of scopedSlips) {
+      const worker = await loadWorkerForCalc(slip.employee_id);
+      if (!worker) continue;
+      const adj = await loadAdj(slip.id);
+      const rend = await loadRendementMensuel(slip.employee_id, year, month);
+      const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, { rendementMensuel: rend });
+      slipInputs.push({
+        calc,
+        paymentMethodCode: slip.payment_method_code,
+        isContractuel: isContractuel(slip),
+      });
+    }
+    const doc = buildTresorCnas25Document({
+      slips: slipInputs,
+      year,
+      month,
+      org,
+      ordonnateurCode: meta.ordonnateur_code,
+      hawalaStart: hawala.next,
+    });
+    if (!doc) return fail('payroll.printScopeEmpty');
+    if (!(await openTresorCnas25Print(doc, locale))) return fail('payroll.printBlocked');
+    await persistTresorHawala({
+      next: doc.hawalaNextAfter,
+      year,
+      autoIncrement: hawala.autoIncrement,
+    });
+    return ok('payroll.printTresorCnas25Opened', {
+      count: doc.lines.length,
+    });
   }
 
   return fail('payroll.printBlocked');

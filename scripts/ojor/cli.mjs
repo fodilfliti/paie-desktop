@@ -173,6 +173,11 @@ function resolveRuntime(flags, { defaultEnv = 'dev' } = {}) {
   else if (local.encryptLocal !== undefined) encryptLocal = Boolean(local.encryptLocal);
   else encryptLocal = null;
 
+  let allowBddImport;
+  if (flags.allowBddImport !== undefined) allowBddImport = Boolean(flags.allowBddImport);
+  else if (local.allowBddImport !== undefined) allowBddImport = Boolean(local.allowBddImport);
+  else allowBddImport = null;
+
   if (mode) {
     overlay.VITE_OJOR_DEPLOY_MODE = mode;
     overlay.OJOR_DEPLOY_MODE = mode;
@@ -185,6 +190,10 @@ function resolveRuntime(flags, { defaultEnv = 'dev' } = {}) {
     overlay.VITE_OJOR_LOCAL_FIELD_CRYPTO = encryptLocal ? '1' : '0';
     overlay.OJOR_LOCAL_FIELD_CRYPTO = encryptLocal ? '1' : '0';
   }
+  if (allowBddImport !== null) {
+    overlay.VITE_OJOR_ALLOW_BDD_IMPORT = allowBddImport ? '1' : '0';
+    overlay.OJOR_ALLOW_BDD_IMPORT = allowBddImport ? '1' : '0';
+  }
 
   if (ojorEnv === 'prod') {
     overlay.NODE_ENV = 'production';
@@ -193,7 +202,7 @@ function resolveRuntime(flags, { defaultEnv = 'dev' } = {}) {
     if (!overlay.NODE_ENV) overlay.NODE_ENV = 'development';
   }
 
-  return { ojorEnv, mode, host, encryptLocal, overlay, profile };
+  return { ojorEnv, mode, host, encryptLocal, allowBddImport, overlay, profile };
 }
 
 function mergeProcessEnv(overlay) {
@@ -216,6 +225,15 @@ function printResolved(runtime, { title = 'Effective config' } = {}) {
         : runtime.encryptLocal
           ? 'on (--encrypt-local)'
           : 'off'
+    }`,
+  );
+  log(
+    `  bddImport = ${
+      runtime.allowBddImport === null
+        ? '(from .env, default on)'
+        : runtime.allowBddImport
+          ? 'on (--allow-bdd-import)'
+          : 'off (--no-allow-bdd-import)'
     }`,
   );
   if (runtime.profile) log(`  profile = ${runtime.profile.id}`);
@@ -243,7 +261,7 @@ Commands:
   help                 This text
   menu                 Interactive menu
   env [show]           Show saved + effective CLI config (default env=dev)
-  env set …            Save defaults (--env / --mode / --host / --encrypt-local)
+  env set …            Save defaults (--env / --mode / --host / --encrypt-local / --allow-bdd-import)
   env init-prod        Generate real prod keys/users into .env.production (desktop+server)
   env clear            Clear saved CLI defaults (scripts/ojor/.ojor-local.json)
   app | dev            Tauri native window (tauri:dev)  [env=dev]
@@ -401,6 +419,13 @@ function parseArgs(argv) {
       flags.encryptLocal = true;
     } else if (a === '--no-encrypt-local') {
       flags.encryptLocal = false;
+    } else if (a === '--allow-bdd-import') {
+      flags.allowBddImport = true;
+    } else if (a === '--no-allow-bdd-import') {
+      flags.allowBddImport = false;
+    } else if (a.startsWith('--allow-bdd-import=')) {
+      const v = a.slice('--allow-bdd-import='.length).trim().toLowerCase();
+      flags.allowBddImport = ['1', 'true', 'yes', 'on'].includes(v);
     } else if (a === '--force' || a === '-f') {
       flags.force = true;
       flags.yes = true;
@@ -736,9 +761,12 @@ async function cmdEnv(flags) {
     if (flags.host !== undefined) patch.host = normalizeHost(flags.host);
     if (flags.profile !== undefined) patch.profile = flags.profile;
     if (flags.encryptLocal !== undefined) patch.encryptLocal = Boolean(flags.encryptLocal);
+    if (flags.allowBddImport !== undefined) patch.allowBddImport = Boolean(flags.allowBddImport);
 
     if (!Object.keys(patch).length) {
-      err('env set needs at least one of: --env --mode --host --encrypt-local [--profile]');
+      err(
+        'env set needs at least one of: --env --mode --host --encrypt-local --allow-bdd-import [--profile]',
+      );
       process.exitCode = 1;
       return;
     }

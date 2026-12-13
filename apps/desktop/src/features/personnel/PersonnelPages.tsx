@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -37,15 +37,33 @@ import {
   isMarriedForAllowances,
   isWorkforceActive,
   normalizeCareerState,
+  normalizeMaritalStatus,
   normalizeStatusCode,
+  paymentChannelOf,
   type CategoryScaleRow,
 } from '@paie/shared';
+import { encodeFieldValue, toPlainFieldValue } from '../../crypto/fieldCrypto';
 import { usePayrollReport } from '../payroll/PayrollReportProvider';
 import type { PersonnelReportKind } from './personnelReports';
 import {
   personnelReportsForListPage,
   personnelReportsForWorkerPage,
 } from './personnelReports';
+
+function isMeaningfulField(value: string | null | undefined): boolean {
+  if (!isNonEmpty(value)) return false;
+  const v = value!.trim();
+  return v !== '—' && v !== '-' && v !== '–' && v.toUpperCase() !== 'N/A';
+}
+
+function IdentitySection({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <section className="rounded-sm border border-desk bg-desk-raised p-2">
+      <h3 className="mb-2 border-b border-desk pb-1 text-[11px] font-semibold text-navy">{title}</h3>
+      <div className="grid gap-2 sm:grid-cols-2">{children}</div>
+    </section>
+  );
+}
 
 export interface WorkerRow {
   id: string;
@@ -70,6 +88,36 @@ export interface WorkerRow {
   address: string | null;
   cnas_number: string | null;
   service_id: string | null;
+  nomination_date: string | null;
+  exit_code: string | null;
+  budget_code: string | null;
+  fonction_code: string | null;
+  mutuelle_number: string | null;
+  mutuelle_code: string | null;
+  father_name: string | null;
+  mother_name: string | null;
+  name_ar_full: string | null;
+  cat_sec_origine: string | null;
+  aln_oc_fln: string | null;
+  f_v_chahid: string | null;
+  payment_method_id: string | null;
+  bank_id: string | null;
+  bank_account_enc: string | null;
+  /** List preview join (optional). */
+  payment_method_code?: string | null;
+  payment_name_ar?: string | null;
+  payment_name_fr?: string | null;
+}
+
+interface BankOption {
+  id: string;
+  code: string | null;
+  abr_ar: string | null;
+  abr_fr: string | null;
+  payment_method_id: string | null;
+  pm_code: string | null;
+  pm_name_ar: string | null;
+  pm_name_fr: string | null;
 }
 
 interface CareerRow {
@@ -77,6 +125,7 @@ interface CareerRow {
   grade_id: string | null;
   category_no: number | null;
   echelon: number | null;
+  section: string | null;
   base_index: number | null;
   echelon_index: number | null;
   poste_superieur_index: number | null;
@@ -112,6 +161,7 @@ interface PosteRef {
   name_ar: string;
   name_fr: string | null;
   points: number;
+  scale_code: string;
 }
 
 interface DepRow {
@@ -182,6 +232,12 @@ export function PersonnelListPage() {
   const [archiveCareer, setArchiveCareer] = useState('démissioné');
   const [archiveSepDate, setArchiveSepDate] = useState('');
   const [restoreId, setRestoreId] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
+  const [createMatricule, setCreateMatricule] = useState('');
+  const [createLastAr, setCreateLastAr] = useState('');
+  const [createFirstAr, setCreateFirstAr] = useState('');
+  const [createEmpType, setCreateEmpType] = useState('titulaire');
+  const [createError, setCreateError] = useState<string | null>(null);
 
   // Restore list selection when returning from detail / payroll
   useEffect(() => {
@@ -192,10 +248,16 @@ export function PersonnelListPage() {
 
   async function reload() {
     const data = await queryAll<WorkerRow>(
-      `SELECT id, matricule, last_name_ar, first_name_ar, last_name_fr, first_name_fr,
-              employment_type, status_code, career_state, separation_date, filiere_code, phone, nin, hire_date,
-              children_count, children_over_10, gender, address, cnas_number, service_id
-       FROM employees WHERE is_deleted=0 ORDER BY last_name_ar, first_name_ar`,
+      `SELECT e.id, e.matricule, e.last_name_ar, e.first_name_ar, e.last_name_fr, e.first_name_fr,
+              e.employment_type, e.status_code, e.career_state, e.separation_date, e.filiere_code,
+              e.phone, e.nin, e.hire_date, e.children_count, e.children_over_10, e.gender,
+              e.address, e.cnas_number, e.service_id,
+              e.payment_method_id, e.bank_id, e.bank_account_enc,
+              pm.code AS payment_method_code, pm.name_ar AS payment_name_ar, pm.name_fr AS payment_name_fr
+       FROM employees e
+       LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
+       WHERE e.is_deleted=0
+       ORDER BY e.last_name_ar, e.first_name_ar`,
     );
     setRows(data);
     setServices(
@@ -231,18 +293,43 @@ export function PersonnelListPage() {
 
   const selected = filtered.find((r) => r.id === selectedId) ?? null;
 
+  function openCreateDialog() {
+    if (!canEdit) return;
+    setCreateMatricule('');
+    setCreateLastAr('');
+    setCreateFirstAr('');
+    setCreateEmpType('titulaire');
+    setCreateError(null);
+    setCreateOpen(true);
+  }
+
   async function createWorker() {
     if (!canEdit) return;
+    const mat = createMatricule.trim();
+    const last = createLastAr.trim();
+    const first = createFirstAr.trim();
+    if (!isMeaningfulField(mat) || !isMeaningfulField(last) || !isMeaningfulField(first)) {
+      setCreateError(t('personnel.createValidation'));
+      return;
+    }
+    const dup = rows.some(
+      (r) => (r.matricule || '').trim().toLowerCase() === mat.toLowerCase(),
+    );
+    if (dup) {
+      setCreateError(t('personnel.createMatriculeExists'));
+      return;
+    }
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
     await runSql(
       `INSERT INTO employees (
-        id, matricule, last_name_ar, first_name_ar, employment_type, status_code,
+        id, matricule, last_name_ar, first_name_ar, employment_type, status_code, career_state,
         created_at, updated_at, is_deleted, is_synced
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
-      [id, `NEW-${id.slice(0, 6)}`, '—', '—', 'titulaire', '1', now, now],
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+      [id, mat, last, first, createEmpType || 'titulaire', '1', 'employé', now, now],
     );
     scheduleAfterMutation('employees', id);
+    setCreateOpen(false);
     go({ page: 'personnel-detail', workerId: id });
   }
 
@@ -330,7 +417,7 @@ export function PersonnelListPage() {
           </ToolbarSelect>
           <CommandSep />
           {canEdit && (
-            <Button variant="primary" onClick={() => void createWorker()}>
+            <Button variant="primary" onClick={openCreateDialog}>
               {t('personnel.newWorker')}
             </Button>
           )}
@@ -439,6 +526,16 @@ export function PersonnelListPage() {
                   <dd>{selected.phone}</dd>
                   <dt className="text-admin-500">{t('personnel.cnas')}</dt>
                   <dd>{selected.cnas_number}</dd>
+                  <dt className="text-admin-500">{t('personnel.paymentBank')}</dt>
+                  <dd>
+                    {selected.payment_method_code
+                      ? `${selected.payment_method_code}${
+                          pickArFr(lang, selected.payment_name_ar, selected.payment_name_fr) !== '—'
+                            ? ` — ${pickArFr(lang, selected.payment_name_ar, selected.payment_name_fr)}`
+                            : ''
+                        }`
+                      : t('personnel.paymentChannelNone')}
+                  </dd>
                 </dl>
                 <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
                   <Button
@@ -471,6 +568,61 @@ export function PersonnelListPage() {
           </div>
         }
       />
+      <Dialog
+        open={createOpen}
+        title={t('personnel.newWorker')}
+        onClose={() => setCreateOpen(false)}
+        footer={
+          <>
+            <Button variant="secondary" onClick={() => setCreateOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button variant="primary" onClick={() => void createWorker()}>
+              {t('personnel.createWorker')}
+            </Button>
+          </>
+        }
+      >
+        <p className="mb-2 text-[11px] text-ink-muted">{t('personnel.createHelp')}</p>
+        <div className="grid gap-2">
+          <TextField
+            label={t('personnel.matricule')}
+            required
+            value={createMatricule}
+            onChange={(e) => {
+              setCreateError(null);
+              setCreateMatricule(e.target.value);
+            }}
+          />
+          <TextField
+            label={t('personnel.lastNameAr')}
+            required
+            value={createLastAr}
+            onChange={(e) => {
+              setCreateError(null);
+              setCreateLastAr(e.target.value);
+            }}
+          />
+          <TextField
+            label={t('personnel.firstNameAr')}
+            required
+            value={createFirstAr}
+            onChange={(e) => {
+              setCreateError(null);
+              setCreateFirstAr(e.target.value);
+            }}
+          />
+          <Select
+            label={t('personnel.employmentType')}
+            value={createEmpType}
+            onChange={(e) => setCreateEmpType(e.target.value)}
+          >
+            <option value="titulaire">{t('personnel.typeTitulaire')}</option>
+            <option value="contractuel">{t('personnel.typeContractuel')}</option>
+          </Select>
+          {createError ? <StatusMsg tone="error">{createError}</StatusMsg> : null}
+        </div>
+      </Dialog>
       <Dialog
         open={!!archiveTarget}
         title={t('personnel.archive')}
@@ -547,14 +699,33 @@ export function PersonnelDetailPage() {
   const [categories, setCategories] = useState<CategoryScaleUi[]>([]);
   const [grades, setGrades] = useState<GradeRef[]>([]);
   const [postes, setPostes] = useState<PosteRef[]>([]);
+  const [banks, setBanks] = useState<BankOption[]>([]);
+  const [bankAccount, setBankAccount] = useState('');
   const [msg, setMsg] = useState('');
   const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
   const [confirmDep, setConfirmDep] = useState<string | null>(null);
+  const [confirmCareer, setConfirmCareer] = useState<string | null>(null);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiveCareer, setArchiveCareer] = useState('démissioné');
   const [archiveSepDate, setArchiveSepDate] = useState('');
   const [restoreOpen, setRestoreOpen] = useState(false);
+
+  const selectedBank = useMemo(
+    () => banks.find((b) => b.id === worker?.bank_id) ?? null,
+    [banks, worker?.bank_id],
+  );
+  const paymentChannelHint = useMemo(() => {
+    const code =
+      selectedBank?.pm_code ??
+      banks.find((b) => b.payment_method_id === worker?.payment_method_id)?.pm_code ??
+      null;
+    if (!code) return null;
+    const channel = paymentChannelOf(code);
+    if (channel === 'CCP') return t('payroll.channelCcp');
+    if (channel === 'TRESOR') return t('payroll.channelTresor');
+    return t('payroll.channelBanks');
+  }, [banks, selectedBank?.pm_code, worker?.payment_method_id, t]);
 
   useEffect(() => {
     if (id) {
@@ -582,11 +753,18 @@ export function PersonnelDetailPage() {
       `SELECT id, matricule, last_name_ar, first_name_ar, last_name_fr, first_name_fr,
               employment_type, status_code, career_state, separation_date, filiere_code, phone, nin, hire_date,
               marital_status, spouse_unemployed,
-              children_count, children_over_10, gender, address, cnas_number, service_id
+              children_count, children_over_10, gender, address, cnas_number, service_id,
+              nomination_date, exit_code, budget_code, fonction_code,
+              mutuelle_number, mutuelle_code, father_name, mother_name, name_ar_full,
+              cat_sec_origine, aln_oc_fln, f_v_chahid,
+              payment_method_id, bank_id, bank_account_enc
        FROM employees WHERE id=? AND is_deleted=0`,
       [id],
     );
-    setWorker(rows[0] ?? null);
+    const row = rows[0] ?? null;
+    setWorker(row);
+    const plain = row ? await toPlainFieldValue(row.bank_account_enc) : null;
+    setBankAccount(plain ?? '');
     setPhoneError(null);
     await reloadExtras();
   }
@@ -595,7 +773,7 @@ export function PersonnelDetailPage() {
     if (!id) return;
     setCareer(
       await queryAll<CareerRow>(
-        `SELECT id, grade_id, category_no, echelon, base_index, echelon_index, poste_superieur_index,
+        `SELECT id, grade_id, category_no, echelon, section, base_index, echelon_index, poste_superieur_index,
                 effective_from, effective_to
          FROM employee_career WHERE employee_id=? AND is_deleted=0 ORDER BY effective_from DESC`,
         [id],
@@ -651,8 +829,20 @@ export function PersonnelDetailPage() {
       );
       setPostes(
         await queryAll<PosteRef>(
-          `SELECT id, name_ar, name_fr, points FROM ref_poste_superieur
-           WHERE is_deleted=0 AND scale_code='current' ORDER BY name_ar`,
+          `SELECT id, name_ar, points, scale_code FROM ref_poste_superieur
+           WHERE is_deleted=0 ORDER BY scale_code DESC, points, name_ar`,
+        ).then((rows) => rows.map((r) => ({ ...r, name_fr: null }))),
+      );
+      setBanks(
+        await queryAll<BankOption>(
+          `SELECT b.id, b.code, b.abr_ar, b.abr_fr, b.payment_method_id,
+                  pm.code AS pm_code, pm.name_ar AS pm_name_ar, pm.name_fr AS pm_name_fr
+           FROM ref_bank b
+           LEFT JOIN ref_payment_method pm ON pm.id = b.payment_method_id AND pm.is_deleted=0
+           WHERE b.is_deleted=0 AND b.payment_method_id IS NOT NULL
+           ORDER BY CASE UPPER(COALESCE(pm.code,''))
+             WHEN 'CCP' THEN 0 WHEN 'TRESOR' THEN 1 WHEN 'ORDER' THEN 2
+             ELSE 3 END, b.code`,
         ),
       );
     })();
@@ -663,9 +853,30 @@ export function PersonnelDetailPage() {
     void reloadWorker();
   }, [id]);
 
+  useEffect(() => {
+    const bankId = worker?.bank_id;
+    if (!bankId) return;
+    if (banks.some((b) => b.id === bankId)) return;
+    void (async () => {
+      const extra = await queryAll<BankOption>(
+        `SELECT b.id, b.code, b.abr_ar, b.abr_fr, b.payment_method_id,
+                pm.code AS pm_code, pm.name_ar AS pm_name_ar, pm.name_fr AS pm_name_fr
+         FROM ref_bank b
+         LEFT JOIN ref_payment_method pm ON pm.id = b.payment_method_id AND pm.is_deleted=0
+         WHERE b.id=? AND b.is_deleted=0`,
+        [bankId],
+      );
+      if (extra[0]) setBanks((prev) => [...prev, extra[0]]);
+    })();
+  }, [worker?.bank_id, banks]);
+
   async function saveIdentity() {
     if (!worker || !canEdit) return;
-    if (!isNonEmpty(worker.matricule) || !isNonEmpty(worker.last_name_ar)) {
+    if (
+      !isMeaningfulField(worker.matricule) ||
+      !isMeaningfulField(worker.last_name_ar) ||
+      !isMeaningfulField(worker.first_name_ar)
+    ) {
       flash(t('personnel.validationRequired'), 'error');
       return;
     }
@@ -680,18 +891,25 @@ export function PersonnelDetailPage() {
       return;
     }
     setPhoneError(null);
-    const married = isMarriedForAllowances(worker.marital_status);
+    const marital = normalizeMaritalStatus(worker.marital_status);
+    const married = marital === 'متزوج';
     const spouseFlag = married ? (worker.spouse_unemployed ?? 0) : 0;
     const warnSpouse =
       !married &&
       (!!worker.spouse_unemployed ||
         deps.some((d) => d.relation_type === 'spouse' && d.is_unemployed));
+    const accountTrim = bankAccount.trim();
+    const bankAccountEnc = accountTrim ? await encodeFieldValue(accountTrim) : null;
     const now = new Date().toISOString();
     await runSql(
       `UPDATE employees SET matricule=?, last_name_ar=?, first_name_ar=?, last_name_fr=?,
         first_name_fr=?, employment_type=?, filiere_code=?, phone=?, nin=?, hire_date=?,
         address=?, cnas_number=?, marital_status=?, spouse_unemployed=?,
         children_count=?, children_over_10=?, gender=?, career_state=?, separation_date=?,
+        nomination_date=?, exit_code=?, budget_code=?, fonction_code=?,
+        mutuelle_number=?, mutuelle_code=?, father_name=?, mother_name=?, name_ar_full=?,
+        cat_sec_origine=?, aln_oc_fln=?, f_v_chahid=?,
+        payment_method_id=?, bank_id=?, bank_account_enc=?,
         updated_at=?, is_synced=0
        WHERE id=?`,
       [
@@ -709,19 +927,49 @@ export function PersonnelDetailPage() {
         worker.hire_date,
         worker.address,
         worker.cnas_number,
-        worker.marital_status,
+        marital,
         spouseFlag,
         worker.children_count ?? 0,
         worker.children_over_10 ?? 0,
         worker.gender,
         worker.career_state || 'employé',
         worker.separation_date,
+        worker.nomination_date,
+        worker.exit_code,
+        worker.budget_code,
+        worker.fonction_code,
+        worker.mutuelle_number,
+        worker.mutuelle_code,
+        worker.father_name,
+        worker.mother_name,
+        worker.name_ar_full,
+        worker.cat_sec_origine,
+        worker.aln_oc_fln,
+        worker.f_v_chahid,
+        worker.payment_method_id,
+        worker.bank_id,
+        bankAccountEnc,
         now,
         worker.id,
       ],
     );
     scheduleAfterMutation('employees', worker.id);
-    flash(warnSpouse ? t('personnel.warnSpouseNotMarried') : t('personnel.saved'), warnSpouse ? 'error' : 'ok');
+    setWorker({
+      ...worker,
+      marital_status: marital,
+      spouse_unemployed: spouseFlag,
+      bank_account_enc: bankAccountEnc,
+    });
+    setBankAccount(accountTrim);
+    const warnPay = !worker.payment_method_id;
+    flash(
+      warnSpouse
+        ? t('personnel.warnSpouseNotMarried')
+        : warnPay
+          ? t('personnel.savedNoPayment')
+          : t('personnel.saved'),
+      warnSpouse || warnPay ? 'error' : 'ok',
+    );
   }
 
   function openArchiveFromDetail() {
@@ -790,12 +1038,13 @@ export function PersonnelDetailPage() {
       return;
     }
     await runSql(
-      `UPDATE employee_career SET grade_id=?, category_no=?, echelon=?, base_index=?, echelon_index=?,
+      `UPDATE employee_career SET grade_id=?, category_no=?, echelon=?, section=?, base_index=?, echelon_index=?,
         poste_superieur_index=?, effective_from=?, effective_to=?, updated_at=?, is_synced=0 WHERE id=?`,
       [
         row.grade_id,
         row.category_no,
         row.echelon,
+        row.section,
         row.base_index,
         row.echelon_index,
         row.poste_superieur_index,
@@ -804,6 +1053,31 @@ export function PersonnelDetailPage() {
         new Date().toISOString(),
         row.id,
       ],
+    );
+    scheduleAfterMutation('employee_career', row.id);
+    flash(t('personnel.careerSaved'));
+  }
+
+  async function softDeleteCareer(careerId: string) {
+    if (!canEdit) return;
+    const now = new Date().toISOString();
+    await runSql(
+      `UPDATE employee_career SET is_deleted=1, updated_at=?, is_synced=0 WHERE id=?`,
+      [now, careerId],
+    );
+    scheduleAfterMutation('employee_career', careerId);
+    setConfirmCareer(null);
+    await reloadExtras();
+    flash(t('personnel.careerDeleted'));
+  }
+
+  async function clearCareerPoste(row: CareerRow) {
+    if (!canEdit) return;
+    patchCareer(row.id, { poste_superieur_index: null });
+    const now = new Date().toISOString();
+    await runSql(
+      `UPDATE employee_career SET poste_superieur_index=NULL, updated_at=?, is_synced=0 WHERE id=?`,
+      [now, row.id],
     );
     scheduleAfterMutation('employee_career', row.id);
     flash(t('personnel.careerSaved'));
@@ -842,19 +1116,41 @@ export function PersonnelDetailPage() {
     });
   }
 
-  function onPosteChange(rowId: string, posteId: string) {
-    if (!posteId) {
-      patchCareer(rowId, { poste_superieur_index: null });
-      return;
-    }
-    const poste = postes.find((p) => p.id === posteId);
-    patchCareer(rowId, { poste_superieur_index: poste?.points ?? null });
+  function preferAncienneScale(
+    categoryNo: number | null | undefined,
+    baseIndex: number | null | undefined,
+  ): boolean {
+    if (categoryNo == null || baseIndex == null) return true;
+    const cur = categories.find((c) => c.category_no === categoryNo);
+    if (!cur) return true;
+    return cur.base_index !== baseIndex;
   }
 
-  function posteSelectValue(points: number | null | undefined): string {
+  function posteSelectValue(
+    points: number | null | undefined,
+    categoryNo: number | null | undefined,
+    baseIndex: number | null | undefined,
+  ): string {
     if (points == null || points === 0) return '';
-    const match = postes.find((p) => p.points === points);
-    return match?.id ?? `__pts:${points}`;
+    const candidates = postes.filter((p) => p.points === points);
+    if (!candidates.length) return `__pts:${points}`;
+    if (candidates.length === 1) return candidates[0]!.id;
+    const scale = preferAncienneScale(categoryNo, baseIndex) ? 'ancienne' : 'current';
+    const byScale = candidates.find((p) => p.scale_code === scale);
+    return (byScale ?? candidates[0])!.id;
+  }
+
+  async function onPosteChange(rowId: string, posteId: string) {
+    if (!canEdit) return;
+    const points = !posteId ? null : (postes.find((p) => p.id === posteId)?.points ?? null);
+    patchCareer(rowId, { poste_superieur_index: points });
+    const now = new Date().toISOString();
+    await runSql(
+      `UPDATE employee_career SET poste_superieur_index=?, updated_at=?, is_synced=0 WHERE id=?`,
+      [points, now, rowId],
+    );
+    scheduleAfterMutation('employee_career', rowId);
+    flash(t('personnel.careerSaved'));
   }
 
   async function syncFamilyCountsFromDeps(list: DepRow[] = deps) {
@@ -865,7 +1161,16 @@ export function PersonnelDetailPage() {
     const afCount = countChildrenForAf(birthDates);
     const over10 = countChildrenForMajoration(birthDates);
     const married = isMarriedForAllowances(worker.marital_status);
-    const spouseUnemployed = married && spouses.some((s) => !!s.is_unemployed) ? 1 : 0;
+    // Prefer spouse rows when present; otherwise keep the worker-level flag (Paradox FEMME_FOYER).
+    const spouseUnemployed = !married
+      ? 0
+      : spouses.length > 0
+        ? spouses.some((s) => !!s.is_unemployed)
+          ? 1
+          : 0
+        : worker.spouse_unemployed
+          ? 1
+          : 0;
     if (!married && spouses.some((s) => !!s.is_unemployed)) {
       flash(t('personnel.warnSpouseNotMarried'), 'error');
     }
@@ -1318,188 +1623,333 @@ export function PersonnelDetailPage() {
       />
       <div className="min-h-0 flex-1 overflow-auto p-2">
         {tab === 'identity' && worker && (
-          <div className="grid max-w-3xl gap-2 sm:grid-cols-2">
-            <TextField
-              label={t('personnel.matricule')}
-              required
-              disabled={!canEdit}
-              value={worker.matricule ?? ''}
-              onChange={(e) => setWorker({ ...worker, matricule: e.target.value })}
-            />
-            <TextField
-              label={t('personnel.lastNameAr')}
-              required
-              disabled={!canEdit}
-              value={worker.last_name_ar ?? ''}
-              onChange={(e) => setWorker({ ...worker, last_name_ar: e.target.value })}
-            />
-            <TextField
-              label={t('personnel.firstNameAr')}
-              disabled={!canEdit}
-              value={worker.first_name_ar ?? ''}
-              onChange={(e) => setWorker({ ...worker, first_name_ar: e.target.value })}
-            />
-            <TextField
-              label={t('personnel.lastNameFr')}
-              disabled={!canEdit}
-              value={worker.last_name_fr ?? ''}
-              onChange={(e) => setWorker({ ...worker, last_name_fr: e.target.value })}
-            />
-            <TextField
-              label={t('personnel.firstNameFr')}
-              disabled={!canEdit}
-              value={worker.first_name_fr ?? ''}
-              onChange={(e) => setWorker({ ...worker, first_name_fr: e.target.value })}
-            />
-            <Select
-              label={t('personnel.employmentType')}
-              disabled={!canEdit}
-              value={normalizeEmpType(worker.employment_type) || worker.employment_type || ''}
-              onChange={(e) => setWorker({ ...worker, employment_type: e.target.value })}
-            >
-              <option value="titulaire">{t('personnel.typeTitulaire')}</option>
-              <option value="contractuel">{t('personnel.typeContractuel')}</option>
-            </Select>
-            <Select
-              label={t('personnel.careerState')}
-              disabled={!canEdit}
-              value={worker.career_state || 'employé'}
-              onChange={(e) => setWorker({ ...worker, career_state: e.target.value })}
-            >
-              <option value="employé">{t('personnel.careerEmploye')}</option>
-              <option value="retraité">{t('personnel.careerRetraite')}</option>
-              <option value="transféré">{t('personnel.careerTransfere')}</option>
-              <option value="mise_dispo">{t('personnel.careerMiseDispo')}</option>
-              <option value="détaché">{t('personnel.careerDetache')}</option>
-              <option value="démissioné">{t('personnel.careerDemissione')}</option>
-            </Select>
-            <TextField
-              label={t('personnel.separationDate')}
-              type="date"
-              disabled={!canEdit || (worker.career_state || 'employé') === 'employé'}
-              value={(worker.separation_date || '').replace(/\//g, '-').slice(0, 10)}
-              onChange={(e) => setWorker({ ...worker, separation_date: e.target.value || null })}
-            />
-            <p className="sm:col-span-2 text-[11px] text-ink-muted">{t('personnel.careerStateHint')}</p>
-            <div className="sm:col-span-2 rounded-sm border border-desk bg-desk-chrome px-2 py-1.5 text-[11px]">
-              <strong>{t('personnel.workforceFilter')}: </strong>
-              {isWorkforceActive(worker.status_code)
-                ? t('personnel.active')
-                : t('personnel.archived')}
-              {!isWorkforceActive(worker.status_code) ? (
-                <span className="ms-1 text-ink-muted">— {t('personnel.archivedHint')}</span>
-              ) : null}
-            </div>
-            <Select
-              label={t('personnel.filiere')}
-              disabled={!canEdit}
-              value={worker.filiere_code ?? ''}
-              onChange={(e) => setWorker({ ...worker, filiere_code: e.target.value })}
-            >
-              <option value="">—</option>
-              <option value="administratif">{t('personnel.filiereAdmin')}</option>
-              <option value="technique">{t('personnel.filiereTech')}</option>
-              <option value="contractuel">{t('personnel.filiereCont')}</option>
-            </Select>
-            <TextField
-              label={t('personnel.phone')}
-              type="tel"
-              inputMode="tel"
-              disabled={!canEdit}
-              value={worker.phone ?? ''}
-              error={phoneError}
-              onChange={(e) => {
-                setPhoneError(null);
-                setWorker({ ...worker, phone: e.target.value });
-              }}
-            />
-            <TextField
-              label={t('personnel.nin')}
-              disabled={!canEdit}
-              value={worker.nin ?? ''}
-              onChange={(e) => setWorker({ ...worker, nin: e.target.value })}
-            />
-            <p className="sm:col-span-2 -mt-1 text-[11px] text-ink-muted">{t('personnel.ninHelp')}</p>
-            <TextField
-              label={t('personnel.hireDate')}
-              type="date"
-              disabled={!canEdit}
-              value={(worker.hire_date || '').replace(/\//g, '-').slice(0, 10)}
-              onChange={(e) => setWorker({ ...worker, hire_date: e.target.value })}
-            />
-            <TextField
-              label={t('personnel.cnas')}
-              disabled={!canEdit}
-              value={worker.cnas_number ?? ''}
-              onChange={(e) => setWorker({ ...worker, cnas_number: e.target.value })}
-            />
-            <TextField
-              label={t('personnel.address')}
-              className="sm:col-span-2"
-              disabled={!canEdit}
-              value={worker.address ?? ''}
-              onChange={(e) => setWorker({ ...worker, address: e.target.value })}
-            />
-            <Select
-              label={t('personnel.gender')}
-              disabled={!canEdit}
-              value={worker.gender ?? ''}
-              onChange={(e) => setWorker({ ...worker, gender: e.target.value })}
-            >
-              <option value="">—</option>
-              <option value="M">{t('personnel.genderMale')}</option>
-              <option value="F">{t('personnel.genderFemale')}</option>
-            </Select>
-            <Select
-              label={t('personnel.maritalStatus')}
-              disabled={!canEdit}
-              value={worker.marital_status ?? ''}
-              onChange={(e) => {
-                const v = e.target.value || null;
-                setWorker({
-                  ...worker,
-                  marital_status: v,
-                  spouse_unemployed: isMarriedForAllowances(v) ? worker.spouse_unemployed : 0,
-                });
-              }}
-            >
-              <option value="">—</option>
-              <option value="أعزب">{t('personnel.maritalSingle')}</option>
-              <option value="متزوج">{t('personnel.maritalMarried')}</option>
-              <option value="مطلق">{t('personnel.maritalDivorced')}</option>
-              <option value="أرمل">{t('personnel.maritalWidowed')}</option>
-            </Select>
-            <Checkbox
-              label={t('personnel.spouseUnemployed')}
-              disabled={!canEdit || !isMarriedForAllowances(worker.marital_status)}
-              checked={!!worker.spouse_unemployed}
-              onChange={(e) =>
-                setWorker({ ...worker, spouse_unemployed: e.target.checked ? 1 : 0 })
-              }
-            />
-            <TextField
-              label={t('personnel.childrenCount')}
-              type="number"
-              min={0}
-              disabled={!canEdit}
-              value={worker.children_count ?? 0}
-              onChange={(e) =>
-                setWorker({ ...worker, children_count: Number(e.target.value) })
-              }
-            />
-            <TextField
-              label={t('personnel.childrenOver10')}
-              type="number"
-              min={0}
-              disabled={!canEdit}
-              value={worker.children_over_10 ?? 0}
-              onChange={(e) =>
-                setWorker({ ...worker, children_over_10: Number(e.target.value) })
-              }
-            />
-            <p className="sm:col-span-2 rounded-sm border border-desk bg-admin-50 px-2 py-1.5 text-[11px] text-admin-600">
-              {t('personnel.familyPayHelp')}
-            </p>
+          <div className="mx-auto flex max-w-3xl flex-col gap-3">
+            <IdentitySection title={t('personnel.sectionNames')}>
+              <TextField
+                label={t('personnel.matricule')}
+                required
+                disabled={!canEdit}
+                value={worker.matricule ?? ''}
+                onChange={(e) => setWorker({ ...worker, matricule: e.target.value })}
+              />
+              <Select
+                label={t('personnel.gender')}
+                disabled={!canEdit}
+                value={worker.gender ?? ''}
+                onChange={(e) => setWorker({ ...worker, gender: e.target.value })}
+              >
+                <option value="">—</option>
+                <option value="M">{t('personnel.genderMale')}</option>
+                <option value="F">{t('personnel.genderFemale')}</option>
+              </Select>
+              <TextField
+                label={t('personnel.lastNameAr')}
+                required
+                disabled={!canEdit}
+                value={worker.last_name_ar ?? ''}
+                onChange={(e) => setWorker({ ...worker, last_name_ar: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.firstNameAr')}
+                required
+                disabled={!canEdit}
+                value={worker.first_name_ar ?? ''}
+                onChange={(e) => setWorker({ ...worker, first_name_ar: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.lastNameFr')}
+                disabled={!canEdit}
+                value={worker.last_name_fr ?? ''}
+                onChange={(e) => setWorker({ ...worker, last_name_fr: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.firstNameFr')}
+                disabled={!canEdit}
+                value={worker.first_name_fr ?? ''}
+                onChange={(e) => setWorker({ ...worker, first_name_fr: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.fatherName')}
+                disabled={!canEdit}
+                value={worker.father_name ?? ''}
+                onChange={(e) => setWorker({ ...worker, father_name: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.motherName')}
+                disabled={!canEdit}
+                value={worker.mother_name ?? ''}
+                onChange={(e) => setWorker({ ...worker, mother_name: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.fvChahid')}
+                disabled={!canEdit}
+                value={worker.f_v_chahid ?? ''}
+                onChange={(e) => setWorker({ ...worker, f_v_chahid: e.target.value })}
+              />
+              {/* Administrative dossier flag from legacy import; not used in payroll calc. */}
+              <p className="sm:col-span-2 -mt-1 text-[11px] text-ink-muted">{t('personnel.fvChahidHelp')}</p>
+            </IdentitySection>
+
+            <IdentitySection title={t('personnel.sectionStatus')}>
+              <Select
+                label={t('personnel.employmentType')}
+                disabled={!canEdit}
+                value={normalizeEmpType(worker.employment_type) || worker.employment_type || ''}
+                onChange={(e) => setWorker({ ...worker, employment_type: e.target.value })}
+              >
+                <option value="titulaire">{t('personnel.typeTitulaire')}</option>
+                <option value="contractuel">{t('personnel.typeContractuel')}</option>
+              </Select>
+              <Select
+                label={t('personnel.filiere')}
+                disabled={!canEdit}
+                value={worker.filiere_code ?? ''}
+                onChange={(e) => setWorker({ ...worker, filiere_code: e.target.value })}
+              >
+                <option value="">—</option>
+                <option value="administratif">{t('personnel.filiereAdmin')}</option>
+                <option value="technique">{t('personnel.filiereTech')}</option>
+                <option value="contractuel">{t('personnel.filiereCont')}</option>
+              </Select>
+              <Select
+                label={t('personnel.careerState')}
+                disabled={!canEdit}
+                value={worker.career_state || 'employé'}
+                onChange={(e) => setWorker({ ...worker, career_state: e.target.value })}
+              >
+                <option value="employé">{t('personnel.careerEmploye')}</option>
+                <option value="retraité">{t('personnel.careerRetraite')}</option>
+                <option value="transféré">{t('personnel.careerTransfere')}</option>
+                <option value="mise_dispo">{t('personnel.careerMiseDispo')}</option>
+                <option value="détaché">{t('personnel.careerDetache')}</option>
+                <option value="démissioné">{t('personnel.careerDemissione')}</option>
+              </Select>
+              <TextField
+                label={t('personnel.separationDate')}
+                type="date"
+                disabled={!canEdit || (worker.career_state || 'employé') === 'employé'}
+                value={(worker.separation_date || '').replace(/\//g, '-').slice(0, 10)}
+                onChange={(e) => setWorker({ ...worker, separation_date: e.target.value || null })}
+              />
+              <Select
+                label={t('personnel.exitCode')}
+                disabled={!canEdit || (worker.career_state || 'employé') === 'employé'}
+                value={worker.exit_code ?? ''}
+                onChange={(e) => setWorker({ ...worker, exit_code: e.target.value || null })}
+              >
+                <option value="">—</option>
+                <option value="Retraite">{t('personnel.exitRetraite')}</option>
+                <option value="Demission">{t('personnel.exitDemission')}</option>
+                <option value="Mort">{t('personnel.exitMort')}</option>
+                <option value="Revocation">{t('personnel.exitRevocation')}</option>
+              </Select>
+              <p className="sm:col-span-2 text-[11px] text-ink-muted">{t('personnel.careerStateHint')}</p>
+              <div className="sm:col-span-2 rounded-sm border border-desk bg-desk-chrome px-2 py-1.5 text-[11px]">
+                <strong>{t('personnel.workforceFilter')}: </strong>
+                {isWorkforceActive(worker.status_code)
+                  ? t('personnel.active')
+                  : t('personnel.archived')}
+                {!isWorkforceActive(worker.status_code) ? (
+                  <span className="ms-1 text-ink-muted">— {t('personnel.archivedHint')}</span>
+                ) : null}
+              </div>
+            </IdentitySection>
+
+            <IdentitySection title={t('personnel.sectionContact')}>
+              <TextField
+                label={t('personnel.phone')}
+                type="tel"
+                inputMode="tel"
+                disabled={!canEdit}
+                value={worker.phone ?? ''}
+                error={phoneError}
+                onChange={(e) => {
+                  setPhoneError(null);
+                  setWorker({ ...worker, phone: e.target.value });
+                }}
+              />
+              <TextField
+                label={t('personnel.address')}
+                disabled={!canEdit}
+                value={worker.address ?? ''}
+                onChange={(e) => setWorker({ ...worker, address: e.target.value })}
+              />
+            </IdentitySection>
+
+            <IdentitySection title={t('personnel.sectionPayment')}>
+              <Select
+                label={t('personnel.paymentBank')}
+                disabled={!canEdit}
+                value={worker.bank_id ?? ''}
+                onChange={(e) => {
+                  const bankId = e.target.value || null;
+                  const bank = banks.find((b) => b.id === bankId);
+                  setWorker({
+                    ...worker,
+                    bank_id: bankId,
+                    payment_method_id: bank?.payment_method_id ?? null,
+                  });
+                }}
+              >
+                <option value="">{t('personnel.paymentBankNone')}</option>
+                {banks.map((b) => {
+                  const abr = pickArFr(i18n.language, b.abr_ar, b.abr_fr) || b.code || '';
+                  const label = b.code && abr && abr !== b.code ? `${b.code} — ${abr}` : b.code || abr || b.id;
+                  return (
+                    <option key={b.id} value={b.id}>
+                      {label}
+                    </option>
+                  );
+                })}
+              </Select>
+              <TextField
+                label={t('personnel.bankAccount')}
+                disabled={!canEdit}
+                inputMode="numeric"
+                autoComplete="off"
+                placeholder={t('personnel.bankAccountPlaceholder')}
+                value={bankAccount}
+                onChange={(e) => setBankAccount(e.target.value)}
+              />
+              <div className="sm:col-span-2 rounded-sm border border-desk bg-desk-chrome px-2 py-1.5 text-[11px]">
+                <strong>{t('personnel.paymentChannel')}: </strong>
+                {paymentChannelHint ?? t('personnel.paymentChannelNone')}
+                {selectedBank?.pm_code ? (
+                  <span className="ms-1 text-ink-muted">
+                    ({selectedBank.pm_code}
+                    {pickArFr(i18n.language, selectedBank.pm_name_ar, selectedBank.pm_name_fr)
+                      ? ` — ${pickArFr(i18n.language, selectedBank.pm_name_ar, selectedBank.pm_name_fr)}`
+                      : ''}
+                    )
+                  </span>
+                ) : null}
+              </div>
+              <p className="sm:col-span-2 -mt-1 text-[11px] text-ink-muted">{t('personnel.paymentHelp')}</p>
+            </IdentitySection>
+
+            <IdentitySection title={t('personnel.sectionFamily')}>
+              <Select
+                label={t('personnel.maritalStatus')}
+                disabled={!canEdit}
+                value={normalizeMaritalStatus(worker.marital_status) ?? ''}
+                onChange={(e) => {
+                  const v = e.target.value || null;
+                  setWorker({
+                    ...worker,
+                    marital_status: v,
+                    spouse_unemployed: isMarriedForAllowances(v) ? worker.spouse_unemployed : 0,
+                  });
+                }}
+              >
+                <option value="">—</option>
+                <option value="أعزب">{t('personnel.maritalSingle')}</option>
+                <option value="متزوج">{t('personnel.maritalMarried')}</option>
+                <option value="مطلق">{t('personnel.maritalDivorced')}</option>
+                <option value="أرمل">{t('personnel.maritalWidowed')}</option>
+              </Select>
+              <Checkbox
+                label={t('personnel.spouseUnemployed')}
+                disabled={!canEdit || !isMarriedForAllowances(worker.marital_status)}
+                checked={
+                  isMarriedForAllowances(worker.marital_status) && !!worker.spouse_unemployed
+                }
+                onChange={(e) =>
+                  setWorker({ ...worker, spouse_unemployed: e.target.checked ? 1 : 0 })
+                }
+              />
+              <TextField
+                label={t('personnel.childrenCount')}
+                type="number"
+                min={0}
+                disabled={!canEdit}
+                value={worker.children_count ?? 0}
+                onChange={(e) =>
+                  setWorker({ ...worker, children_count: Number(e.target.value) })
+                }
+              />
+              <TextField
+                label={t('personnel.childrenOver10')}
+                type="number"
+                min={0}
+                disabled={!canEdit}
+                value={worker.children_over_10 ?? 0}
+                onChange={(e) =>
+                  setWorker({ ...worker, children_over_10: Number(e.target.value) })
+                }
+              />
+              <p className="sm:col-span-2 rounded-sm border border-desk bg-admin-50 px-2 py-1.5 text-[11px] text-admin-600">
+                {t('personnel.familyPayHelp')}
+              </p>
+            </IdentitySection>
+
+            <IdentitySection title={t('personnel.sectionDatesSocial')}>
+              <TextField
+                label={t('personnel.hireDate')}
+                type="date"
+                disabled={!canEdit}
+                value={(worker.hire_date || '').replace(/\//g, '-').slice(0, 10)}
+                onChange={(e) => setWorker({ ...worker, hire_date: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.nominationDate')}
+                type="date"
+                disabled={!canEdit}
+                value={(worker.nomination_date || '').replace(/\//g, '-').slice(0, 10)}
+                onChange={(e) => setWorker({ ...worker, nomination_date: e.target.value || null })}
+              />
+              <TextField
+                label={t('personnel.nin')}
+                disabled={!canEdit}
+                value={worker.nin ?? ''}
+                onChange={(e) => setWorker({ ...worker, nin: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.cnas')}
+                disabled={!canEdit}
+                value={worker.cnas_number ?? ''}
+                onChange={(e) => setWorker({ ...worker, cnas_number: e.target.value })}
+              />
+              <p className="sm:col-span-2 -mt-1 text-[11px] text-ink-muted">{t('personnel.ninHelp')}</p>
+              <TextField
+                label={t('personnel.mutuelleNumber')}
+                disabled={!canEdit}
+                value={worker.mutuelle_number ?? ''}
+                onChange={(e) => setWorker({ ...worker, mutuelle_number: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.mutuelleCode')}
+                disabled={!canEdit}
+                value={worker.mutuelle_code ?? ''}
+                onChange={(e) => setWorker({ ...worker, mutuelle_code: e.target.value })}
+              />
+            </IdentitySection>
+
+            <IdentitySection title={t('personnel.sectionAdminCodes')}>
+              <TextField
+                label={t('personnel.budgetCode')}
+                disabled={!canEdit}
+                value={worker.budget_code ?? ''}
+                onChange={(e) => setWorker({ ...worker, budget_code: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.fonctionCode')}
+                disabled={!canEdit}
+                value={worker.fonction_code ?? ''}
+                onChange={(e) => setWorker({ ...worker, fonction_code: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.catSecOrigine')}
+                disabled={!canEdit}
+                value={worker.cat_sec_origine ?? ''}
+                onChange={(e) => setWorker({ ...worker, cat_sec_origine: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.alnOcFln')}
+                disabled={!canEdit}
+                value={worker.aln_oc_fln ?? ''}
+                onChange={(e) => setWorker({ ...worker, aln_oc_fln: e.target.value })}
+              />
+            </IdentitySection>
           </div>
         )}
         {tab === 'career' && (
@@ -1512,9 +1962,16 @@ export function PersonnelDetailPage() {
                 {t('personnel.addCareer')}
               </Button>
             )}
+            {postes.length === 0 && (
+              <p className="text-xs text-danger">{t('personnel.careerPosteLoadError')}</p>
+            )}
             {career.map((c) => {
               const lang = i18n.language;
-              const posteVal = posteSelectValue(c.poste_superieur_index);
+              const posteVal = posteSelectValue(
+                c.poste_superieur_index,
+                c.category_no,
+                c.base_index,
+              );
               const customPts =
                 posteVal.startsWith('__pts:') && c.poste_superieur_index != null
                   ? Number(c.poste_superieur_index)
@@ -1576,6 +2033,12 @@ export function PersonnelDetailPage() {
                   ))}
                 </Select>
                 <TextField
+                  label={t('personnel.careerSection')}
+                  disabled={!canEdit}
+                  value={c.section ?? ''}
+                  onChange={(e) => patchCareer(c.id, { section: e.target.value || null })}
+                />
+                <TextField
                   label={t('personnel.careerBaseIndex')}
                   type="number"
                   min={0}
@@ -1598,7 +2061,7 @@ export function PersonnelDetailPage() {
                   onChange={(e) => {
                     const v = e.target.value;
                     if (v.startsWith('__pts:')) return;
-                    onPosteChange(c.id, v);
+                    void onPosteChange(c.id, v);
                   }}
                 >
                   <option value="">{t('personnel.careerPosteNone')}</option>
@@ -1609,10 +2072,23 @@ export function PersonnelDetailPage() {
                   )}
                   {postes.map((p) => (
                     <option key={p.id} value={p.id}>
-                      {pickArFr(lang, p.name_ar, p.name_fr)} ({p.points})
+                      {pickArFr(lang, p.name_ar, p.name_fr)} ({p.points}
+                      {p.scale_code === 'ancienne'
+                        ? ` — ${t('personnel.careerPosteScaleAncienne')}`
+                        : ''}
+                      )
                     </option>
                   ))}
                 </Select>
+                {canEdit &&
+                  c.poste_superieur_index != null &&
+                  c.poste_superieur_index !== 0 && (
+                    <div className="flex items-end">
+                      <Button variant="secondary" onClick={() => void clearCareerPoste(c)}>
+                        {t('personnel.careerClearPoste')}
+                      </Button>
+                    </div>
+                  )}
                 <TextField
                   label={t('personnel.careerPsIndex')}
                   type="number"
@@ -1642,6 +2118,9 @@ export function PersonnelDetailPage() {
                   <div className="flex items-end justify-end gap-1.5 sm:col-span-3">
                     <Button variant="secondary" onClick={() => void saveCareer(c)}>
                       {t('personnel.saveCareer')}
+                    </Button>
+                    <Button variant="danger" onClick={() => setConfirmCareer(c.id)}>
+                      {t('personnel.deleteCareer')}
                     </Button>
                   </div>
                 )}
@@ -2188,6 +2667,16 @@ export function PersonnelDetailPage() {
         cancelLabel={t('common.cancel')}
         onCancel={() => setConfirmDep(null)}
         onConfirm={() => confirmDep && void softDeleteDep(confirmDep)}
+      />
+      <ConfirmDialog
+        open={!!confirmCareer}
+        title={t('personnel.deleteCareer')}
+        message={t('personnel.deleteCareerConfirm')}
+        danger
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setConfirmCareer(null)}
+        onConfirm={() => confirmCareer && void softDeleteCareer(confirmCareer)}
       />
       <Dialog
         open={archiveOpen}

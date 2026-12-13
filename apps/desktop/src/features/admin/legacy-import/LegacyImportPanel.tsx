@@ -1,6 +1,6 @@
 /**
- * Hidden-admin panel: pull workers (employees) + payslips from legacy SQL Server.
- * App login accounts are separate (RBAC) — this imports t_personnel workers.
+ * Hidden-admin panel: import workers + payslips from SQL Server (old) or Paradox bddold.
+ * App login accounts are separate (RBAC).
  */
 import { useCallback, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -19,11 +19,15 @@ import {
   type LegacyPaieRow,
   type LegacyPersonnelRow,
   type LegacyRetraiteRow,
+  type ParadoxImportStats,
   type RepairableEmployeeRow,
 } from '@paie/shared';
 import { Button, ConfirmDialog, Select, TextField } from '../../../components/ui';
+import { desktopBootstrap } from '../../../config/env';
 import { encodeFieldValue } from '../../../crypto/fieldCrypto';
 import { execSql, queryAll } from '../../../db/client';
+
+type ImportSource = 'sqlserver' | 'paradox';
 
 interface FetchResult {
   personnel_json: string;
@@ -94,14 +98,18 @@ async function buildResolvers() {
 
 export function LegacyImportPanel() {
   const { t } = useTranslation();
+  const allowBddImport = desktopBootstrap.allowBddImport;
+  const [source, setSource] = useState<ImportSource>('paradox');
   const [server, setServer] = useState('localhost');
   const [database, setDatabase] = useState('personnel');
   const [mode, setMode] = useState<ImportMode>('incremental');
+  const [paradoxRoot, setParadoxRoot] = useState('');
   const [busy, setBusy] = useState(false);
   const [log, setLog] = useState<string>('');
-  const [stats, setStats] = useState<ImportStats | null>(null);
+  const [stats, setStats] = useState<ImportStats | ParadoxImportStats | null>(null);
   const [workerCount, setWorkerCount] = useState<number | null>(null);
   const [confirmFull, setConfirmFull] = useState(false);
+  const [confirmParadox, setConfirmParadox] = useState(false);
 
   const refreshCount = useCallback(async () => {
     try {
@@ -114,7 +122,7 @@ export function LegacyImportPanel() {
     }
   }, []);
 
-  const runPull = useCallback(
+  const runSqlPull = useCallback(
     async (pullMode: ImportMode) => {
       if (!isTauri()) {
         setLog(t('legacy.needTauri'));
@@ -168,8 +176,7 @@ export function LegacyImportPanel() {
               const careers = await queryAll<HealableCareerRow>(
                 `SELECT id, category_no, echelon, base_index, echelon_index
                  FROM employee_career
-                 WHERE is_deleted=0
-                   AND (base_index IS NULL OR echelon_index IS NULL)`,
+                 WHERE is_deleted=0`,
               );
               const scales = await queryAll<CategoryScaleRow>(
                 `SELECT category_no, base_index, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12
@@ -196,56 +203,104 @@ export function LegacyImportPanel() {
     [server, database, refreshCount, t],
   );
 
+  const runParadoxCliHint = useCallback(() => {
+    setStats(null);
+    setLog(
+      [t('legacy.paradoxCliTitle'), '', t('legacy.paradoxCliHint')].join('\n'),
+    );
+  }, [t]);
+
   function onPullClick() {
+    if (!allowBddImport) {
+      setLog(t('legacy.bddImportDisabled'));
+      return;
+    }
+    if (source === 'paradox') {
+      setConfirmParadox(true);
+      return;
+    }
     if (mode === 'full') {
       setConfirmFull(true);
       return;
     }
-    void runPull(mode);
+    void runSqlPull(mode);
   }
 
   return (
     <section className="bg-desk-raised p-3">
       <h2 className="mb-1 text-sm font-semibold text-role-admin">{t('legacy.title')}</h2>
       <p className="mb-3 text-xs text-admin-500">{t('legacy.hint')}</p>
+      {!allowBddImport && (
+        <p className="mb-3 text-xs text-danger">{t('legacy.bddImportDisabled')}</p>
+      )}
       <div className="mb-3 grid gap-2 sm:grid-cols-3">
-        <TextField
-          label={t('legacy.server')}
-          value={server}
-          onChange={(e) => setServer(e.target.value)}
-        />
-        <TextField
-          label={t('legacy.database')}
-          value={database}
-          onChange={(e) => setDatabase(e.target.value)}
-        />
         <Select
-          label={t('legacy.mode')}
-          value={mode}
-          onChange={(e) => setMode(e.target.value as ImportMode)}
+          label={t('legacy.source')}
+          value={source}
+          disabled={!allowBddImport}
+          onChange={(e) => setSource(e.target.value as ImportSource)}
         >
-          <option value="incremental">{t('legacy.modeIncremental')}</option>
-          <option value="full">{t('legacy.modeFull')}</option>
+          <option value="paradox">{t('legacy.sourceParadox')}</option>
+          <option value="sqlserver">{t('legacy.sourceSqlOld')}</option>
         </Select>
+        {source === 'sqlserver' ? (
+          <>
+            <TextField
+              label={t('legacy.server')}
+              value={server}
+              onChange={(e) => setServer(e.target.value)}
+            />
+            <TextField
+              label={t('legacy.database')}
+              value={database}
+              onChange={(e) => setDatabase(e.target.value)}
+            />
+            <Select
+              label={t('legacy.mode')}
+              value={mode}
+              onChange={(e) => setMode(e.target.value as ImportMode)}
+            >
+              <option value="incremental">{t('legacy.modeIncremental')}</option>
+              <option value="full">{t('legacy.modeFull')}</option>
+            </Select>
+          </>
+        ) : (
+          <TextField
+            label={t('legacy.paradoxRoot')}
+            className="sm:col-span-2"
+            placeholder="…/bddold"
+            value={paradoxRoot}
+            onChange={(e) => setParadoxRoot(e.target.value)}
+          />
+        )}
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
-        <Button variant="primary" disabled={busy} onClick={onPullClick}>
+        <Button variant="primary" disabled={busy || !allowBddImport} onClick={onPullClick}>
           {busy
             ? t('legacy.working')
-            : mode === 'full'
-              ? t('legacy.fullMigrate')
-              : t('legacy.pullUpdates')}
+            : source === 'paradox'
+              ? t('legacy.paradoxResetImport')
+              : mode === 'full'
+                ? t('legacy.fullMigrate')
+                : t('legacy.pullUpdates')}
         </Button>
         <Button variant="secondary" onClick={() => void refreshCount()}>
           {t('legacy.refreshCount')}
         </Button>
       </div>
+      {source === 'paradox' && (
+        <p className="mb-2 text-xs text-admin-500 whitespace-pre-wrap">{t('legacy.paradoxHint')}</p>
+      )}
       {workerCount != null && (
         <p className="mb-2 text-sm">
           {t('legacy.workersCount')}: <strong>{workerCount}</strong>
         </p>
       )}
-      {log && <p className="mb-2 text-sm text-admin-600">{log}</p>}
+      {log && (
+        <pre className="mb-2 overflow-auto rounded bg-admin-50 p-2 text-xs whitespace-pre-wrap dark:bg-charcoal">
+          {log}
+        </pre>
+      )}
       {stats && (
         <pre className="overflow-auto rounded bg-admin-50 p-2 text-xs dark:bg-charcoal">
           {JSON.stringify(stats, null, 2)}
@@ -261,7 +316,20 @@ export function LegacyImportPanel() {
         onCancel={() => setConfirmFull(false)}
         onConfirm={() => {
           setConfirmFull(false);
-          void runPull('full');
+          void runSqlPull('full');
+        }}
+      />
+      <ConfirmDialog
+        open={confirmParadox}
+        title={t('legacy.paradoxConfirmTitle')}
+        message={t('legacy.paradoxConfirm')}
+        danger
+        confirmLabel={t('legacy.paradoxResetImport')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => setConfirmParadox(false)}
+        onConfirm={() => {
+          setConfirmParadox(false);
+          runParadoxCliHint();
         }}
       />
     </section>

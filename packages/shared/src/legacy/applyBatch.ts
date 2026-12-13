@@ -7,7 +7,7 @@ import {
 import { mapPayslip } from './mapPayslip';
 import { repairMisimportedCareerRows, type RepairableEmployeeRow } from './repairCareerImport';
 import {
-  healNullCareerIndicesRows,
+  syncCareerIndicesFromScaleRows,
   type HealableCareerRow,
 } from './healCareerIndices';
 import type { CategoryScaleRow } from '../payroll/categoryScale';
@@ -197,7 +197,7 @@ export async function applyLegacyBundle(
   if (hooks.loadCareersForIndexHeal) {
     try {
       const { careers, scales } = await hooks.loadCareersForIndexHeal();
-      const healOps = healNullCareerIndicesRows(careers, scales, nowIso());
+      const healOps = syncCareerIndicesFromScaleRows(careers, scales, nowIso());
       await runOps(healOps);
       stats.careerIndicesHealed = healOps.length;
     } catch (e) {

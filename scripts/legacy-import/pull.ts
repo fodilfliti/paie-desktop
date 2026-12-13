@@ -275,6 +275,13 @@ export async function runPull(opts: {
 }
 
 async function main() {
+  const { isBddImportAllowed } = await import('../../packages/shared/src/config/bddImport.ts');
+  if (!isBddImportAllowed()) {
+    console.error(
+      'BDD import disabled. Enable with: npm run ojor -- env set --allow-bdd-import on',
+    );
+    process.exit(1);
+  }
   const mode = (arg('--mode', 'incremental') as ImportMode) || 'incremental';
   const sqlitePath = arg('--sqlite') || path.join(ROOT, '.data', 'ojordesk-import.db');
   const anonymize = hasFlag('--anonymize');

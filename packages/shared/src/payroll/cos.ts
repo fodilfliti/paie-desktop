@@ -1,11 +1,19 @@
 /**
- * سند الإيرادات COS — détail œuvre sociale (r_cos.fr3).
- * Rows: employees with oeuvre_social > 0; split CCP / TRESOR / BANKS like legacy cos_global.
+ * سند الإيرادات COS — r_cos.fr3 detail list + cos_global (OS + 9/100).
+ * Split CCP / TRESOR / BANKS like legacy cosClick / cos_global.
  */
 import { amountInWords } from './amountWords';
+import { payrollMonthYearAr } from './payrollMonthNames';
 import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
-import { COS_AR, COS_FR } from './cosFr3';
+import { COS_AR, COS_FR, COS_NINE_PCT_RATE } from './cosFr3';
+import {
+  DEFAULT_TRESOR_META,
+  formatTresorActivityCell,
+  formatTresorSubActivityCell,
+  type TresorMeta,
+} from '../config/tresorSettings';
 import { paymentChannelOf, type PaymentChannel } from './paymentChannel';
+import { sortPaymentWorkers } from './sortPaymentWorkers';
 
 export type CosChannel = PaymentChannel;
 
@@ -13,8 +21,16 @@ export interface CosSlipInput {
   matricule: string;
   fullName: string;
   oeuvreSocial: number;
+  /** Taxable base — used by COS global 9/100. */
+  baseImposable?: number;
   paymentMethodCode: string | null | undefined;
   isContractuel: boolean;
+  /** الرقم الاستدلالي — sort key */
+  indexNo?: number | null;
+  /** درجة (نقاط) — sort key */
+  degree?: string | number | null;
+  /** نقاط المنصب — sort key */
+  postePoints?: number | null;
 }
 
 export interface CosRow {
@@ -45,6 +61,35 @@ export interface CosDocument {
   mandatDate?: string;
   subject_ar?: string;
   subject_fr?: string;
+}
+
+/** Aggregated سند الإيرادات COS — headcount / OS / 9/100 (legacy cos_global). */
+export interface CosGlobalDocument {
+  channel: CosChannel;
+  year: number;
+  month: number;
+  periodLabel: string;
+  printDate: string;
+  ordonnateurCode: string;
+  chapitre: string;
+  accountNo: string;
+  employeesLabel_ar: string;
+  employeesLabel_fr: string;
+  org: OrgHeader;
+  headcount: number;
+  os: number;
+  ninePct: number;
+  total: number;
+  amountInWords_ar: string;
+  amountInWords_fr: string;
+  legacyFr3: string;
+  mandatNo?: string;
+  mandatDate?: string;
+  subject_ar?: string;
+  subject_fr?: string;
+  activity_ar: string;
+  activity_fr: string;
+  subActivity: string;
 }
 
 function round2(n: number): number {
@@ -93,13 +138,11 @@ function buildOne(
   const withOs = slips.filter((s) => round2(s.oeuvreSocial) > 0);
   if (withOs.length === 0) return null;
 
-  const rows: CosRow[] = withOs
-    .map((s) => ({
-      matricule: s.matricule,
-      fullName: s.fullName,
-      amount: round2(s.oeuvreSocial),
-    }))
-    .sort((a, b) => a.fullName.localeCompare(b.fullName, 'ar'));
+  const rows: CosRow[] = sortPaymentWorkers(withOs).map((s) => ({
+    matricule: s.matricule,
+    fullName: s.fullName,
+    amount: round2(s.oeuvreSocial),
+  }));
 
   const total = round2(rows.reduce((s, r) => s + r.amount, 0));
   const mix = employeeMix(withOs);
@@ -108,7 +151,7 @@ function buildOne(
     channel,
     year: opts.year,
     month: opts.month,
-    periodLabel: ` ${opts.month} ${opts.year}`,
+    periodLabel: ` ${payrollMonthYearAr(opts.month, opts.year)}`,
     printDate: opts.printDate,
     ordonnateurCode: opts.ordonnateurCode,
     chapitre: opts.chapitre,
@@ -175,6 +218,125 @@ export function buildCosDocuments(opts: {
       mandatDate: opts.mandatDate,
       subject_ar: opts.subject_ar,
       subject_fr: opts.subject_fr,
+    });
+    if (doc) out.push(doc);
+  }
+  return out;
+}
+
+function buildOneGlobal(
+  channel: CosChannel,
+  slips: CosSlipInput[],
+  opts: {
+    year: number;
+    month: number;
+    org: OrgHeader;
+    printDate: string;
+    ordonnateurCode: string;
+    chapitre: string;
+    accountNo: string;
+    mandatNo?: string;
+    mandatDate?: string;
+    subject_ar?: string;
+    subject_fr?: string;
+    activity_ar: string;
+    activity_fr: string;
+    subActivity: string;
+  },
+): CosGlobalDocument | null {
+  const withOs = slips.filter((s) => round2(s.oeuvreSocial) > 0);
+  if (withOs.length === 0) return null;
+  // OS line: only agents with œuvre sociale.
+  const os = round2(withOs.reduce((a, s) => a + round2(s.oeuvreSocial), 0));
+  // 9/100 + headcount: whole channel×corps slice (e.g. all CCP مرسمين), not OS-only.
+  const brut = round2(slips.reduce((a, s) => a + round2(s.baseImposable ?? 0), 0));
+  const ninePct = round2(brut * COS_NINE_PCT_RATE);
+  const total = round2(os + ninePct);
+  const mix = employeeMix(slips);
+
+  return {
+    channel,
+    year: opts.year,
+    month: opts.month,
+    periodLabel: ` ${payrollMonthYearAr(opts.month, opts.year)}`,
+    printDate: opts.printDate,
+    ordonnateurCode: opts.ordonnateurCode,
+    chapitre: opts.chapitre,
+    accountNo: accountFor(channel, opts.accountNo),
+    employeesLabel_ar: mix.ar,
+    employeesLabel_fr: mix.fr,
+    org: opts.org,
+    headcount: slips.length,
+    os,
+    ninePct,
+    total,
+    amountInWords_ar: amountInWords(total, 'ar'),
+    amountInWords_fr: amountInWords(total, 'fr'),
+    legacyFr3: 'cos_global',
+    mandatNo: opts.mandatNo,
+    mandatDate: opts.mandatDate,
+    subject_ar: opts.subject_ar,
+    subject_fr: opts.subject_fr,
+    activity_ar: opts.activity_ar,
+    activity_fr: opts.activity_fr,
+    subActivity: opts.subActivity,
+  };
+}
+
+/** COS global pages per channel — OS + 9/100, like CNAS global SS + 25%. */
+export function buildCosGlobalDocuments(opts: {
+  slips: CosSlipInput[];
+  year: number;
+  month: number;
+  org?: Partial<OrgHeader>;
+  printDate?: string;
+  ordonnateurCode?: string;
+  chapitre?: string;
+  accountNo?: string;
+  mandatNo?: string;
+  mandatDate?: string;
+  subject_ar?: string;
+  subject_fr?: string;
+  meta?: TresorMeta;
+}): CosGlobalDocument[] {
+  const org: OrgHeader = { ...DEFAULT_ORG_HEADER, ...opts.org };
+  const printDate =
+    opts.printDate ??
+    new Date().toISOString().slice(0, 10).replace(/-/g, '/');
+  const ordonnateurCode = opts.ordonnateurCode ?? COS_AR.defaultOrdonnateurCode;
+  const chapitre = opts.chapitre ?? COS_AR.defaultChapitre;
+  const accountNo = opts.accountNo ?? COS_AR.defaultAccount;
+  const tresor = opts.meta ?? DEFAULT_TRESOR_META;
+  const activity_ar = formatTresorActivityCell(tresor, 'ar');
+  const activity_fr = formatTresorActivityCell(tresor, 'fr');
+  const subActivity = formatTresorSubActivityCell(tresor);
+
+  const by: Record<CosChannel, CosSlipInput[]> = {
+    CCP: [],
+    TRESOR: [],
+    BANKS: [],
+  };
+  for (const s of opts.slips) {
+    by[channelOf(s.paymentMethodCode)].push(s);
+  }
+
+  const out: CosGlobalDocument[] = [];
+  for (const ch of ['CCP', 'TRESOR', 'BANKS'] as CosChannel[]) {
+    const doc = buildOneGlobal(ch, by[ch], {
+      year: opts.year,
+      month: opts.month,
+      org,
+      printDate,
+      ordonnateurCode,
+      chapitre,
+      accountNo,
+      mandatNo: opts.mandatNo,
+      mandatDate: opts.mandatDate,
+      subject_ar: opts.subject_ar,
+      subject_fr: opts.subject_fr,
+      activity_ar,
+      activity_fr,
+      subActivity,
     });
     if (doc) out.push(doc);
   }

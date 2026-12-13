@@ -137,6 +137,12 @@ export interface MapContext {
   encodeField: (plain: string) => string | Promise<string>;
   nowIso: () => string;
   anonymize?: boolean;
+  /** Paradox: CD_SERVICE → SERVICE label (for filière) */
+  paradoxServiceLabel?: (cdService: string | null | undefined) => string | null;
+  /** Paradox: CD_FONCTION → FONCTION label (for poste supérieur) */
+  paradoxFonctionLabel?: (cdFonction: string | null | undefined) => string | null;
+  /** Paradox: CD_GRADE → GRADE label (technique vs admin filière) */
+  paradoxGradeLabel?: (cdGrade: string | null | undefined) => string | null;
 }
 
 export interface MapResult {

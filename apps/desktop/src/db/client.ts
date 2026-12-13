@@ -1,4 +1,4 @@
-﻿import migration001 from '../../../../packages/shared/db/migrations/001_init_schema.sql?raw';
+import migration001 from '../../../../packages/shared/db/migrations/001_init_schema.sql?raw';
 import migration002 from '../../../../packages/shared/db/migrations/002_seed_statutory_payment.sql?raw';
 import migration003 from '../../../../packages/shared/db/migrations/003_seed_from_paie_new.sql?raw';
 import migration004 from '../../../../packages/shared/db/migrations/004_legacy_import_meta.sql?raw';
@@ -17,6 +17,12 @@ import migration016 from '../../../../packages/shared/db/migrations/016_sync_out
 import migration017 from '../../../../packages/shared/db/migrations/017_sync_conflict_log.sql?raw';
 import migration018 from '../../../../packages/shared/db/migrations/018_accountant_personnel_crud.sql?raw';
 import migration019 from '../../../../packages/shared/db/migrations/019_tresor_dossier_settings.sql?raw';
+import migration020 from '../../../../packages/shared/db/migrations/020_tresor_tx4_codes_hawala.sql?raw';
+import migration021 from '../../../../packages/shared/db/migrations/021_monthly_ded_prior.sql?raw';
+import migration022 from '../../../../packages/shared/db/migrations/022_tresor_contractuel_articles.sql?raw';
+import migration023 from '../../../../packages/shared/db/migrations/023_tresor_article_ss.sql?raw';
+import migration024 from '../../../../packages/shared/db/migrations/024_paradox_personnel_fields.sql?raw';
+import migration025 from '../../../../packages/shared/db/migrations/025_tresor_portfolio_empty.sql?raw';
 import { runMigrations, type MigrationFile, type SqlExecutor } from '@paie/shared';
 import initSqlJs, { type Database as SqlJsDatabase, type SqlJsStatic } from 'sql.js';
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
@@ -41,6 +47,12 @@ export const BUNDLED_MIGRATIONS: MigrationFile[] = [
   { version: 17, name: '017_sync_conflict_log', sql: migration017 },
   { version: 18, name: '018_accountant_personnel_crud', sql: migration018 },
   { version: 19, name: '019_tresor_dossier_settings', sql: migration019 },
+  { version: 20, name: '020_tresor_tx4_codes_hawala', sql: migration020 },
+  { version: 21, name: '021_monthly_ded_prior', sql: migration021 },
+  { version: 22, name: '022_tresor_contractuel_articles', sql: migration022 },
+  { version: 23, name: '023_tresor_article_ss', sql: migration023 },
+  { version: 24, name: '024_paradox_personnel_fields', sql: migration024 },
+  { version: 25, name: '025_tresor_portfolio_empty', sql: migration025 },
 ];
 
 export type DbBackend = 'tauri-sqlite' | 'sqljs';

@@ -68,7 +68,7 @@ ${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 11pt; color: #111; }
 .hdr { text-align: center; margin-bottom: 4mm; }
-.hdr .rep { font-size: 16pt; font-weight: 700; }
+.hdr .rep { font-size: calc(16pt + 4px); font-weight: 700; }
 .hdr .org { font-size: 12pt; font-weight: 700; margin-top: 2mm; white-space: pre-line; }
 .hdr .title { font-size: 14pt; font-weight: 800; margin-top: 4mm; text-decoration: underline; }
 .meta { display: flex; justify-content: space-between; margin: 3mm 0; font-size: 10pt; }

@@ -56,9 +56,10 @@ export function paymentModeLabel(
     if (channel === 'TRESOR') return 'Trésor';
     return 'Bancaire';
   }
+  // MSA / official admin wording (not dialect abbreviations like «ج ب ج»).
   if (channel === 'CCP') return 'الحساب الجاري البريدي';
-  if (channel === 'TRESOR') return 'الخزينة';
-  return 'بنكي';
+  if (channel === 'TRESOR') return 'الخزينة العمومية';
+  return 'التحويل البنكي';
 }
 
 export function workerKindLabel(
@@ -68,7 +69,19 @@ export function workerKindLabel(
   if (locale === 'fr') {
     return kind === 'contractuel' ? 'Contractuels' : 'Titulaires';
   }
-  return kind === 'contractuel' ? 'متعاقدون' : 'مرسمون';
+  return kind === 'contractuel' ? 'المتعاقدون' : 'الموظفون المرسمون';
+}
+
+/** Folder / file-safe slice label for dossier export (AR or FR). */
+export function tresorSliceFolderLabel(
+  slice: TresorSliceKey,
+  locale: 'ar' | 'fr',
+): string {
+  const i = TRESOR_SLICE_ORDER.findIndex(
+    (s) => s.workerKind === slice.workerKind && s.channel === slice.channel,
+  );
+  const n = String((i >= 0 ? i : 0) + 1).padStart(2, '0');
+  return `${n}_${workerKindLabel(slice.workerKind, locale)}-${paymentModeLabel(slice.channel, locale)}`;
 }
 
 /** Pad رقم الحوالة to 3 digits (e.g. 69 → 069). */

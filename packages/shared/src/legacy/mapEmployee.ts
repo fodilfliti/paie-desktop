@@ -5,6 +5,7 @@ import {
 } from '../personnel/careerState';
 import { anonymizePersonnel } from './anonymize';
 import { contentHash, legacyPk } from './hash';
+import { splitArabicFullName } from './splitArabicFullName';
 import {
   employmentTypeFromFiliere,
   mapFiliere,
@@ -16,6 +17,32 @@ import {
   sqlStr,
 } from './sql';
 import type { LegacyPersonnelRow, MapContext, MapResult, SqlOp } from './types';
+
+/** When SQL AR prenom is missing but nom looks like a full name, split using FR guide. */
+export function resolveArabicNamesFromLegacy(source: LegacyPersonnelRow): {
+  lastNameAr: string | null;
+  firstNameAr: string | null;
+} {
+  const nom = source.nom_emp != null ? String(source.nom_emp).trim() : '';
+  const prenom = source.prenom_emp != null ? String(source.prenom_emp).trim() : '';
+  if (prenom) {
+    return { lastNameAr: nom || null, firstNameAr: prenom };
+  }
+  if (!nom) return { lastNameAr: null, firstNameAr: null };
+  // Single-field AR dump: split with FR anchors when available
+  if (nom.includes(' ') || /بن|عبد|بو/.test(nom)) {
+    const split = splitArabicFullName({
+      fullAr: nom,
+      lastNameFr: source.nom_fr != null ? String(source.nom_fr) : null,
+      firstNameFr: source.prenom_fr != null ? String(source.prenom_fr) : null,
+    });
+    return {
+      lastNameAr: split.lastNameAr ?? nom,
+      firstNameAr: split.firstNameAr,
+    };
+  }
+  return { lastNameAr: nom, firstNameAr: null };
+}
 
 export function personnelHashFields(row: LegacyPersonnelRow): Record<string, unknown> {
   return {
@@ -110,6 +137,7 @@ export async function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): Pro
     ctx.nowIso().slice(0, 10);
   const now = ctx.nowIso();
   const ops: SqlOp[] = [];
+  const { lastNameAr, firstNameAr } = resolveArabicNamesFromLegacy(source);
 
   if (!existingId) {
     ops.push({
@@ -122,7 +150,7 @@ export async function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): Pro
         is_handicapped, created_at, updated_at, is_deleted, is_synced
       ) VALUES (
         ${sqlStr(employeeId)}, ${sqlStr(matricule)}, ${sqlStr(source.nin_emp)},
-        ${sqlStr(source.nom_emp)}, ${sqlStr(source.prenom_emp)},
+        ${sqlStr(lastNameAr)}, ${sqlStr(firstNameAr)},
         ${sqlStr(source.nom_fr)}, ${sqlStr(source.prenom_fr)},
         ${sqlStr(source.date_nais_emp)}, ${sqlStr(source.lieu_nais_emp)},
         ${sqlStr(source.adr_emp)}, ${sqlStr(source.num_tel_emp)}, ${sqlStr(source.cnas_emp)},
@@ -140,7 +168,7 @@ export async function mapEmployee(raw: LegacyPersonnelRow, ctx: MapContext): Pro
       kind: 'exec',
       sql: `UPDATE employees SET
         matricule=${sqlStr(matricule)}, nin=${sqlStr(source.nin_emp)},
-        last_name_ar=${sqlStr(source.nom_emp)}, first_name_ar=${sqlStr(source.prenom_emp)},
+        last_name_ar=${sqlStr(lastNameAr)}, first_name_ar=${sqlStr(firstNameAr)},
         last_name_fr=${sqlStr(source.nom_fr)}, first_name_fr=${sqlStr(source.prenom_fr)},
         birth_date=${sqlStr(source.date_nais_emp)}, birth_place=${sqlStr(source.lieu_nais_emp)},
         address=${sqlStr(source.adr_emp)}, phone=${sqlStr(source.num_tel_emp)},

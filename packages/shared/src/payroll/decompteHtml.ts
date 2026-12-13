@@ -18,12 +18,12 @@ function esc(s: string): string {
 }
 
 function fmtDa(n: number): string {
-  if (!Number.isFinite(n) || n === 0) return '';
+  if (!Number.isFinite(n)) return '';
   return n.toLocaleString('fr-DZ', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
 function cellAmt(n: number | undefined): string {
-  if (n == null || !Number.isFinite(n) || n === 0) return '';
+  if (n == null || !Number.isFinite(n)) return '';
   return esc(fmtDa(n));
 }
 
@@ -201,7 +201,7 @@ html, body {
 .page.break { page-break-before: always; break-before: page; }
 
 .hdr { text-align: center; margin: 0 0 1.5mm; line-height: 1.2; }
-.hdr .rep { font-size: 12pt; font-weight: 700; }
+.hdr .rep { font-size: calc(12pt + 4px); font-weight: 700; }
 .hdr .min, .hdr .dir, .hdr .off { font-size: 8.5pt; font-weight: 700; margin-top: 0.5mm; }
 
 .title {
@@ -292,13 +292,12 @@ td.lab { text-align: right; }
 html[dir="ltr"] td.lab { text-align: left; }
 td.sublab { padding-inline-start: 4mm; }
 td.num {
-  text-align: left;
+  text-align: center;
   font-variant-numeric: tabular-nums;
   font-family: Arial, monospace;
   font-size: 8pt;
   white-space: nowrap;
 }
-html[dir="ltr"] td.num { text-align: right; }
 
 .stopped {
   display: flex;

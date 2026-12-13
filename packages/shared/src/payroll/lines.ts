@@ -1,7 +1,7 @@
 /**
  * Build normalized payslip_lines from engine result (draft/calculated runs).
  */
-import type { PayslipCalcResult } from './engine';
+import { brutComptable, type PayslipCalcResult } from './engine';
 
 export type PayslipLineKind = 'earning' | 'deduction' | 'net' | 'info';
 
@@ -94,7 +94,8 @@ export function buildCalcPayslipLines(calc: PayslipCalcResult): PayslipLineDraft
       label_ar: 'الأجر الخام',
       label_fr: 'Salaire brut',
       line_kind: 'info',
-      amount: calc.baseImposable,
+      // Comptable BRUT = base imposable + family (AF/SU/maj); SS/IRG use base only
+      amount: brutComptable(calc),
       sort_order: 200,
     },
     {
@@ -147,8 +148,8 @@ export function buildCalcPayslipLines(calc: PayslipCalcResult): PayslipLineDraft
     },
     {
       code: 'OTHER_DED',
-      label_ar: 'الحسم من الراتب',
-      label_fr: 'Autre prélèvement',
+      label_ar: 'اقتطاعات شهرية — سنة جارية',
+      label_fr: 'Retenues mensuelles — année N',
       line_kind: 'deduction',
       amount: calc.autresPrelevements,
       sort_order: 350,

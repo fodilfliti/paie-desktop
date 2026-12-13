@@ -6,6 +6,7 @@ import { settlementListLabels } from './settlementList';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
+import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
 
 function esc(s: string): string {
   return s
@@ -37,7 +38,7 @@ function docPageHtml(
   const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
   const mode = fr ? doc.paymentMode_fr : doc.paymentMode_ar;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
-  const period = `${String(doc.month).padStart(2, '0')}/${doc.year}`;
+  const period = `${locale === 'fr' ? payrollMonthNameFr(doc.month) : payrollMonthNameAr(doc.month)} ${doc.year}`;
 
   const rows = doc.rows
     .map(
@@ -154,6 +155,7 @@ body {
   margin-bottom: 3mm;
 }
 .hdr .mid { text-align: center; }
+.hdr .rep { font-size: calc(10pt + 4px); font-weight: 700; }
 .hdr h1 {
   margin: 0;
   font-size: 16pt;
@@ -192,7 +194,7 @@ td.n, td.mat, td.acc, td.num { font-family: "Courier New", monospace; }
 td.n { text-align: center; width: 8mm; }
 td.mat { white-space: nowrap; }
 td.acc { font-size: 8pt; }
-td.num { text-align: end; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.num { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
 td.strong, .num.strong { font-weight: 700; }
 td.name { max-width: 45mm; }
 tfoot td { font-weight: 700; background: #f7f7f7; }

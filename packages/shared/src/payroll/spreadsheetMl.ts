@@ -13,9 +13,14 @@ export function excelStringCell(value: string): string {
   return `<Cell><Data ss:Type="String">${xmlEscape(value)}</Data></Cell>`;
 }
 
-export function excelNumberCell(value: number): string {
+export function excelNumberCell(value: number, styleId?: string): string {
   const n = Number.isFinite(value) ? value : 0;
-  return `<Cell><Data ss:Type="Number">${n}</Data></Cell>`;
+  const st = styleId ? ` ss:StyleID="${xmlEscape(styleId)}"` : '';
+  return `<Cell${st}><Data ss:Type="Number">${n}</Data></Cell>`;
+}
+
+export function excelStyledStringCell(value: string, styleId: string): string {
+  return `<Cell ss:StyleID="${xmlEscape(styleId)}"><Data ss:Type="String">${xmlEscape(value)}</Data></Cell>`;
 }
 
 export type ExcelCell = string | number | null | undefined;

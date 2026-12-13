@@ -5,8 +5,8 @@ function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-function downloadBlob(filename: string, text: string, mime: string): void {
-  const blob = new Blob([text], { type: mime });
+function downloadBlob(filename: string, data: BlobPart, mime: string): void {
+  const blob = new Blob([data], { type: mime });
   const url = URL.createObjectURL(blob);
   const a = document.createElement('a');
   a.href = url;
@@ -54,7 +54,36 @@ export async function saveTextFile(
   return true;
 }
 
-/** Save CCP/Trésor/Banques TXT wire or Excel SpreadsheetML review file. */
+/** Save binary file (e.g. G50A .xlsx). */
+export async function saveBinaryFile(
+  filename: string,
+  buffer: Uint8Array,
+  opts?: SaveTextFileOptions,
+): Promise<boolean> {
+  const filters = opts?.filters ?? [{ name: 'Excel', extensions: ['xlsx'] }];
+  const mime =
+    opts?.mime ?? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+
+  if (isTauriRuntime()) {
+    try {
+      const { save } = await import('@tauri-apps/plugin-dialog');
+      const { writeFile } = await import('@tauri-apps/plugin-fs');
+      const path = await save({
+        defaultPath: filename,
+        filters,
+      });
+      if (path == null) return false;
+      await writeFile(path, buffer);
+      return true;
+    } catch {
+      // Plugins missing or denied — fall through to Blob.
+    }
+  }
+  downloadBlob(filename, buffer, mime);
+  return true;
+}
+
+/** Save CCP/Trésor/Banques TXT wire or SpreadsheetML .xls review file. */
 export async function saveBankExportFile(
   filename: string,
   text: string,
@@ -69,5 +98,15 @@ export async function saveBankExportFile(
   return saveTextFile(filename, text, {
     filters: [{ name: 'Text', extensions: ['txt'] }],
     mime: 'text/plain;charset=ascii',
+  });
+}
+
+/** Save binary Excel export (G50A .xlsx). */
+export async function saveBankExportBinary(
+  filename: string,
+  buffer: Uint8Array,
+): Promise<boolean> {
+  return saveBinaryFile(filename, buffer, {
+    filters: [{ name: 'Excel', extensions: ['xlsx'] }],
   });
 }

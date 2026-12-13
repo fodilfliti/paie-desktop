@@ -1,36 +1,88 @@
 /**
  * Epic TD — Dossier Trésor wizard: month → slices → print R1→R2→R3.
+ * TX4: load/persist رقم الحوالة counter from Admin settings.
+ * Folder export: dated tree with PDFs per worker-type × payment channel.
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  padTresorMandatNo,
+  hawalaNextAfterPrint,
+  type TresorHawalaState,
+} from '@paie/shared';
 import {
   Button,
   Checkbox,
   CommandBar,
   CommandSep,
+  ConfirmDialog,
   PageFrame,
   StatusMsg,
   TextField,
   ToolbarSelect,
 } from '../../components/ui';
+import { showAdvancedAdminTools } from '../../config/env';
 import { useAuth } from '../auth/types';
 import { loadPrintLocale, savePrintLocale } from '../print/openDecomptePrint';
+import {
+  loadTresorHawala,
+  persistTresorHawala,
+} from '../print/loadTresorMeta';
 import type { DocumentLocale } from '../../types/printTemplate';
+import {
+  autoPrintTresorDossier,
+  listSystemPrinters,
+  loadSavedDevPrinter,
+  saveDevPrinter,
+} from './autoPrintTresorDossier';
+import { exportTresorDossierFolder } from './exportTresorDossierFolder';
 import {
   listPayrollRuns,
   previewTresorSlices,
   runTresorDossier,
+  type TresorDossierOptions,
   type TresorSlicePreview,
+  type TresorSliceReportFlags,
 } from './runTresorDossier';
+import {
+  anySliceReportSelected,
+  DEFAULT_CHANNEL_FILTER,
+  DEFAULT_KIND_FILTER,
+  DEFAULT_TRESOR_GROUP7,
+  DEFAULT_TRESOR_REPORTS,
+  loadTresorDossierSelection,
+  saveTresorDossierSelection,
+  selectionFromFilters,
+  type TresorChannelFilter,
+  type TresorKindFilter,
+} from './tresorDossierSelection';
 
 function todayDdMmYyyy(): string {
   const d = new Date();
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 }
 
+const REPORT_KEYS: Array<{
+  key: keyof TresorSliceReportFlags;
+  labelKey: string;
+}> = [
+  { key: 'includeR1', labelKey: 'tresor.reportR1' },
+  { key: 'includeR2', labelKey: 'tresor.reportR2' },
+  { key: 'includeR4', labelKey: 'tresor.reportR4' },
+  { key: 'includeR5', labelKey: 'tresor.reportR5' },
+  { key: 'includeR6', labelKey: 'tresor.reportR6' },
+  { key: 'includeR3Cnas', labelKey: 'tresor.reportR3Cnas' },
+  { key: 'includeR3CnasDetail', labelKey: 'tresor.reportR3CnasDetail' },
+  { key: 'includeR3CosGlobal', labelKey: 'tresor.reportR3CosGlobal' },
+  { key: 'includeR3Cos', labelKey: 'tresor.reportR3Cos' },
+  { key: 'includeRIrg', labelKey: 'tresor.reportRIrg' },
+];
+
 export function TresorDossierPage() {
   const { t, i18n } = useTranslation();
-  const { go } = useAuth();
+  const { go, user } = useAuth();
+  const showDevPrint = showAdvancedAdminTools(user?.username);
+  const savedSel = useMemo(() => loadTresorDossierSelection(), []);
   const [runs, setRuns] = useState<{ id: string; year: number; month: number }[]>(
     [],
   );
@@ -41,9 +93,36 @@ export function TresorDossierPage() {
   const [locale, setLocale] = useState<DocumentLocale>(() => loadPrintLocale());
   const [slices, setSlices] = useState<TresorSlicePreview[]>([]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
+  const [kindFilter, setKindFilter] = useState<TresorKindFilter>(
+    () => savedSel?.kinds ?? { ...DEFAULT_KIND_FILTER },
+  );
+  const [channelFilter, setChannelFilter] = useState<TresorChannelFilter>(
+    () => savedSel?.channels ?? { ...DEFAULT_CHANNEL_FILTER },
+  );
+  const [reports, setReports] = useState<Required<TresorSliceReportFlags>>(
+    () => savedSel?.reports ?? { ...DEFAULT_TRESOR_REPORTS },
+  );
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
   const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
+  const [hawalaYear, setHawalaYear] = useState(new Date().getFullYear());
+  const [includeHawalaTable, setIncludeHawalaTable] = useState(
+    () => savedSel?.group7.includeHawalaTable ?? DEFAULT_TRESOR_GROUP7.includeHawalaTable,
+  );
+  const [includeCnas14100, setIncludeCnas14100] = useState(
+    () => savedSel?.group7.includeCnas14100 ?? DEFAULT_TRESOR_GROUP7.includeCnas14100,
+  );
+  const [includeCnas25Sanad, setIncludeCnas25Sanad] = useState(
+    () => savedSel?.group7.includeCnas25Sanad ?? DEFAULT_TRESOR_GROUP7.includeCnas25Sanad,
+  );
+  const [includeCnas25Bayan, setIncludeCnas25Bayan] = useState(
+    () => savedSel?.group7.includeCnas25Bayan ?? DEFAULT_TRESOR_GROUP7.includeCnas25Bayan,
+  );
+  const [printers, setPrinters] = useState<string[]>([]);
+  const [printer, setPrinter] = useState(() => loadSavedDevPrinter());
+  const [printersLoading, setPrintersLoading] = useState(false);
+  const [confirmAutoPrint, setConfirmAutoPrint] = useState(false);
+  const [autoPrintSummary, setAutoPrintSummary] = useState('');
 
   const selectedRun = useMemo(() => {
     const [ys, ms] = runKey.split('-');
@@ -64,12 +143,42 @@ export function TresorDossierPage() {
   }, []);
 
   useEffect(() => {
+    if (!showDevPrint) return;
+    let cancelled = false;
+    setPrintersLoading(true);
+    void (async () => {
+      try {
+        const list = await listSystemPrinters();
+        if (cancelled) return;
+        setPrinters(list);
+        setPrinter((prev) => {
+          if (prev && list.includes(prev)) return prev;
+          return list[0] ?? prev;
+        });
+      } catch {
+        if (!cancelled) setPrinters([]);
+      } finally {
+        if (!cancelled) setPrintersLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [showDevPrint]);
+
+  useEffect(() => {
     if (!selectedRun) {
       setSlices([]);
       return;
     }
     let cancelled = false;
     void (async () => {
+      const hawala = await loadTresorHawala(selectedRun.year);
+      if (cancelled) return;
+      setHawalaYear(hawala.year);
+      setMandatNo(padTresorMandatNo(hawala.next));
+      setIncrement(hawala.autoIncrement);
+
       const res = await previewTresorSlices(selectedRun.year, selectedRun.month);
       if (cancelled) return;
       if (!res.ok) {
@@ -80,9 +189,25 @@ export function TresorDossierPage() {
         return;
       }
       setSlices(res.slices);
-      const next: Record<string, boolean> = {};
-      for (const s of res.slices) next[s.id] = true;
-      setSelected(next);
+      const saved = loadTresorDossierSelection();
+      const kinds = saved?.kinds ?? { ...DEFAULT_KIND_FILTER };
+      const channels = saved?.channels ?? { ...DEFAULT_CHANNEL_FILTER };
+      setKindFilter(kinds);
+      setChannelFilter(channels);
+      if (saved?.sliceIds?.length) {
+        const keep = new Set(saved.sliceIds);
+        const next: Record<string, boolean> = {};
+        for (const s of res.slices) next[s.id] = keep.has(s.id);
+        setSelected(next);
+      } else {
+        setSelected(
+          selectionFromFilters(
+            res.slices.map((s) => s.id),
+            kinds,
+            channels,
+          ),
+        );
+      }
       setMsg(
         res.slices.length
           ? t('tresor.slicesFound', { count: res.slices.length })
@@ -95,30 +220,317 @@ export function TresorDossierPage() {
     };
   }, [selectedRun, t]);
 
+  useEffect(() => {
+    if (slices.length === 0 && Object.keys(selected).length === 0) return;
+    saveTresorDossierSelection({
+      sliceIds: Object.entries(selected)
+        .filter(([, on]) => on)
+        .map(([id]) => id),
+      kinds: kindFilter,
+      channels: channelFilter,
+      reports,
+      group7: {
+        includeCnas14100,
+        includeCnas25Sanad,
+        includeCnas25Bayan,
+        includeHawalaTable,
+      },
+    });
+  }, [
+    selected,
+    kindFilter,
+    channelFilter,
+    reports,
+    includeCnas14100,
+    includeCnas25Sanad,
+    includeCnas25Bayan,
+    includeHawalaTable,
+    slices.length,
+  ]);
+
+  function applyFilters(
+    kinds: TresorKindFilter,
+    channels: TresorChannelFilter,
+  ) {
+    setKindFilter(kinds);
+    setChannelFilter(channels);
+    setSelected(
+      selectionFromFilters(
+        slices.map((s) => s.id),
+        kinds,
+        channels,
+      ),
+    );
+  }
+
   function toggleSlice(id: string) {
     setSelected((prev) => ({ ...prev, [id]: !prev[id] }));
   }
 
+  function setKindSelected(kind: 'titulaire' | 'contractuel', on: boolean) {
+    applyFilters({ ...kindFilter, [kind]: on }, channelFilter);
+  }
+
+  function setChannelSelected(
+    channel: 'CCP' | 'TRESOR' | 'BANKS',
+    on: boolean,
+  ) {
+    applyFilters(kindFilter, { ...channelFilter, [channel]: on });
+  }
+
+  function selectedSliceIds(): string[] {
+    return slices.filter((s) => selected[s.id]).map((s) => s.id);
+  }
+
+  function dossierOptions(extra?: {
+    hawalaTableOnly?: boolean;
+  }): TresorDossierOptions | null {
+    if (!selectedRun) return null;
+    return {
+      year: selectedRun.year,
+      month: selectedRun.month,
+      mandatNoStart: mandatNo,
+      mandatDate,
+      incrementPerSlice: increment,
+      locale,
+      sliceIds: selectedSliceIds(),
+      reports,
+      includeHawalaTable,
+      includeCnas14100,
+      includeCnas25Sanad,
+      includeCnas25Bayan,
+      ...extra,
+    };
+  }
+
+  function anyGroup7Selected(): boolean {
+    return (
+      includeHawalaTable ||
+      includeCnas14100 ||
+      includeCnas25Sanad ||
+      includeCnas25Bayan
+    );
+  }
+
+  /**
+   * Validate slice/reports/group-7 selection. Group-7 alone is allowed
+   * (hawalaTableOnly) — same rules for print, save, and auto-print.
+   */
+  function prepareDossierOpts():
+    | { ok: true; opts: TresorDossierOptions }
+    | { ok: false; messageKey: string } {
+    const opts = dossierOptions();
+    if (!opts) return { ok: false, messageKey: 'tresor.noRun' };
+    const hasSlice = (opts.sliceIds?.length ?? 0) > 0;
+    const hasReports = anySliceReportSelected(reports);
+    const hasG7 = anyGroup7Selected();
+    if ((!hasSlice || !hasReports) && !hasG7) {
+      return {
+        ok: false,
+        messageKey:
+          hasSlice && !hasReports
+            ? 'tresor.noneReportSelected'
+            : 'tresor.noneSelected',
+      };
+    }
+    if ((!hasSlice || !hasReports) && hasG7) {
+      opts.hawalaTableOnly = true;
+    }
+    return { ok: true, opts };
+  }
+
   async function printPack() {
     if (!selectedRun) return;
-    const sliceIds = slices.filter((s) => selected[s.id]).map((s) => s.id);
-    if (sliceIds.length === 0) {
-      setMsg(t('tresor.noneSelected'));
+    const prepared = prepareDossierOpts();
+    if (!prepared.ok) {
+      setMsg(t(prepared.messageKey));
       setMsgTone('error');
       return;
     }
+    const opts = prepared.opts;
     setBusy(true);
     setMsg('');
     try {
       savePrintLocale(locale);
-      const res = await runTresorDossier({
-        year: selectedRun.year,
-        month: selectedRun.month,
-        mandatNoStart: mandatNo,
-        mandatDate,
-        incrementPerSlice: increment,
-        locale,
-        sliceIds,
+      const startNum = parseInt(String(mandatNo).replace(/\D/g, '') || '1', 10);
+      const res = await runTresorDossier(opts);
+      setMsg(
+        t(res.messageKey, res.messageParams as Record<string, string | number>),
+      );
+      setMsgTone(res.tone);
+      if (
+        res.ok &&
+        res.printedSlices &&
+        res.printedSlices > 0 &&
+        !opts.hawalaTableOnly
+      ) {
+        const nextVal = hawalaNextAfterPrint(startNum, res.printedSlices, increment);
+        const state: TresorHawalaState = {
+          next: nextVal,
+          year: hawalaYear || selectedRun.year,
+          autoIncrement: increment,
+        };
+        await persistTresorHawala(state);
+        setMandatNo(padTresorMandatNo(nextVal));
+      }
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  function buildAutoPrintSummary(): string {
+    const fr = locale === 'fr';
+    const lines: string[] = [];
+    lines.push(`${t('tresor.devPrinter')}: ${printer.trim()}`);
+
+    const chosen = slices.filter((s) => selected[s.id]);
+    if (chosen.length > 0) {
+      const names = chosen
+        .map((s) => (fr ? s.label_fr : s.label_ar) || s.id)
+        .join(fr ? ', ' : '، ');
+      lines.push(
+        t('tresor.autoPrintConfirmSlices', { count: chosen.length, names }),
+      );
+    } else {
+      lines.push(t('tresor.autoPrintConfirmNoSlices'));
+    }
+
+    const reportNames = REPORT_KEYS.filter((r) => reports[r.key]).map((r) =>
+      t(r.labelKey),
+    );
+    if (reportNames.length > 0) {
+      lines.push(
+        t('tresor.autoPrintConfirmReports', {
+          names: reportNames.join(fr ? ', ' : '، '),
+        }),
+      );
+    } else {
+      lines.push(t('tresor.autoPrintConfirmNoReports'));
+    }
+
+    const g7: string[] = [];
+    if (includeCnas14100) g7.push(t('tresor.cnas14100'));
+    if (includeCnas25Sanad) g7.push(t('tresor.cnas25Sanad'));
+    if (includeCnas25Bayan) g7.push(t('tresor.cnas25Bayan'));
+    if (includeHawalaTable) g7.push(t('tresor.hawalaTable'));
+    if (g7.length > 0) {
+      lines.push(
+        t('tresor.autoPrintConfirmGroup7', {
+          names: g7.join(fr ? ', ' : '، '),
+        }),
+      );
+    }
+
+    lines.push(t('tresor.autoPrintConfirmAsk'));
+    return lines.join('\n');
+  }
+
+  /** Validate selection + printer, then ask confirm — only selected items will print. */
+  function requestAutoPrint() {
+    if (!selectedRun) return;
+    const prepared = prepareDossierOpts();
+    if (!prepared.ok) {
+      setMsg(t(prepared.messageKey));
+      setMsgTone('error');
+      return;
+    }
+    if (!printer.trim()) {
+      setMsg(t('tresor.autoPrintNeedPrinter'));
+      setMsgTone('error');
+      return;
+    }
+    setAutoPrintSummary(buildAutoPrintSummary());
+    setConfirmAutoPrint(true);
+  }
+
+  async function autoPrintAll() {
+    if (!selectedRun) return;
+    const prepared = prepareDossierOpts();
+    if (!prepared.ok) {
+      setMsg(t(prepared.messageKey));
+      setMsgTone('error');
+      return;
+    }
+    const opts = prepared.opts;
+    if (!printer.trim()) {
+      setMsg(t('tresor.autoPrintNeedPrinter'));
+      setMsgTone('error');
+      return;
+    }
+    setBusy(true);
+    setMsg(t('tresor.autoPrinting'));
+    setMsgTone('ok');
+    try {
+      savePrintLocale(locale);
+      saveDevPrinter(printer);
+      const startNum = parseInt(String(mandatNo).replace(/\D/g, '') || '1', 10);
+      const res = await autoPrintTresorDossier(opts, printer, (p) => {
+        if (p.phase === 'prepare') {
+          setMsg(t('tresor.autoPrintPreparing'));
+        } else if (p.phase === 'print') {
+          setMsg(
+            t('tresor.autoPrintProgress', {
+              current: p.current,
+              total: p.total,
+              file: p.fileName ?? '',
+            }),
+          );
+        }
+      });
+      setMsg(
+        t(res.messageKey, res.messageParams as Record<string, string | number>),
+      );
+      setMsgTone(res.tone);
+      if (res.ok && res.printedSlices && res.printedSlices > 0 && !opts.hawalaTableOnly) {
+        const nextVal = hawalaNextAfterPrint(startNum, res.printedSlices, increment);
+        const state: TresorHawalaState = {
+          next: nextVal,
+          year: hawalaYear || selectedRun.year,
+          autoIncrement: increment,
+        };
+        await persistTresorHawala(state);
+        setMandatNo(padTresorMandatNo(nextVal));
+      }
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function saveFolder() {
+    if (!selectedRun) return;
+    const prepared = prepareDossierOpts();
+    if (!prepared.ok) {
+      setMsg(t(prepared.messageKey));
+      setMsgTone('error');
+      return;
+    }
+    const opts = prepared.opts;
+    setBusy(true);
+    setMsg(t('tresor.exporting'));
+    setMsgTone('ok');
+    try {
+      savePrintLocale(locale);
+      const res = await exportTresorDossierFolder(opts, {
+        makePdf: true,
+        onProgress: (p) => {
+          if (p.phase === 'prepare') {
+            setMsg(t('tresor.exportPreparing'));
+          } else if (p.phase === 'write') {
+            setMsg(
+              t('tresor.exportProgress', {
+                current: p.current,
+                total: p.total,
+                file: p.fileName ?? '',
+              }),
+            );
+          }
+        },
       });
       setMsg(
         t(res.messageKey, res.messageParams as Record<string, string | number>),
@@ -150,6 +562,13 @@ export function TresorDossierPage() {
             onClick={() => void printPack()}
           >
             {busy ? t('tresor.printing') : t('tresor.printPack')}
+          </Button>
+          <Button
+            variant="secondary"
+            disabled={busy || !selectedRun}
+            onClick={() => void saveFolder()}
+          >
+            {t('tresor.saveFolder')}
           </Button>
           <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
@@ -212,36 +631,236 @@ export function TresorDossierPage() {
             />
           </label>
           <p className="mt-2 text-[11px] text-ink-muted">{t('tresor.orderHint')}</p>
+          <p className="mt-1 text-[11px] text-ink-muted">{t('tresor.hawalaHint')}</p>
+          <p className="mt-1 text-[11px] text-ink-muted">{t('tresor.saveFolderHint')}</p>
+          {showDevPrint && (
+            <div className="mt-3 border border-dashed border-amber-600/50 bg-amber-50/40 p-3 dark:bg-amber-950/20">
+              <h3 className="mb-1 text-sm font-semibold text-ink">
+                {t('tresor.devAutoPrintTitle')}
+              </h3>
+              <p className="mb-2 text-[11px] text-ink-muted">{t('tresor.devAutoPrintHint')}</p>
+              <label className="mb-2 flex flex-col gap-0.5">
+                <span className="font-medium text-ink">{t('tresor.devPrinter')}</span>
+                <ToolbarSelect
+                  value={printer}
+                  disabled={busy || printersLoading}
+                  onChange={(e) => {
+                    setPrinter(e.target.value);
+                    saveDevPrinter(e.target.value);
+                  }}
+                >
+                  {printers.length === 0 ? (
+                    <option value="">
+                      {printersLoading
+                        ? t('tresor.devPrintersLoading')
+                        : t('tresor.devPrintersEmpty')}
+                    </option>
+                  ) : (
+                    printers.map((p) => (
+                      <option key={p} value={p}>
+                        {p}
+                      </option>
+                    ))
+                  )}
+                </ToolbarSelect>
+              </label>
+              <Button
+                variant="primary"
+                disabled={busy || !selectedRun || !printer}
+                onClick={() => requestAutoPrint()}
+              >
+                {busy ? t('tresor.autoPrinting') : t('tresor.devAutoPrintStart')}
+              </Button>
+            </div>
+          )}
         </section>
 
         <section className="max-w-3xl border border-desk p-3">
           <h2 className="mb-2 text-sm font-semibold text-ink">{t('tresor.slicesTitle')}</h2>
+          <p className="mb-2 text-[11px] text-ink-muted">{t('tresor.selectionPersistHint')}</p>
           {slices.length === 0 ? (
             <p className="text-ink-muted">{t('tresor.noSlices')}</p>
           ) : (
-            <ul className="space-y-1">
-              {slices.map((s) => (
-                <li key={s.id}>
+            <>
+              <div className="mb-3 grid gap-2 sm:grid-cols-2">
+                <div className="rounded border border-desk/70 p-2">
+                  <div className="mb-1 text-[11px] font-semibold text-ink">
+                    {t('tresor.filterKind')}
+                  </div>
                   <Checkbox
-                    checked={!!selected[s.id]}
-                    onChange={() => toggleSlice(s.id)}
-                    label={
-                      <span>
-                        <span className="font-medium text-ink">
-                          {uiLocale === 'fr' ? s.label_fr : s.label_ar}
-                        </span>{' '}
-                        <span className="text-ink-muted">
-                          ({t('tresor.headcount', { count: s.headcount })})
-                        </span>
-                      </span>
-                    }
+                    checked={kindFilter.titulaire}
+                    onChange={(e) => setKindSelected('titulaire', e.target.checked)}
+                    label={t('tresor.kindTitulaire')}
                   />
-                </li>
-              ))}
-            </ul>
+                  <Checkbox
+                    checked={kindFilter.contractuel}
+                    onChange={(e) => setKindSelected('contractuel', e.target.checked)}
+                    label={t('tresor.kindContractuel')}
+                  />
+                </div>
+                <div className="rounded border border-desk/70 p-2">
+                  <div className="mb-1 text-[11px] font-semibold text-ink">
+                    {t('tresor.filterChannel')}
+                  </div>
+                  <Checkbox
+                    checked={channelFilter.CCP}
+                    onChange={(e) => setChannelSelected('CCP', e.target.checked)}
+                    label={t('tresor.channelCcp')}
+                  />
+                  <Checkbox
+                    checked={channelFilter.TRESOR}
+                    onChange={(e) => setChannelSelected('TRESOR', e.target.checked)}
+                    label={t('tresor.channelTresor')}
+                  />
+                  <Checkbox
+                    checked={channelFilter.BANKS}
+                    onChange={(e) => setChannelSelected('BANKS', e.target.checked)}
+                    label={t('tresor.channelBanks')}
+                  />
+                </div>
+              </div>
+              <ul className="space-y-1">
+                {slices.map((s) => (
+                  <li key={s.id}>
+                    <Checkbox
+                      checked={!!selected[s.id]}
+                      onChange={() => toggleSlice(s.id)}
+                      label={
+                        <span>
+                          <span className="font-medium text-ink">
+                            {uiLocale === 'fr' ? s.label_fr : s.label_ar}
+                          </span>{' '}
+                          <span className="text-ink-muted">
+                            ({t('tresor.headcount', { count: s.headcount })})
+                          </span>
+                        </span>
+                      }
+                    />
+                  </li>
+                ))}
+              </ul>
+            </>
           )}
+
+          <div className="mt-3 border-t border-desk pt-3">
+            <h3 className="mb-1 font-semibold text-ink">{t('tresor.reportsTitle')}</h3>
+            <p className="mb-2 text-[11px] text-ink-muted">{t('tresor.reportsHint')}</p>
+            <div className="grid gap-1 sm:grid-cols-2">
+              {REPORT_KEYS.map(({ key, labelKey }) => (
+                <Checkbox
+                  key={key}
+                  checked={!!reports[key]}
+                  onChange={(e) =>
+                    setReports((prev) => ({ ...prev, [key]: e.target.checked }))
+                  }
+                  label={t(labelKey)}
+                />
+              ))}
+            </div>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => setReports({ ...DEFAULT_TRESOR_REPORTS })}
+              >
+                {t('tresor.reportsAll')}
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() =>
+                  setReports({
+                    includeR1: false,
+                    includeR2: false,
+                    includeR4: false,
+                    includeR5: false,
+                    includeR6: false,
+                    includeR3Cnas: false,
+                    includeR3CnasDetail: false,
+                    includeR3CosGlobal: false,
+                    includeR3Cos: false,
+                    includeRIrg: false,
+                  })
+                }
+              >
+                {t('tresor.reportsNone')}
+              </Button>
+            </div>
+          </div>
+
+          <div className="mt-3 border-t border-desk pt-3">
+            <h3 className="mb-2 font-semibold text-ink">{t('tresor.group7Title')}</h3>
+            <Checkbox
+              checked={includeCnas14100}
+              onChange={(e) => setIncludeCnas14100(e.target.checked)}
+              label={t('tresor.cnas14100')}
+            />
+            <p className="mb-2 mt-1 text-[11px] text-ink-muted">{t('tresor.cnas14100Hint')}</p>
+            <Checkbox
+              checked={includeCnas25Sanad}
+              onChange={(e) => setIncludeCnas25Sanad(e.target.checked)}
+              label={t('tresor.cnas25Sanad')}
+            />
+            <p className="mb-2 mt-1 text-[11px] text-ink-muted">{t('tresor.cnas25SanadHint')}</p>
+            <Checkbox
+              checked={includeCnas25Bayan}
+              onChange={(e) => setIncludeCnas25Bayan(e.target.checked)}
+              label={t('tresor.cnas25Bayan')}
+            />
+            <p className="mb-2 mt-1 text-[11px] text-ink-muted">{t('tresor.cnas25BayanHint')}</p>
+            <Checkbox
+              checked={includeHawalaTable}
+              onChange={(e) => setIncludeHawalaTable(e.target.checked)}
+              label={t('tresor.hawalaTable')}
+            />
+            <p className="mt-1 text-[11px] text-ink-muted">{t('tresor.hawalaTableHint')}</p>
+            <div className="mt-2 flex flex-wrap gap-2">
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setIncludeCnas14100(true);
+                  setIncludeCnas25Sanad(true);
+                  setIncludeCnas25Bayan(true);
+                  setIncludeHawalaTable(true);
+                }}
+              >
+                {t('tresor.group7All')}
+              </Button>
+              <Button
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setIncludeCnas14100(false);
+                  setIncludeCnas25Sanad(false);
+                  setIncludeCnas25Bayan(false);
+                  setIncludeHawalaTable(false);
+                }}
+              >
+                {t('tresor.group7None')}
+              </Button>
+            </div>
+          </div>
         </section>
       </div>
+      <ConfirmDialog
+        open={confirmAutoPrint}
+        title={t('tresor.autoPrintConfirmTitle')}
+        message={
+          <span className="whitespace-pre-line">{autoPrintSummary}</span>
+        }
+        confirmLabel={t('tresor.devAutoPrintStart')}
+        cancelLabel={t('common.cancel')}
+        onCancel={() => {
+          setConfirmAutoPrint(false);
+          setMsg(t('tresor.autoPrintCancelled'));
+          setMsgTone('ok');
+        }}
+        onConfirm={() => {
+          setConfirmAutoPrint(false);
+          void autoPrintAll();
+        }}
+      />
     </PageFrame>
   );
 }

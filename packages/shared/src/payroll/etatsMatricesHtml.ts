@@ -4,6 +4,7 @@
 import type { FicheEngagementDocument, MatrixDocument } from './etatsMatrices';
 import type { DocumentLocale } from './decompteHtml';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
+import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
 
 function esc(s: string): string {
   return s
@@ -165,7 +166,7 @@ export function buildFicheEngagementHtml(
 ): string {
   const fr = locale === 'fr';
   const title = fr ? doc.title_fr : doc.title_ar;
-  const period = `${String(doc.month).padStart(2, '0')}/${doc.year}`;
+  const period = `${fr ? payrollMonthNameFr(doc.month) : payrollMonthNameAr(doc.month)} ${doc.year}`;
 
   const L = fr
     ? {

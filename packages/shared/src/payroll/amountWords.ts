@@ -26,17 +26,18 @@ const UNITS_AR = [
   'تسعة عشر',
 ];
 const TENS_AR = ['', '', 'عشرون', 'ثلاثون', 'أربعون', 'خمسون', 'ستون', 'سبعون', 'ثمانون', 'تسعون'];
+/** Standard Arabic hundreds with مئة (ست مئة), spaced for comptable print. */
 const HUNDREDS_AR = [
   '',
-  'مائة',
-  'مائتان',
-  'ثلاثمائة',
-  'أربعمائة',
-  'خمسمائة',
-  'ستمائة',
-  'سبعمائة',
-  'ثمانمائة',
-  'تسعمائة',
+  'مئة',
+  'مئتان',
+  'ثلاث مئة',
+  'أربع مئة',
+  'خمس مئة',
+  'ست مئة',
+  'سبع مئة',
+  'ثمان مئة',
+  'تسع مئة',
 ];
 
 const UNITS_FR = [
@@ -143,6 +144,13 @@ function integerFr(n: number): string {
   else if (thousands > 1) parts.push(`${underThousandFr(thousands)} mille`);
   if (rest > 0) parts.push(underThousandFr(rest));
   return parts.join(' ');
+}
+
+const EASTERN_ARABIC_DIGITS = '٠١٢٣٤٥٦٧٨٩';
+
+/** Western digits → Eastern Arabic-Indic (١٢٣). Other characters unchanged. */
+export function toArabicIndicDigits(s: string): string {
+  return s.replace(/[0-9]/g, (d) => EASTERN_ARABIC_DIGITS[Number(d)] ?? d);
 }
 
 /** Convert DA amount to words (AR or FR). */

@@ -1,11 +1,17 @@
 /**
- * R2 HTML — Mandat récap Trésorerie (wide continuous / A3 landscape hint).
+ * R2 HTML — حوالة الدفع T1:
+ * titles → (meta text | RIP/BIP+NIF table | التسمية LOLF) like R1 →
+ * net → (مستفيدين 60% | القيد الميزانياتي) → frame.
+ * No table colors.
  */
 import type { TresorRecapDocument } from './tresorMandatRecap';
-import { formatTresorProgramCodes } from '../config/tresorSettings';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
-import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
+import { pageGeometryCss } from '../print/pageGeometry';
+import {
+  lolf3TableHtml,
+  tresorRepublicHeaderHtml,
+} from './tresorFormHeaderHtml';
 
 function esc(s: string): string {
   return s
@@ -17,6 +23,7 @@ function esc(s: string): string {
 
 function fmtDa(n: number): string {
   if (!Number.isFinite(n)) return '';
+  if (n === 0) return '0,00';
   return n.toLocaleString('fr-DZ', {
     minimumFractionDigits: 2,
     maximumFractionDigits: 2,
@@ -26,76 +33,98 @@ function fmtDa(n: number): string {
 function labels(locale: DocumentLocale) {
   if (locale === 'fr') {
     return {
-      title: 'Mandat de paiement — récapitulatif Trésorerie',
-      mandatNo: 'N° mandat',
-      mandatDate: 'Date mandat',
-      printDate: 'Date impression',
-      ordonnateur: 'Code ordonnateur',
-      treasurer: 'Trésorier',
-      compte: 'Compte Trésor',
+      formTitle: 'Mandat de paiement T1 :',
+      scope: 'Dépenses imputées au budget général de l’État',
+      treasurer: 'Comptable public compétent',
+      rip: 'RIP / BIP',
       rit: 'RIT',
       nif: 'NIF',
-      program: 'Codes programme',
+      name: 'Libellé',
+      code: 'Code',
+      activityClass: 'Classification par activité',
+      ordonnateur: 'Code ordonnateur',
+      portfolio: 'Portefeuille',
+      program: 'Programme',
+      activity: 'Activité',
+      subActivity: 'Sous-activité',
+      subProgram: 'Sous-programme',
+      fiscalYear: 'Exercice',
+      mandatNo: 'N° mandat',
+      mandatDate: 'Date mandat',
+      corps: 'Corps / statut',
+      subject: 'Objet de la dépense',
       paymentMode: 'Mode de paiement',
-      subject: 'Objet',
-      beneficiaries: 'Bénéficiaires',
-      articles: 'Articles budgétaires',
-      salary: 'Salaires',
-      indemnity: 'Indemnités',
-      family: 'Allocations familiales',
+      cases: 'Nombre de cas de paiement',
+      netBlock: 'Montant net à payer (brut − retenues)',
+      netTotal: 'Montant net total à payer',
+      notes: 'Observations',
+      amount: 'Montant',
+      account: 'Compte bénéficiaire',
+      beneficiary: 'Bénéficiaires / organismes',
+      imputation: 'Imputation budgétaire',
+      totalRet: 'Total des retenues',
       gross: 'Montant brut',
-      retenues: 'Retenues',
-      ssEmp: 'SS salarié',
-      ssPat: 'SS patronal',
-      irg: 'IRG',
-      cos: 'Œuvre sociale',
-      mutuelle: 'Mutuelle',
-      other: 'Autres',
-      totalRet: 'Total retenues',
-      net: 'Net à payer',
-      netCcp: 'Net CCP',
-      netTresor: 'Net Trésor',
-      netBanks: 'Net banques',
-      stamps: 'EMISSION → LIQUIDATION → PAYÉ',
-      continuousHint:
-        'Papier continu Trésor (plus large que A4) — choisir format large / A3 paysage à l’impression.',
+      totalGeneral: 'Total général',
+      accountantFrame: 'Cadre réservé au comptable public',
+      totalPay: 'Montant total à payer',
+      reject: 'Rejet',
+      payable: 'Dépense payable',
+      accountantDed: 'Retenues du comptable public',
+      netPay: 'Montant net total à payer',
+      stopAt: 'Arrêté le mandat à',
+      payDate: 'Date de paiement',
+      ordonnateurSign: 'Ordonnateur',
     };
   }
   return {
-    title: 'حوالة الدفع — ملخص الخزينة',
-    mandatNo: 'رقم الحوالة',
-    mandatDate: 'تاريخ الحوالة',
-    printDate: 'تاريخ الطباعة',
-    ordonnateur: 'رمز الآمر بالصرف',
-    treasurer: 'أمين الخزينة',
-    compte: 'حساب الخزينة',
+    formTitle: 'حوالة الدفع T1 :',
+    scope: 'نفقات مقيدة في الميزانية العامة للدولة',
+    treasurer: 'المحاسب العمومي المختص',
+    rip: 'RIP / BIP',
     rit: 'RIT',
     nif: 'NIF',
-    program: 'رموز البرنامج',
+    name: 'التسمية',
+    code: 'الرمز',
+    activityClass: 'التصنيف حسب النشاط',
+    ordonnateur: 'رمز الآمر بالصرف',
+    portfolio: 'محفظة البرامج',
+    program: 'البرنامج',
+    activity: 'النشاط',
+    subActivity: 'النشاط الفرعي',
+    subProgram: 'البرنامج الفرعي',
+    fiscalYear: 'السنة المالية',
+    mandatNo: 'رقم الحوالة',
+    mandatDate: 'تاريخ الحوالة',
+    corps: 'سلك مناصب الشغل',
+    subject: 'موضوع النفقة',
     paymentMode: 'طريقة الدفع',
-    subject: 'الموضوع',
-    beneficiaries: 'عدد المستفيدين',
-    articles: 'بنود الميزانية',
-    salary: 'أجور',
-    indemnity: 'تعويضات',
-    family: 'منح عائلية',
-    gross: 'المبلغ الخام',
-    retenues: 'الاقتطاعات',
-    ssEmp: 'ضمان اجتماعي (أجير)',
-    ssPat: 'حصة رب العمل',
-    irg: 'ضريبة على الدخل',
-    cos: 'أعمال اجتماعية',
-    mutuelle: 'تعاضدية',
-    other: 'اقتطاعات أخرى',
-    totalRet: 'مجموع الاقتطاعات',
-    net: 'الصافي للدفع',
-    netCcp: 'صافي CCP',
-    netTresor: 'صافي الخزينة',
-    netBanks: 'صافي البنوك',
-    stamps: 'إصدار ← تصفية ← مدفوع',
-    continuousHint:
-      'ورق مستمر للخزينة (أعرض من A4) — اختر ورقاً عريضاً / A3 أفقي عند الطباعة.',
+    cases: 'عدد حالات الدفع',
+    netBlock: 'مبلغ الإجمالي للدفع (الإجمالي الخام- مجموع الإقتطاعات)',
+    netTotal: 'مبلغ صافي الإجمالي للدفع',
+    notes: 'ملاحظات',
+    amount: 'المبلغ',
+    account: 'حساب المستفيد',
+    beneficiary: 'تحديد المستفيدين أو المؤسسات',
+    imputation: 'القيد الميزانياتي',
+    totalRet: 'مجموع الإقتطاعات',
+    gross: 'الإجمالي الخام',
+    totalGeneral: 'الإجمالي العام',
+    accountantFrame: 'الاطار المخصص للمحاسب العمومي',
+    totalPay: 'المبلغ الاجمالي للدفع',
+    reject: 'الرفض',
+    payable: 'نفقة قابلة للدفع',
+    accountantDed: 'اقتطاعات المحاسب العمومي',
+    netPay: 'المبلغ الاجمالي الصافي للدفع',
+    stopAt: 'توقف الحوالة على مبلغ',
+    payDate: 'تاريخ التسديد',
+    ordonnateurSign: 'الآمر بالصرف',
   };
+}
+
+function stripZ(code: string): string {
+  const s = code.trim();
+  const t = s.replace(/^0+/, '');
+  return t || '0';
 }
 
 function docPageHtml(
@@ -106,86 +135,179 @@ function docPageHtml(
   const fr = locale === 'fr';
   const L = labels(locale);
   const m = doc.meta;
-  const republic = fr ? doc.org.republic_fr : doc.org.republic_ar;
   const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
   const office = fr ? doc.org.office_fr : doc.org.office_ar;
-  const place = fr ? doc.org.place_fr : doc.org.place_ar;
+  const direction = fr ? doc.org.direction_fr : doc.org.direction_ar;
   const treasurer = fr ? m.treasurer_fr : m.treasurer_ar;
   const subject = fr ? doc.subject_fr : doc.subject_ar;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
-  const program = formatTresorProgramCodes(m);
+  const workerKind = fr ? doc.workerKind_fr : doc.workerKind_ar;
 
-  const row = (lab: string, art: string, amt: number) =>
-    `<tr><td>${esc(lab)}</td><td class="art">${esc(art)}</td><td class="num">${esc(fmtDa(amt))}</td></tr>`;
+  const comptRows = [
+    [L.treasurer, treasurer],
+    [L.rip, m.compte_tresor],
+    [L.rit, m.rit],
+    [L.nif, (m.nif ?? '').trim()],
+  ]
+    .map(
+      ([lab, val]) =>
+        `<tr><td class="lab">${esc(lab)}</td><td>${esc(val)}</td></tr>`,
+    )
+    .join('\n');
+
+  const metaLines = [
+    [L.ordonnateur, m.ordonnateur_code],
+    [L.fiscalYear, String(doc.year)],
+    [L.mandatNo, doc.mandatNo],
+    [L.mandatDate, doc.mandatDate],
+    [L.corps, workerKind],
+    [L.subject, subject],
+    [L.paymentMode, doc.paymentMode],
+    [L.cases, String(doc.beneficiaryCount)],
+  ]
+    .map(
+      ([lab, val]) =>
+        `<div class="kv"><span class="k">${esc(lab)} :</span> <span class="v">${esc(val)}</span></div>`,
+    )
+    .join('\n');
+
+  const lolfTable = lolf3TableHtml(
+    [
+      [ministry, stripZ(m.program_portfolio), L.portfolio],
+      [direction, stripZ(m.program), L.program],
+      [office, stripZ(m.sub_program), L.subProgram],
+      ['', stripZ(m.activity), L.activity],
+      ['', stripZ(m.sub_activity), L.subActivity],
+    ],
+    locale,
+  );
+
+  const netRows = doc.netChannelLines
+    .map(
+      (line) =>
+        `<tr><td>${esc(line.label)}</td><td class="num num-imp">${esc(fmtDa(line.amount))}</td></tr>`,
+    )
+    .join('');
+
+  const articleRows = doc.budgetLines
+    .filter((line) => line.imputation.trim() !== '')
+    .map(
+      (line) =>
+        `<tr><td class="art">${esc(line.imputation)}</td><td class="num num-key">${esc(fmtDa(line.rightAmount))}</td></tr>`,
+    )
+    .join('');
+
+  const dedRows = doc.budgetLines
+    .map((line) => {
+      const ben = fr ? line.beneficiaryLabel_fr : line.beneficiaryLabel_ar;
+      return `<tr>
+      <td>${esc(ben)}</td>
+      <td class="acc">${esc(line.beneficiaryAccount)}</td>
+      <td class="num num-key">${esc(fmtDa(line.leftAmount))}</td>
+      <td class="note">${esc(line.note)}</td>
+    </tr>`;
+    })
+    .join('');
 
   return `<section class="page${pageBreak ? ' break' : ''}">
-  <header class="hdr">
-    <div class="org">
-      <div>${esc(republic)}</div>
-      <div>${esc(ministry)}</div>
-      <div>${esc(office)}</div>
-      <div class="wilaya">${esc(place)}</div>
-    </div>
-    <div class="title">${esc(L.title)}</div>
+  <header class="top">
+    ${tresorRepublicHeaderHtml(doc.org)}
+    <div class="form-id">${esc(L.formTitle)}</div>
+    <div class="scope">${esc(L.scope)}</div>
   </header>
 
-  <div class="meta">
-    <div class="box"><span class="lab">${esc(L.mandatNo)}</span><br/><strong>${esc(doc.mandatNo)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.mandatDate)}</span><br/><strong>${esc(doc.mandatDate)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.printDate)}</span><br/><strong>${esc(doc.printDate)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.ordonnateur)}</span><br/><strong>${esc(m.ordonnateur_code)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.paymentMode)}</span><br/><strong>${esc(doc.paymentMode)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.beneficiaries)}</span><br/><strong>${doc.beneficiaryCount}</strong></div>
-    <div class="box wide"><span class="lab">${esc(L.treasurer)}</span><br/><strong>${esc(treasurer)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.compte)}</span><br/><strong>${esc(m.compte_tresor)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.rit)}</span><br/><strong>${esc(m.rit)}</strong></div>
-    <div class="box"><span class="lab">${esc(L.nif)}</span><br/><strong>${esc(m.nif || '—')}</strong></div>
-    <div class="box"><span class="lab">${esc(L.program)}</span><br/><strong>${esc(program)}</strong></div>
-    <div class="box wide2"><span class="lab">${esc(L.subject)}</span><br/><strong>${esc(subject)}</strong></div>
+  <div class="hdr-row">
+    <div class="meta-kv">
+      ${metaLines}
+    </div>
+    <table class="box2">
+      <tbody>${comptRows}</tbody>
+    </table>
+    ${lolfTable}
   </div>
 
-  <div class="cols">
-    <div class="col">
-      <h2>${esc(L.articles)}</h2>
-      <table class="body">
-        <thead><tr><th></th><th>${esc(fr ? 'Article' : 'البند')}</th><th>${esc(fr ? 'Montant' : 'المبلغ')}</th></tr></thead>
+  <div class="mid-row">
+    <div class="net-block">
+      <table class="net-tbl">
+        <thead>
+          <tr>
+            <th>${esc(doc.paymentMode)}</th>
+            <th class="net-h">${esc(L.netBlock)}</th>
+          </tr>
+        </thead>
         <tbody>
-          ${row(L.salary, m.article_salary, doc.articleSalary)}
-          ${row(L.indemnity, m.article_indemnity, doc.articleIndemnity)}
-          ${row(L.family, m.article_family, doc.articleFamily)}
-          <tr class="tot"><td colspan="2">${esc(L.gross)}</td><td class="num">${esc(fmtDa(doc.gross))}</td></tr>
-        </tbody>
-      </table>
-    </div>
-    <div class="col">
-      <h2>${esc(L.retenues)}</h2>
-      <table class="body">
-        <tbody>
-          <tr><td>${esc(L.ssEmp)}</td><td class="num">${esc(fmtDa(doc.ssEmployee))}</td></tr>
-          <tr><td>${esc(L.ssPat)}</td><td class="num">${esc(fmtDa(doc.ssEmployer))}</td></tr>
-          <tr><td>${esc(L.irg)}</td><td class="num">${esc(fmtDa(doc.irg))}</td></tr>
-          <tr><td>${esc(L.cos)}</td><td class="num">${esc(fmtDa(doc.oeuvreSocial))}</td></tr>
-          <tr><td>${esc(L.mutuelle)}</td><td class="num">${esc(fmtDa(doc.mutuelle))}</td></tr>
-          <tr><td>${esc(L.other)}</td><td class="num">${esc(fmtDa(doc.otherDed))}</td></tr>
-          <tr class="tot"><td>${esc(L.totalRet)}</td><td class="num">${esc(fmtDa(doc.totalRetenues))}</td></tr>
+          ${netRows}
+          <tr class="tot">
+            <td>${esc(L.netTotal)}</td>
+            <td class="num num-imp">${esc(fmtDa(doc.net))}</td>
+          </tr>
         </tbody>
       </table>
     </div>
   </div>
 
-  <table class="body net">
-    <tbody>
-      <tr class="tot"><td>${esc(L.net)}</td><td class="num">${esc(fmtDa(doc.net))}</td></tr>
-      <tr><td>${esc(L.netCcp)}</td><td class="num">${esc(fmtDa(doc.netCcp))}</td></tr>
-      <tr><td>${esc(L.netTresor)}</td><td class="num">${esc(fmtDa(doc.netTresor))}</td></tr>
-      <tr><td>${esc(L.netBanks)}</td><td class="num">${esc(fmtDa(doc.netBanks))}</td></tr>
-    </tbody>
-  </table>
+  <div class="ded-row">
+    <table class="art-tbl">
+      <thead>
+        <tr>
+          <th>${esc(L.imputation)}</th>
+          <th>${esc(L.amount)}</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${articleRows}
+        <tr class="tot">
+          <td>${esc(L.totalGeneral)}</td>
+          <td class="num num-imp">${esc(fmtDa(doc.gross))}</td>
+        </tr>
+      </tbody>
+    </table>
+    <table class="ded">
+      <thead>
+        <tr>
+          <th>${esc(L.beneficiary)}</th>
+          <th>${esc(L.account)}</th>
+          <th>${esc(L.amount)}</th>
+          <th class="note-h"></th>
+        </tr>
+      </thead>
+      <tbody>
+        ${dedRows}
+        <tr class="tot">
+          <td colspan="2">${esc(L.totalRet)}</td>
+          <td class="num num-imp">${esc(fmtDa(doc.totalRetenues))}</td>
+          <td class="note"></td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
 
-  ${amountWordsLineHtml(fr ? 'Arrêté à la somme de' : 'وقف على مبلغ', words, fr ? 'fr' : 'ar', esc)}
-
-  <div class="stamps">${esc(L.stamps)}</div>
-  <p class="hint">${esc(L.continuousHint)}</p>
+  <div class="frame-row">
+    <div class="frame-amount">
+      ${amountWordsLineHtml(L.stopAt, words, fr ? 'fr' : 'ar', esc)}
+      <div class="pay-date">${esc(L.payDate)} : _______________</div>
+    </div>
+    <div class="frame">
+      <table class="frame-tbl">
+        <thead>
+          <tr>
+            <th colspan="2">${esc(L.accountantFrame)}</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr><td class="lab">${esc(L.totalPay)}</td><td class="val"></td></tr>
+          <tr><td class="lab">${esc(L.reject)}</td><td class="val"></td></tr>
+          <tr><td class="lab">${esc(L.payable)}</td><td class="val"></td></tr>
+          <tr><td class="lab">${esc(L.accountantDed)}</td><td class="val"></td></tr>
+          <tr><td class="lab">${esc(L.netPay)}</td><td class="val"></td></tr>
+        </tbody>
+      </table>
+      <div class="sign-row">
+        <div class="sign-ord">${esc(L.ordonnateurSign)} : _______________</div>
+        <div class="sign-acc">${esc(L.treasurer)} : _______________</div>
+      </div>
+    </div>
+  </div>
 </section>`;
 }
 
@@ -193,27 +315,191 @@ const CSS = `
 ${pageGeometryCss('a3-landscape')}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size: 9pt; color: #000; background: #fff; }
-.page { direction: rtl; padding: 4mm; }
+.page { direction: rtl; padding: 3mm 4mm; }
 .page.break { page-break-after: always; break-after: page; }
 .lang-fr .page { direction: ltr; }
-.hdr { display: grid; grid-template-columns: 1fr 1.2fr; gap: 8px; margin-bottom: 8px; }
-.hdr .org { font-weight: 700; font-size: 10pt; line-height: 1.3; }
-.hdr .wilaya { text-decoration: underline; }
-.hdr .title { font-size: 14pt; font-weight: 700; text-align: center; align-self: center; }
-.meta { display: grid; grid-template-columns: repeat(6, 1fr); gap: 0; margin-bottom: 8px; }
-.meta .box { border: 1px solid #000; margin: -1px 0 0 -1px; padding: 4px; text-align: center; min-height: 32px; font-size: 8pt; }
-.meta .box.wide { grid-column: span 2; }
-.meta .box.wide2 { grid-column: span 3; }
-.meta .lab { font-weight: 700; font-size: 7pt; }
-.cols { display: grid; grid-template-columns: 1.15fr 1fr; gap: 10px; align-items: start; }
-h2 { font-size: 10pt; margin: 4px 0 4px; }
-table.body { width: 100%; border-collapse: collapse; margin-bottom: 6px; font-size: 8.5pt; }
-table.body th, table.body td { border: 1px solid #000; padding: 3px 5px; }
-table.body .num, table.body .art { text-align: center; font-variant-numeric: tabular-nums; }
-table.body tr.tot { font-weight: 700; background: #f3f3f3; }
-table.net { max-width: 420px; margin-top: 6px; }
-.stamps { margin-top: 14px; text-align: center; font-weight: 700; letter-spacing: 0.04em; border: 2px dashed #333; padding: 10px; }
-.hint { font-size: 8pt; color: #444; margin-top: 8px; }
+.top { text-align: center; margin-bottom: 3mm; }
+.republic { font-weight: 700; font-size: calc(12pt + 4px); }
+.republic-fr { font-weight: 700; font-size: calc(9.5pt + 4px); margin-top: 1px; letter-spacing: 0.02em; }
+.form-id { font-weight: 700; font-size: 13pt; margin-top: 2px; }
+.scope { font-size: 10pt; margin-top: 2px; }
+.hdr-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 4mm;
+}
+.hdr-row .meta-kv {
+  flex: 1 1 0;
+  min-width: 0;
+}
+.hdr-row table.box2 {
+  flex: 0 0 auto;
+  width: 78mm;
+  margin-bottom: 0;
+}
+.hdr-row table.lolf3 {
+  flex: 0 0 auto;
+  width: 92mm;
+  margin-bottom: 0;
+}
+.mid-row {
+  margin-bottom: 4mm;
+}
+.mid-row .net-block { max-width: 50%; }
+.ded-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-bottom: 4mm;
+}
+.meta-kv {
+  font-size: 9pt;
+  line-height: 1.5;
+  padding: 1px 2px;
+  min-width: 0;
+}
+.meta-kv .kv { margin: 0 0 2px; }
+.meta-kv .k { font-weight: 700; }
+.meta-kv .v { font-weight: 600; }
+table.ded {
+  width: 60%;
+  flex: 0 0 60%;
+  max-width: 60%;
+  border-collapse: collapse;
+  margin-bottom: 0;
+}
+table.art-tbl {
+  width: auto;
+  flex: 1 1 0;
+  min-width: 0;
+  border-collapse: collapse;
+  margin-bottom: 0;
+}
+table.box2, table.lolf3, table.net-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 4mm;
+}
+table.box2 td, table.lolf3 td,
+table.net-tbl td, table.art-tbl td,
+table.ded td,
+table.lolf3 th, table.net-tbl th, table.art-tbl th, table.ded th {
+  border: 1px solid #000;
+  padding: 2.2mm 2mm;
+  vertical-align: middle;
+  color: #000;
+}
+table.box2 td, table.lolf3 td, table.net-tbl td, table.art-tbl td, table.ded td {
+  background: transparent;
+}
+table.box2 td.lab { font-weight: 700; width: 42%; white-space: nowrap; }
+table.lolf3 th, table.art-tbl th, table.ded th, table.net-tbl th {
+  font-weight: 700;
+  text-align: center;
+  font-size: 8.5pt;
+  background: #cfcfcf;
+  padding: 2.5mm 2mm;
+}
+table.lolf3 .c, .num {
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+.num-imp { font-weight: 700; }
+.num-key { font-weight: 600; }
+table.net-tbl th.net-h {
+  font-size: 8pt;
+  line-height: 1.35;
+  max-width: 55mm;
+}
+.art-tbl .art { font-family: Consolas, monospace; font-weight: 700; }
+.ded .acc { width: 18%; font-size: 8.5pt; word-break: break-all; }
+.ded th.note-h,
+.ded td.note {
+  width: 14%;
+  text-align: center;
+  vertical-align: middle;
+  background: #fff;
+}
+/* One continuous note column: no internal borders */
+.ded th.note-h {
+  border-bottom: none;
+  padding: 0;
+}
+.ded td.note {
+  border-top: none;
+  border-bottom: none;
+  font-size: 8.5pt;
+}
+.ded tbody tr:last-child td.note {
+  border-bottom: 1px solid #000;
+}
+tr.tot { font-weight: 700; }
+.frame-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 10px;
+  margin-top: 5mm;
+}
+.frame-amount {
+  flex: 1 1 0;
+  min-width: 0;
+  font-size: 9pt;
+}
+.frame-amount .pay-date {
+  margin-top: 8mm;
+  font-weight: 700;
+}
+.frame {
+  flex: 0 0 55%;
+  max-width: 55%;
+}
+table.frame-tbl {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+table.frame-tbl th,
+table.frame-tbl td {
+  border: 1px solid #000;
+  padding: 2.2mm 2mm;
+  vertical-align: middle;
+  color: #000;
+}
+table.frame-tbl thead th {
+  background: #cfcfcf;
+  font-weight: 700;
+  font-size: 9pt;
+  text-align: center;
+  line-height: 1.3;
+  padding: 2.5mm 2mm;
+}
+table.frame-tbl tbody td.lab {
+  width: 62%;
+  font-weight: 700;
+  font-size: 8.5pt;
+  background: #fff;
+  white-space: nowrap;
+}
+table.frame-tbl tbody td.val {
+  background: #fff;
+  min-height: 9mm;
+  height: 9mm;
+}
+.sign-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: 6mm;
+  align-items: start;
+  font-weight: 700;
+  font-size: 9pt;
+}
+.sign-ord { text-align: start; }
+.sign-acc { text-align: end; }
 ${AMOUNT_WORDS_CSS}
 `;
 
@@ -225,9 +511,7 @@ export function buildTresorMandatRecapHtml(
   const pages = list
     .map((d, i) => docPageHtml(d, locale, i < list.length - 1))
     .join('\n');
-  const title =
-    locale === 'fr' ? 'Mandat récap Trésorerie' : 'حوالة ملخص الخزينة';
-  const hint = printPaperHintHtml(locale, 'a3-landscape');
+  const title = locale === 'fr' ? 'Mandat de paiement T1' : 'حوالة الدفع T1';
   return `<!DOCTYPE html>
 <html lang="${locale}" class="${locale === 'fr' ? 'lang-fr' : 'lang-ar'}">
 <head>
@@ -236,7 +520,6 @@ export function buildTresorMandatRecapHtml(
 <style>${CSS}</style>
 </head>
 <body>
-${hint}
 ${pages}
 </body>
 </html>`;

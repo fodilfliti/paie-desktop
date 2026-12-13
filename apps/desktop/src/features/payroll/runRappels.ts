@@ -16,6 +16,7 @@ import {
   loadRendementMensuel,
   loadWorkerForCalc,
   parseDa,
+  slipAdjFromRow,
   type SlipAdj,
 } from './payrollCalc';
 import { listPayrollRuns } from './runPayrollReport';
@@ -51,6 +52,7 @@ interface SlipRow {
   mutuelle_da: number | null;
   oeuvre_social_da: number | null;
   other_deduction_da: number | null;
+  monthly_ded_prior_year_da: number | null;
 }
 
 function fail(messageKey: string, messageParams?: Record<string, string | number>): RappelsResult {
@@ -62,12 +64,7 @@ function ok(messageKey: string, messageParams?: Record<string, string | number>)
 }
 
 function adjOf(r: SlipRow): SlipAdj {
-  return {
-    absence_days: parseDa(r.absence_days),
-    mutuelle_da: parseDa(r.mutuelle_da),
-    oeuvre_social_da: parseDa(r.oeuvre_social_da),
-    other_deduction_da: parseDa(r.other_deduction_da),
-  };
+  return slipAdjFromRow(r);
 }
 
 export async function runRappels(options: RappelsOptions): Promise<RappelsResult> {
@@ -93,7 +90,8 @@ export async function runRappels(options: RappelsOptions): Promise<RappelsResult
     const slips = await queryAll<SlipRow>(
       `SELECT p.id, p.employee_id, r.year, r.month,
               e.matricule, e.last_name_ar, e.first_name_ar,
-              p.absence_days, p.mutuelle_da, p.oeuvre_social_da, p.other_deduction_da
+              p.absence_days, p.mutuelle_da, p.oeuvre_social_da, p.other_deduction_da,
+              p.monthly_ded_prior_year_da
        FROM payslips p
        JOIN payroll_runs r ON r.id = p.run_id AND r.is_deleted=0
        JOIN employees e ON e.id = p.employee_id AND e.is_deleted=0

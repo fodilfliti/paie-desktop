@@ -4,6 +4,7 @@
  * NOT monthly payslip CNAS (`cnas.ts`).
  */
 import { amountInWords } from './amountWords';
+import { payrollMonthYearAr } from './payrollMonthNames';
 import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
 import { CNAS_SS_EMPLOYER_RATE } from './cnasFr3';
 import { paymentChannelOf, type PaymentChannel } from './paymentChannel';
@@ -141,7 +142,7 @@ function buildOne(
     channel,
     year: opts.year,
     month: opts.month,
-    periodLabel: `${opts.month} ${opts.year}`,
+    periodLabel: payrollMonthYearAr(opts.month, opts.year),
     printDate: opts.printDate,
     ordonnateurCode: opts.ordonnateurCode,
     employeesLabel_ar: mix.ar,

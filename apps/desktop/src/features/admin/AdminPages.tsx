@@ -49,6 +49,7 @@ import {
   type SyncProgress,
 } from '../sync';
 import { AdminAccessPanel } from '../access';
+import { PrinterPrefsPanel } from './PrinterPrefsPanel';
 
 const ROLE_IDS = {
   admin: '11111111-1111-4111-8111-111111111101',
@@ -1069,6 +1070,7 @@ export function AdminSettingsPage() {
                 </div>
               </div>
             ) : null}
+            <PrinterPrefsPanel />
             <SyncConflictReviewPanel />
             <AdminAccessPanel />
           </div>

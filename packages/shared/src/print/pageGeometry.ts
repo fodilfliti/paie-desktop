@@ -3,6 +3,11 @@
  * Default margins 10mm. A3 landscape printable ≈ 400×277mm.
  * Mandat (حوالة): custom 320×320 landscape, margins 10/25/10/25 (FR3).
  * WebView2 may ignore @page size — print hints tell the user to pick paper.
+ *
+ * Use real `@page` margins (not body padding) so page 2+ keep a top inset.
+ * Page numbers are stamped on each `.page` via `stampPrintPageNumbers` (WebView2
+ * Print / ShowPrintUI often skip CSS `@page` margin-box `counter(page)`).
+ * Keep all margins at 10mm so list reports do not spill to an extra sheet.
  */
 
 export const PRINT_MARGIN_MM = 10;
@@ -35,6 +40,8 @@ export interface PageMarginsMm {
 }
 
 function marginsFor(kind: PrintPageKind): PageMarginsMm {
+  // Keep bottom = top (10mm). A larger bottom for page numbers steals content
+  // height and can push بيان الراتب / last boxes onto an extra blank page.
   if (kind === 'mandat-320') {
     return { top: 10, right: 25, bottom: 10, left: 25 };
   }
@@ -75,9 +82,82 @@ function marginCss(kind: PrintPageKind): string {
   return `${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm`;
 }
 
-/** `@page { size: …; margin: …; }` */
+/**
+ * Clear Chromium auto header/footer slots. Real page numbers are stamped on
+ * `.page` (see `stampPrintPageNumbers`) — margin-box counters are unreliable
+ * on WebView2 Print / ShowPrintUI.
+ */
+function pageMarginBoxesCss(): string {
+  return `
+  @top-left { content: none; }
+  @top-center { content: none; }
+  @top-right { content: none; }
+  @bottom-left { content: none; }
+  @bottom-center { content: none; }
+  @bottom-right { content: none; }`;
+}
+
+/** In-page `n / total` — reliable under WebView2 print (auto + one-by-one). */
+export const PRINT_PAGE_NUM_CSS = `
+.ojor-pn {
+  position: absolute;
+  left: 0;
+  bottom: 1mm;
+  z-index: 5;
+  font-family: Arial, "Segoe UI", Tahoma, sans-serif;
+  font-size: 8pt;
+  line-height: 1;
+  color: #333;
+  pointer-events: none;
+  user-select: none;
+}
+`.trim();
+
+/**
+ * Stamp `i / n` into each `.page` / `section.page` / `div.page`.
+ * Idempotent (`data-ojor-pn-stamped`).
+ */
+export function stampPrintPageNumbers(html: string): string {
+  if (/data-ojor-pn-stamped/i.test(html)) return html;
+
+  const pageOpen =
+    /<(section|div)\b([^>]*\bclass\s*=\s*["'][^"']*\bpage\b[^"']*["'][^>]*)>/gi;
+  const matches = html.match(pageOpen);
+  if (!matches || matches.length === 0) return html;
+
+  const total = matches.length;
+  let i = 0;
+  let out = html.replace(pageOpen, (open) => {
+    i += 1;
+    return `${open}<div class="ojor-pn" aria-hidden="true">${i} / ${total}</div>`;
+  });
+
+  const style = `<style data-ojor-pn-css>${PRINT_PAGE_NUM_CSS}</style>`;
+  if (!/data-ojor-pn-css/i.test(out)) {
+    if (/<\/head>/i.test(out)) {
+      out = out.replace(/<\/head>/i, `${style}</head>`);
+    } else if (/<body\b/i.test(out)) {
+      out = out.replace(/<body([^>]*)>/i, `<body$1>${style}`);
+    } else {
+      out = `${style}${out}`;
+    }
+  }
+
+  if (/<html\b/i.test(out)) {
+    out = out.replace(/<html\b/i, '<html data-ojor-pn-stamped');
+  } else {
+    out = `<!-- data-ojor-pn-stamped -->${out}`;
+  }
+  return out;
+}
+
+/** `@page { size: …; margin: …; …footer page n… }` — margins apply on every sheet. */
 export function pageAtRules(kind: PrintPageKind): string {
-  return `@page { size: ${pageSizeCss(kind)}; margin: ${marginCss(kind)}; }`;
+  return `@page {
+  size: ${pageSizeCss(kind)};
+  margin: ${marginCss(kind)};
+${pageMarginBoxesCss()}
+}`;
 }
 
 /**
@@ -87,6 +167,7 @@ export function pageAtRules(kind: PrintPageKind): string {
 export function pageBoxCss(kind: PrintPageKind): string {
   const { widthMm, heightMm } = printable(kind);
   return `
+${PRINT_PAGE_NUM_CSS}
 .print-hint {
   display: none;
   margin: 0 0 6mm;
@@ -116,7 +197,7 @@ export function pageBoxCss(kind: PrintPageKind): string {
   }
 }
 @media print {
-  body { background: #fff !important; padding: 0 !important; }
+  body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
   .print-hint { display: none !important; }
   .page {
     position: relative;
@@ -125,6 +206,11 @@ export function pageBoxCss(kind: PrintPageKind): string {
     margin: 0 !important;
     padding: 0 !important;
     box-shadow: none !important;
+  }
+  /* Prefer one sheet per .page section; lists still chunk in JS (15/page). */
+  .page.break {
+    break-after: page;
+    page-break-after: always;
   }
 }
 `.trim();

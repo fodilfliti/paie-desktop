@@ -3,14 +3,21 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
+import ExcelJS from 'exceljs';
 import {
   buildDeclaration301Document,
   buildDeclaration301Excel,
 } from './declaration301bis';
-import { buildDeclarationG50Document, buildDeclarationG50Excel } from './declarationG50';
+import { buildDeclarationG50Document } from './declarationG50';
+import {
+  buildDeclarationG50Excel,
+  readG50ExcelCell,
+} from './declarationG50Excel';
+import { G50A_EXCEL_CELLS, G50A_EXCEL_SHEET } from './declarationG50ExcelMap';
 import { buildDeclarationDasDocument, buildDeclarationDasExcel } from './declarationDas';
 import { buildDeclaration301Html } from './declaration301bisHtml';
 import { buildDeclarationG50Html } from './declarationG50Html';
+import { buildG50aTemplateWorkbook } from './declarationG50ExcelTemplate';
 
 describe('declaration301bis', () => {
   it('returns null for empty', () => {
@@ -55,21 +62,72 @@ describe('declaration301bis', () => {
 });
 
 describe('declarationG50', () => {
-  it('IRG total matches 301-style inputs', () => {
+  it('IRG total matches 301-style inputs; overlay HTML uses GN50A template', async () => {
     const g50 = buildDeclarationG50Document({
       year: 2026,
-      month: 7,
+      month: 8,
       headcount: 2,
-      totalBase: 18000,
-      totalIrg: 800,
+      totalBase: 4924672.25,
+      totalIrg: 643272,
       totalSs: 1620,
       ordonnateurCode: '107413',
+      nif: '13018193032',
+      printDate: '02/08/2026',
     });
     assert.ok(g50);
-    assert.equal(g50!.totalIrg, 800);
-    const xls = buildDeclarationG50Excel(g50!);
-    assert.match(xls.filename, /G50_IRG/);
-    assert.match(buildDeclarationG50Html(g50!, 'fr'), /G50/);
+    assert.equal(g50!.totalIrg, 643272);
+    assert.equal(g50!.monthNameFr, 'août');
+    const html = buildDeclarationG50Html(g50!, 'fr');
+    assert.match(html, /g50-page/);
+    assert.match(html, /g50-table/);
+    assert.match(html, /TABLE 1/);
+    assert.match(html, /TABLE 3/);
+    assert.match(html, /TABLE 4/);
+    assert.match(html, /643[\s\u00a0]?272,00/);
+    assert.match(html, /4[\s\u00a0]?924[\s\u00a0]?672,25/);
+    assert.match(html, /Août|août/i);
+    assert.match(html, /13018193032|1 3 0 1 8/);
+
+    const xlsx = await buildDeclarationG50Excel(g50!);
+    assert.match(xlsx.filename, /G50A_IRG.*\.xlsx$/);
+    assert.equal(xlsx.buffer[0], 0x50);
+    assert.equal(xlsx.buffer[1], 0x4b);
+
+    const e1l20Base = await readG50ExcelCell(xlsx.buffer, G50A_EXCEL_CELLS.e1l20Base);
+    const e1l20Amount = await readG50ExcelCell(xlsx.buffer, G50A_EXCEL_CELLS.e1l20Amount);
+    const recap = await readG50ExcelCell(xlsx.buffer, G50A_EXCEL_CELLS.recap4_1);
+    const total = await readG50ExcelCell(xlsx.buffer, G50A_EXCEL_CELLS.montantTotal);
+    assert.equal(e1l20Base, 4924672.25);
+    assert.equal(e1l20Amount, 643272);
+    assert.equal(recap, 643272);
+    assert.equal(total, 643272);
+
+    const wb = new ExcelJS.Workbook();
+    await wb.xlsx.load(Buffer.from(xlsx.buffer));
+    const ws = wb.getWorksheet(G50A_EXCEL_SHEET);
+    assert.ok(ws);
+    const sheetText = JSON.stringify(ws.getSheetValues());
+    assert.match(sheetText, /E 1 L 20/);
+    assert.match(sheetText, /C 1 A 12/);
+    assert.match(sheetText, /C 1 C 10/);
+    assert.match(sheetText, /C\/201001\/L2/);
+    assert.match(sheetText, /MONTANT TOTAL A PAYER/);
+    assert.doesNotMatch(sheetText, /E 1 L 30/);
+    assert.doesNotMatch(sheetText, /C 1 A 11/);
+  });
+
+  it('G50A template is landscape with G50A articles only', async () => {
+    const wb = buildG50aTemplateWorkbook();
+    const ws = wb.getWorksheet(G50A_EXCEL_SHEET);
+    assert.ok(ws);
+    assert.equal(ws.pageSetup.orientation, 'landscape');
+    const titleCell = String(ws.getCell('F2').value ?? '');
+    assert.match(titleCell, /Série G\. N° 50 A \(2001\)/);
+    const text = JSON.stringify(ws.getSheetValues());
+    assert.match(text, /TABLE 1 — TAP/);
+    assert.match(text, /TABLE 3 — Versement forfaitaire/);
+    assert.match(text, /TABLE 4 — Retenues/);
+    assert.doesNotMatch(text, /E 1 L 30/);
   });
 });
 

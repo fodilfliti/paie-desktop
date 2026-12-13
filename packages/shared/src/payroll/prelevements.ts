@@ -3,6 +3,7 @@
  * Simple named list of œuvre sociale amounts (distinct from formal COS titre).
  */
 import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
+import { payrollMonthNameAr } from './payrollMonthNames';
 
 export interface PrelevementsRowInput {
   matricule: string;
@@ -85,7 +86,7 @@ export function buildPrelevementsDocument(opts: {
     year: opts.year,
     month: opts.month,
     periodLabel:
-      opts.periodLabel ?? `${String(opts.month).padStart(2, '0')}/${opts.year}`,
+      opts.periodLabel ?? `${payrollMonthNameAr(opts.month)} ${opts.year}`,
     org,
     rows,
     total,

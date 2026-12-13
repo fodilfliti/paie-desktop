@@ -27,6 +27,7 @@ import {
   loadRendementMensuel,
   loadWorkerForCalc,
   parseDa,
+  slipAdjFromRow,
   type SlipAdj,
 } from './payrollCalc';
 import { listPayrollRuns } from './runPayrollReport';
@@ -70,16 +71,11 @@ function ok(messageKey: string, messageParams?: Record<string, string | number>)
 
 async function loadAdj(payslipId: string): Promise<SlipAdj> {
   const adjRows = await queryAll<SlipAdj & Record<string, unknown>>(
-    `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da
+    `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da, monthly_ded_prior_year_da
      FROM payslips WHERE id=? AND is_deleted=0 LIMIT 1`,
     [payslipId],
   );
-  return {
-    absence_days: parseDa(adjRows[0]?.absence_days),
-    mutuelle_da: parseDa(adjRows[0]?.mutuelle_da),
-    oeuvre_social_da: parseDa(adjRows[0]?.oeuvre_social_da),
-    other_deduction_da: parseDa(adjRows[0]?.other_deduction_da),
-  };
+  return slipAdjFromRow(adjRows[0]);
 }
 
 async function loadSlipsForMonth(year: number, month: number): Promise<SlipRow[]> {

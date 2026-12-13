@@ -6,6 +6,7 @@ import { settlementIrgLabels } from './settlementIrg';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
+import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
 
 function esc(s: string): string {
   return s
@@ -37,7 +38,7 @@ function docPageHtml(
   const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
   const mode = fr ? doc.paymentMode_fr : doc.paymentMode_ar;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
-  const period = `${String(doc.month).padStart(2, '0')}/${doc.year}`;
+  const period = `${locale === 'fr' ? payrollMonthNameFr(doc.month) : payrollMonthNameAr(doc.month)} ${doc.year}`;
 
   return `<section class="page${pageBreak ? ' break' : ''}">
   <header class="hdr">

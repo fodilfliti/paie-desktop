@@ -19,10 +19,13 @@ export function normalizeBankLookupKey(raw: string | null | undefined): string {
     .toUpperCase();
 }
 
-/** Normalize Arabic abr keys: collapse spaces, keep Arabic case as-is after trim. */
+/** Normalize Arabic abr keys: collapse spaces/dots, keep Arabic as-is after trim. */
 export function normalizeBankAbrArKey(raw: string | null | undefined): string {
   if (raw == null) return '';
-  return String(raw).trim().replace(/\s+/g, ' ');
+  return String(raw)
+    .trim()
+    .replace(/[.\u06D4·•]+/g, ' ')
+    .replace(/\s+/g, ' ');
 }
 
 export function buildBankResolvers(banks: BankResolveRow[]): {

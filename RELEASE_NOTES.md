@@ -1,5 +1,13 @@
 # OjorDesk release notes
 
+## Docs — 2026-08-16 (TX4 + TX1 + TX2 + TX3 + TX5)
+
+- **TX4:** Excel T1 defaults `11110/11100`, `12110/12100`, COS/other articles, CNASAT/IRG accounts. Persisted **رقم الحوالة** next-counter (year-scoped, sequential). Migration `020_tresor_tx4_codes_hawala`.
+- **TX1:** Dossier R2 print is now **حوالة الدفع T1** layout (LOLF header, dual amount columns retenues/imputation, accountant frame).
+- **TX2:** R1 **بيان الراتب** aligned to PAYMENT 2026 QRP — dual **اقتطاعات الشهرية** (سنة سابقة / سنة جارية), QRP headers, removed FR3 31.11/31.12.
+- **TX3:** Standalone prints — **بيان بالتحويل**, **SOSIAL** (TIT / TIT BANK / CONTRA), **مساهمة ضمان 25%** multi-hawala (child + parent numbers). Payroll print menu; advances Admin hawala counter.
+- **TX5:** Dev-only QRP/Excel inventory scripts + golden fixtures (`_analysis/tools`, `__fixtures__`). **No auto layout updater.**
+
 ## Docs — 2026-08-04 (EFF)
 
 - **État des effectifs (epic EFF):** under **الرواتب → الحالات المصفوفة**, kind **تعداد الموظفين** — headcount by grade × مرسم/متعاقد for a payroll month, with LOLF/chapitre from Admin Trésor.

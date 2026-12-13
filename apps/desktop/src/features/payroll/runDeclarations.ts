@@ -11,9 +11,10 @@ import {
 } from '@paie/shared';
 import { queryAll } from '../../db/client';
 import type { DocumentLocale } from '../../types/printTemplate';
-import { saveBankExportFile } from '../export/saveTextFile';
+import { saveBankExportBinary, saveBankExportFile } from '../export/saveTextFile';
 import { loadBankAsciiConfig } from '../export/loadBankAsciiConfig';
 import { loadOrgHeader } from '../print/loadOrgHeader';
+import { loadTresorMeta } from '../print/loadTresorMeta';
 import {
   openDeclaration301Print,
   openDeclarationDasPrint,
@@ -25,6 +26,7 @@ import {
   loadRendementMensuel,
   loadWorkerForCalc,
   parseDa,
+  slipAdjFromRow,
   type SlipAdj,
 } from './payrollCalc';
 import { listPayrollRuns } from './runPayrollReport';
@@ -41,6 +43,9 @@ export interface DeclarationRunOptions {
   /** Required for 301bis / g50 */
   month?: number;
   locale: DocumentLocale;
+  quittanceNo?: string;
+  paymentMode?: string;
+  workerType?: string;
 }
 
 export interface DeclarationRunResult {
@@ -77,16 +82,11 @@ function isContractuel(slip: SlipRow): boolean {
 
 async function loadAdj(payslipId: string): Promise<SlipAdj> {
   const adjRows = await queryAll<SlipAdj & Record<string, unknown>>(
-    `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da
+    `SELECT absence_days, mutuelle_da, oeuvre_social_da, other_deduction_da, monthly_ded_prior_year_da
      FROM payslips WHERE id=? AND is_deleted=0 LIMIT 1`,
     [payslipId],
   );
-  return {
-    absence_days: parseDa(adjRows[0]?.absence_days),
-    mutuelle_da: parseDa(adjRows[0]?.mutuelle_da),
-    oeuvre_social_da: parseDa(adjRows[0]?.oeuvre_social_da),
-    other_deduction_da: parseDa(adjRows[0]?.other_deduction_da),
-  };
+  return slipAdjFromRow(adjRows[0]);
 }
 
 async function loadSlipsForMonth(year: number, month: number): Promise<SlipRow[]> {
@@ -180,6 +180,7 @@ export async function runDeclaration(
   savePrintLocale(options.locale);
   const org = await loadOrgHeader();
   const bankCfg = await loadBankAsciiConfig();
+  const tresorMeta = await loadTresorMeta();
   const ordonnateurCode = bankCfg.ordonnateurCode || '107413';
 
   if (options.kind === 'das') {
@@ -265,11 +266,15 @@ export async function runDeclaration(
     totalBase,
     totalIrg,
     totalSs,
+    nif: tresorMeta.nif,
+    quittanceNo: options.quittanceNo,
+    paymentMode: options.paymentMode,
+    workerType: options.workerType,
   });
   if (!doc) return fail('decl.noData');
   if (options.output === 'excel') {
-    const file = buildDeclarationG50Excel(doc);
-    if (!(await saveBankExportFile(file.filename, file.text, 'excel'))) {
+    const file = await buildDeclarationG50Excel(doc);
+    if (!(await saveBankExportBinary(file.filename, file.buffer))) {
       return fail('decl.exportCancelled');
     }
     return ok('decl.excelOk', { count: doc.headcount });

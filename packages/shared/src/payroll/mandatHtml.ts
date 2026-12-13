@@ -6,6 +6,7 @@ import { MANDAT_AR, mandatLabels } from './mandatFr3';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
+import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
 
 function esc(s: string): string {
   return s
@@ -40,11 +41,12 @@ function docPageHtml(doc: MandatDocument, locale: DocumentLocale, pageBreak: boo
   const isPri = doc.variant === 'pri';
   const isDec = doc.variant === 'dec';
   const q = doc.quarter ?? doc.month;
+  const mName = fr ? payrollMonthNameFr(doc.month) : payrollMonthNameAr(doc.month);
   const refsLabel = isPri
     ? `${L.salaryQuarter} ${q}/${doc.year}`
     : isDec
-      ? `${L.salaryDec} ${doc.month}/${doc.year}`
-      : `${L.salaryMonth} ${doc.month}/${doc.year}`;
+      ? `${L.salaryDec} ${mName} ${doc.year}`
+      : `${L.salaryMonth} ${mName} ${doc.year}`;
   const chapterValue =
     isPri || doc.channel === 'BANKS' ? L.chapitreMultiple : '';
 
@@ -244,8 +246,7 @@ table.body th {
   font-weight: 700;
   text-align: center;
 }
-table.body td.num { text-align: left; font-variant-numeric: tabular-nums; }
-.lang-fr table.body td.num { text-align: right; }
+table.body td.num { text-align: center; font-variant-numeric: tabular-nums; }
 table.body td.bank { text-align: center; font-weight: 700; }
 table.body td.refs { text-align: center; font-size: 9pt; }
 table.body td.empty { text-align: center; color: #666; }
@@ -277,8 +278,7 @@ table.chap td.code, table.ded td.code {
   font-size: 7.5pt;
   white-space: nowrap;
 }
-td.num { text-align: left; font-variant-numeric: tabular-nums; }
-.lang-fr td.num { text-align: right; }
+td.num { text-align: center; font-variant-numeric: tabular-nums; }
 tr.tot td { font-weight: 700; border-top: 1px solid #000; }
 .foot-mid .line { margin: 6px 0; font-size: 9pt; font-weight: 700; text-align: right; }
 .lang-fr .foot-mid .line { text-align: left; }

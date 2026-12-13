@@ -51,3 +51,6 @@ coverage/
 
 # Codebase-memory graph artifact (local index; optional commit)
 .codebase-memory/
+
+__pycache__/
+*.pyc

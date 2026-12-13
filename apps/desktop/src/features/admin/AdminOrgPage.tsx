@@ -48,6 +48,36 @@ const ORG_FIELD_PAIRS: {
   { ar: ORG_SETTING_KEYS.placeAr, fr: ORG_SETTING_KEYS.placeFr, labelKey: 'admin.orgPlace' },
 ];
 
+const G50_FIELDS: {
+  key: OrgSettingKey;
+  label: string;
+  dir?: 'rtl' | 'ltr';
+}[] = [
+  { key: ORG_SETTING_KEYS.g50InspectionFr, label: 'Inspection (G50)', dir: 'ltr' },
+  { key: ORG_SETTING_KEYS.g50RecetteFr, label: 'Recette (G50)', dir: 'ltr' },
+  { key: ORG_SETTING_KEYS.g50ActivityAr, label: 'النشاط / Activité (G50)', dir: 'rtl' },
+  { key: ORG_SETTING_KEYS.g50AddressAr, label: 'العنوان / Adresse (G50)', dir: 'rtl' },
+  { key: ORG_SETTING_KEYS.g50Nif, label: 'NIF (G50)', dir: 'ltr' },
+  { key: ORG_SETTING_KEYS.g50Article, label: 'Article d\'imposition (G50)', dir: 'ltr' },
+  { key: ORG_SETTING_KEYS.g50CodeActivity, label: 'Code activité (G50)', dir: 'ltr' },
+];
+
+const LOLF_FIELDS: {
+  key: TresorSettingKey;
+  label: string;
+  dir?: 'rtl' | 'ltr';
+}[] = [
+  { key: TRESOR_SETTING_KEYS.programPortfolio, label: 'رمز محفظة البرامج / Code portefeuille', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.program, label: 'رمز البرنامج / Code programme', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.subProgram, label: 'رمز البرنامج الفرعي / Code sous-programme', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.subProgramLabelAr, label: 'تسمية البرنامج الفرعي / Libellé sous-programme AR', dir: 'rtl' },
+  { key: TRESOR_SETTING_KEYS.subProgramLabelFr, label: 'Libellé sous-programme FR', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.activity, label: 'رمز النشاط / Code activité', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.activityLabelAr, label: 'تسمية النشاط / Libellé activité AR', dir: 'rtl' },
+  { key: TRESOR_SETTING_KEYS.activityLabelFr, label: 'Libellé activité FR', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.subActivity, label: 'رمز النشاط الفرعي / Code sous-activité', dir: 'ltr' },
+];
+
 const TRESOR_FIELDS: {
   key: TresorSettingKey | 'export.ordonnateur_code';
   labelKey: string;
@@ -59,17 +89,28 @@ const TRESOR_FIELDS: {
   { key: TRESOR_SETTING_KEYS.rit, labelKey: 'admin.tresorRit', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.nif, labelKey: 'admin.tresorNif', dir: 'ltr' },
   { key: 'export.ordonnateur_code', labelKey: 'admin.tresorOrdonnateur', dir: 'ltr' },
-  { key: TRESOR_SETTING_KEYS.programPortfolio, labelKey: 'admin.tresorProgPortfolio', dir: 'ltr' },
-  { key: TRESOR_SETTING_KEYS.program, labelKey: 'admin.tresorProgram', dir: 'ltr' },
-  { key: TRESOR_SETTING_KEYS.subProgram, labelKey: 'admin.tresorSubProgram', dir: 'ltr' },
-  { key: TRESOR_SETTING_KEYS.activity, labelKey: 'admin.tresorActivity', dir: 'ltr' },
-  { key: TRESOR_SETTING_KEYS.subActivity, labelKey: 'admin.tresorSubActivity', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.cosAccount, labelKey: 'admin.tresorCosAccount', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.cosCommitteeAr, labelKey: 'admin.tresorCosCommitteeAr', dir: 'rtl' },
+  { key: TRESOR_SETTING_KEYS.cosCommitteeFr, labelKey: 'admin.tresorCosCommitteeFr', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.cnasAccount, labelKey: 'admin.tresorCnasAccount', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.cnasBeneficiaryAccount, labelKey: 'admin.tresorCnasBenefAccount', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.irgBeneficiaryAccount, labelKey: 'admin.tresorIrgBenefAccount', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.accountSs, labelKey: 'admin.tresorAccountSs', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.accountMonthlyPrior, labelKey: 'admin.tresorAccountMonthlyPrior', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.accountMonthlyCurrent, labelKey: 'admin.tresorAccountMonthlyCurrent', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.accountIrg, labelKey: 'admin.tresorAccountIrg', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.articleSalary, labelKey: 'admin.tresorArtSalary', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.articleIndemnity, labelKey: 'admin.tresorArtIndemnity', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.articleSalaryContractuel, labelKey: 'admin.tresorArtSalaryCont', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.articleIndemnityContractuel, labelKey: 'admin.tresorArtIndemnityCont', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.articleFamily, labelKey: 'admin.tresorArtFamily', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.articleCos, labelKey: 'admin.tresorArtCos', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.articleOther, labelKey: 'admin.tresorArtOther', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.articleSs, labelKey: 'admin.tresorArtSs', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.chapitre, labelKey: 'admin.tresorChapitre', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.hawalaNext, labelKey: 'admin.tresorHawalaNext', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.hawalaYear, labelKey: 'admin.tresorHawalaYear', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.hawalaAutoIncrement, labelKey: 'admin.tresorHawalaAutoInc', dir: 'ltr' },
 ];
 
 async function upsertSetting(key: string, value: string) {
@@ -225,6 +266,48 @@ export function AdminOrgPage() {
                   />
                 </label>
               </div>
+            ))}
+          </div>
+        </section>
+
+        <section className="mb-3 max-w-3xl border border-desk p-3">
+          <h2 className="mb-0.5 text-sm font-semibold text-ink">G50 — Données d'inspection</h2>
+          <p className="mb-3 text-[11px] text-ink-muted">Inspection, recette, NIF et activité utilisés dans la déclaration G50.</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {G50_FIELDS.map((field) => (
+              <label
+                key={field.key}
+                className="flex min-w-0 flex-col gap-0.5 text-xs text-ink-secondary"
+              >
+                <span className="font-medium leading-tight text-ink">{field.label}</span>
+                <input
+                  className="desk-control py-1.5"
+                  dir={field.dir ?? 'ltr'}
+                  value={orgDraft[field.key] ?? ''}
+                  onChange={(e) => setOrgField(field.key, e.target.value)}
+                />
+              </label>
+            ))}
+          </div>
+        </section>
+
+        <section className="mb-3 max-w-3xl border border-desk p-3">
+          <h2 className="mb-0.5 text-sm font-semibold text-ink">التصنيف حسب النشاط — Classification budgétaire (LOLF)</h2>
+          <p className="mb-3 text-[11px] text-ink-muted">محفظة البرامج، البرنامج، البرنامج الفرعي، النشاط، النشاط الفرعي — تظهر في كل التقارير</p>
+          <div className="grid gap-2 sm:grid-cols-2">
+            {LOLF_FIELDS.map((field) => (
+              <label
+                key={field.key}
+                className="flex min-w-0 flex-col gap-0.5 text-xs text-ink-secondary"
+              >
+                <span className="font-medium leading-tight text-ink">{field.label}</span>
+                <input
+                  className="desk-control py-1.5"
+                  dir={field.dir ?? 'ltr'}
+                  value={tresorDraft[field.key] ?? ''}
+                  onChange={(e) => setTresorField(field.key, e.target.value)}
+                />
+              </label>
             ))}
           </div>
         </section>

@@ -18,6 +18,13 @@ export const ORG_SETTING_KEYS = {
   officeSecondaryFr: 'org.office_secondary_fr',
   placeAr: 'org.place_ar',
   placeFr: 'org.place_fr',
+  g50InspectionFr: 'org.g50_inspection_fr',
+  g50RecetteFr: 'org.g50_recette_fr',
+  g50ActivityAr: 'org.g50_activity_ar',
+  g50AddressAr: 'org.g50_address_ar',
+  g50Nif: 'org.g50_nif',
+  g50Article: 'org.g50_article',
+  g50CodeActivity: 'org.g50_code_activity',
 } as const;
 
 export type OrgSettingKey = (typeof ORG_SETTING_KEYS)[keyof typeof ORG_SETTING_KEYS];
@@ -38,6 +45,13 @@ export interface OrgHeader {
   office_fr: string;
   office_secondary_fr: string;
   place_fr: string;
+  g50_inspection_fr: string;
+  g50_recette_fr: string;
+  g50_activity_ar: string;
+  g50_address_ar: string;
+  g50_nif: string;
+  g50_article: string;
+  g50_code_activity: string;
 }
 
 /** DTN Tlemcen defaults (AR from fr3; FR as operational French headers). */
@@ -54,6 +68,13 @@ export const DEFAULT_ORG_HEADER: OrgHeader = {
   office_fr: BULLETIN_FR.office,
   office_secondary_fr: BULLETIN_FR.officeSecondary,
   place_fr: 'Tlemcen',
+  g50_inspection_fr: 'Abou Tachfine',
+  g50_recette_fr: 'Abou Tachfine',
+  g50_activity_ar: 'ادارية',
+  g50_address_ar: 'حي باستور - مقر الولاية',
+  g50_nif: '13018193032',
+  g50_article: '',
+  g50_code_activity: '',
 };
 
 const KEY_TO_FIELD: Record<OrgSettingKey, keyof OrgHeader> = {
@@ -69,9 +90,19 @@ const KEY_TO_FIELD: Record<OrgSettingKey, keyof OrgHeader> = {
   [ORG_SETTING_KEYS.officeSecondaryFr]: 'office_secondary_fr',
   [ORG_SETTING_KEYS.placeAr]: 'place_ar',
   [ORG_SETTING_KEYS.placeFr]: 'place_fr',
+  [ORG_SETTING_KEYS.g50InspectionFr]: 'g50_inspection_fr',
+  [ORG_SETTING_KEYS.g50RecetteFr]: 'g50_recette_fr',
+  [ORG_SETTING_KEYS.g50ActivityAr]: 'g50_activity_ar',
+  [ORG_SETTING_KEYS.g50AddressAr]: 'g50_address_ar',
+  [ORG_SETTING_KEYS.g50Nif]: 'g50_nif',
+  [ORG_SETTING_KEYS.g50Article]: 'g50_article',
+  [ORG_SETTING_KEYS.g50CodeActivity]: 'g50_code_activity',
 };
 
-/** Merge app_settings key→value map over defaults (empty strings ignored). */
+/** Leftover demo seeds must not appear on Trésor / payroll print headers. */
+const DEMO_ORG_VALUE = /تجريبي|d[eé]mo|pr[eé]sentation|test\b/i;
+
+/** Merge app_settings key→value map over defaults (empty / demo strings ignored). */
 export function resolveOrgHeader(
   map: Record<string, string | null | undefined> = {},
 ): OrgHeader {
@@ -80,7 +111,7 @@ export function resolveOrgHeader(
     const raw = map[key];
     if (raw == null) continue;
     const v = String(raw).trim();
-    if (!v) continue;
+    if (!v || DEMO_ORG_VALUE.test(v)) continue;
     out[KEY_TO_FIELD[key]] = v;
   }
   return out;
@@ -102,6 +133,13 @@ export function orgHeaderDefaultsAsMap(): Record<OrgSettingKey, string> {
     [ORG_SETTING_KEYS.officeSecondaryFr]: h.office_secondary_fr,
     [ORG_SETTING_KEYS.placeAr]: h.place_ar,
     [ORG_SETTING_KEYS.placeFr]: h.place_fr,
+    [ORG_SETTING_KEYS.g50InspectionFr]: h.g50_inspection_fr,
+    [ORG_SETTING_KEYS.g50RecetteFr]: h.g50_recette_fr,
+    [ORG_SETTING_KEYS.g50ActivityAr]: h.g50_activity_ar,
+    [ORG_SETTING_KEYS.g50AddressAr]: h.g50_address_ar,
+    [ORG_SETTING_KEYS.g50Nif]: h.g50_nif,
+    [ORG_SETTING_KEYS.g50Article]: h.g50_article,
+    [ORG_SETTING_KEYS.g50CodeActivity]: h.g50_code_activity,
   };
 }
 
@@ -119,5 +157,12 @@ export function orgHeaderToSettingsMap(h: OrgHeader): Record<OrgSettingKey, stri
     [ORG_SETTING_KEYS.officeSecondaryFr]: h.office_secondary_fr,
     [ORG_SETTING_KEYS.placeAr]: h.place_ar,
     [ORG_SETTING_KEYS.placeFr]: h.place_fr,
+    [ORG_SETTING_KEYS.g50InspectionFr]: h.g50_inspection_fr,
+    [ORG_SETTING_KEYS.g50RecetteFr]: h.g50_recette_fr,
+    [ORG_SETTING_KEYS.g50ActivityAr]: h.g50_activity_ar,
+    [ORG_SETTING_KEYS.g50AddressAr]: h.g50_address_ar,
+    [ORG_SETTING_KEYS.g50Nif]: h.g50_nif,
+    [ORG_SETTING_KEYS.g50Article]: h.g50_article,
+    [ORG_SETTING_KEYS.g50CodeActivity]: h.g50_code_activity,
   };
 }

@@ -36,12 +36,66 @@ export const MAJORATION_MAX_CHILDREN = 3;
  * Divorced / widowed / single → no spouse SU (children AF still paid).
  */
 export function isMarriedForAllowances(maritalStatus: string | null | undefined): boolean {
-  if (!maritalStatus) return false;
-  const s = maritalStatus.trim().toLowerCase();
-  if (s === 'm' || s === '1' || s === 'married') return true;
-  if (s.includes('mari')) return true; // marié / mariée
-  if (s.includes('متزوج') || s.includes('متزوّج')) return true;
-  return false;
+  return normalizeMaritalStatus(maritalStatus) === 'متزوج';
+}
+
+/**
+ * Canonical values stored / shown in the personnel form.
+ * Paradox often uses M/C; UI options are Arabic.
+ */
+export type CanonicalMaritalStatus = 'أعزب' | 'متزوج' | 'مطلق' | 'أرمل';
+
+export function normalizeMaritalStatus(
+  maritalStatus: string | null | undefined,
+): CanonicalMaritalStatus | null {
+  if (!maritalStatus) return null;
+  const raw = maritalStatus.trim();
+  if (!raw) return null;
+  const s = raw.toLowerCase();
+
+  if (
+    raw === 'متزوج' ||
+    raw === 'متزوجة' ||
+    raw === 'متزوّج' ||
+    raw === 'متزوّجة' ||
+    s === 'm' ||
+    s === '1' ||
+    s === 'married' ||
+    s.includes('mari')
+  ) {
+    return 'متزوج';
+  }
+  if (
+    raw === 'مطلق' ||
+    raw === 'مطلقة' ||
+    s === 'd' ||
+    s.includes('divor')
+  ) {
+    return 'مطلق';
+  }
+  if (
+    raw === 'أرمل' ||
+    raw === 'أرملة' ||
+    s === 'v' ||
+    s === 'w' ||
+    s.includes('veuf') ||
+    s.includes('veuv') ||
+    s.includes('widow')
+  ) {
+    return 'أرمل';
+  }
+  if (
+    raw === 'أعزب' ||
+    raw === 'عزباء' ||
+    s === 'c' ||
+    s === '0' ||
+    s === 'single' ||
+    s.includes('célib') ||
+    s.includes('celib')
+  ) {
+    return 'أعزب';
+  }
+  return null;
 }
 
 /**
@@ -49,12 +103,7 @@ export function isMarriedForAllowances(maritalStatus: string | null | undefined)
  * Divorced / widowed / married with children over 10 still get majoration.
  */
 export function isSingleForAllowances(maritalStatus: string | null | undefined): boolean {
-  if (!maritalStatus) return false;
-  const s = maritalStatus.trim().toLowerCase();
-  if (s === 'c' || s === '0' || s === 'single') return true;
-  if (s.includes('célib') || s.includes('celib')) return true;
-  if (s.includes('أعزب') || s.includes('عزباء')) return true;
-  return false;
+  return normalizeMaritalStatus(maritalStatus) === 'أعزب';
 }
 
 /** Eligible for child majoration (>10): anyone who is not explicitly single. */
@@ -85,7 +134,8 @@ export function calculateMajoration(opts: {
   if (opts.single) return 0;
   // paie_new: 0 children + unemployed spouse → majoration = 0
   if (opts.childrenCount === 0 && opts.spouseUnemployed) return 0;
-  const n = Math.min(Math.max(0, opts.childrenOver10), MAJORATION_MAX_CHILDREN);
+  const over10 = Math.max(0, Number(opts.childrenOver10 ?? 0) || 0);
+  const n = Math.min(over10, MAJORATION_MAX_CHILDREN);
   return roundToCents(n * MAJORATION_PER_CHILD_OVER_10);
 }
 
@@ -144,6 +194,11 @@ export function calculatePrimePoste(
 /** Round to nearest integer DA (legacy RoundTo(..., 0)). */
 export function roundDa(n: number): number {
   return Math.round(n);
+}
+
+/** Round to 0.01 DA (centimes). */
+export function roundToCents(n: number): number {
+  return Math.round(n * 100) / 100;
 }
 
 /** Floor imposable to tens (legacy Trunc(imposable/10)*10). */
@@ -313,10 +368,11 @@ export function calculateIndemnities(input: IndemnityInput): IndemnityResult {
     };
   }
 
-  // contractuel — grade-specific rates + IFC
+  // contractuel — ISAA 10% (Paradox NUISANCE field) + grade-specific + IFC
   const rates = contractuelRatesForGrade(input.gradeLabel);
   return {
     ...empty,
+    isaa: roundToCents(sp * 0.1),
     ira: roundToCents(sp * rates.ira),
     nuisance: roundToCents(sp * rates.nuisance),
     ifs: roundToCents(sp * rates.ifs),
@@ -328,6 +384,8 @@ export interface PayslipCalcInput {
   pointCategorie: number;
   pointEchelon: number;
   valeurPoint?: number;
+  /** Override point value for IEP only (contractuel Paradox = 18). */
+  valeurPointIep?: number;
   filiere: Filiere;
   categoryNo: number;
   childrenCount: number;
@@ -386,8 +444,9 @@ export function calculateAbsenceDeduction(
 
 export function calculatePayslipReference(input: PayslipCalcInput): PayslipCalcResult {
   const valeur = input.valeurPoint ?? POINT_VALUE_DA;
+  const valeurIep = input.valeurPointIep ?? valeur;
   const sb = calculateSalaireBase(input.pointCategorie, valeur);
-  const iep = calculateIep(input.pointEchelon, valeur);
+  const iep = calculateIep(input.pointEchelon, valeurIep);
   const salairePrincipal = roundToCents(sb + iep);
   const indemnities = calculateIndemnities({
     filiere: input.filiere,
@@ -461,6 +520,12 @@ export function calculatePayslipReference(input: PayslipCalcInput): PayslipCalcR
   };
 }
 
-function roundToCents(n: number): number {
-  return Math.round(n * 100) / 100;
+/**
+ * Brut comptable (UI / paper BRUT): base imposable + AF + salaire unique + majoration.
+ * SS/IRG stay on baseImposable only — family is display/net, not taxable.
+ */
+export function brutComptable(calc: PayslipCalcResult): number {
+  return roundToCents(
+    calc.baseImposable + calc.af + calc.salaireUnique + (calc.majoration ?? 0),
+  );
 }

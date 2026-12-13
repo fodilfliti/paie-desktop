@@ -1,0 +1,53 @@
+{
+  "_comment": "TX5 golden — expected T1/R2 conceptual keys. Not an auto-updater; compare manually or via fixtures.test.ts.",
+  "source": "Excel حوالة الدفع T1 + tresorMandatRecap.ts",
+  "required_document_keys": [
+    "year",
+    "month",
+    "mandatNo",
+    "mandatDate",
+    "paymentMode",
+    "beneficiaryCount",
+    "workerKind_ar",
+    "subject_ar",
+    "gross",
+    "ssEmployee",
+    "ssEmployer",
+    "irg",
+    "oeuvreSocial",
+    "totalRetenues",
+    "net",
+    "budgetLines",
+    "amountInWords_ar",
+    "meta"
+  ],
+  "required_meta_keys": [
+    "ordonnateur_code",
+    "article_salary",
+    "article_indemnity",
+    "article_cos",
+    "cnas_beneficiary_account",
+    "irg_beneficiary_account",
+    "program_portfolio",
+    "treasurer_ar"
+  ],
+  "required_budget_line_keys": [
+    "note",
+    "leftAmount",
+    "beneficiaryAccount",
+    "beneficiaryLabel_ar",
+    "rightAmount",
+    "imputation"
+  ],
+  "required_ar_labels_in_html": [
+    "حوالة الدفع",
+    "رقم الحوالة",
+    "تاريخ الحوالة",
+    "موضوع النفقة",
+    "طريقة الدفع",
+    "القيد الميزانياتي",
+    "11110/11100",
+    "12110/12100",
+    "الاطار المخصص للمحاسب العمومي"
+  ]
+}

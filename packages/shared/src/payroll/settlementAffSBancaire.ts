@@ -6,6 +6,7 @@ import { amountInWords } from './amountWords';
 import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
 import { paymentChannelOf, type PaymentChannel } from './paymentChannel';
 import { MANDAT_AR } from './mandatFr3';
+import { comparePaymentWorkers } from './sortPaymentWorkers';
 
 export type SettlementAffSBancaireChannel = PaymentChannel;
 
@@ -20,6 +21,8 @@ export interface SettlementAffSBancaireSlipInput {
   net: number;
   paymentMethodCode: string | null | undefined;
   isContractuel: boolean;
+  indexNo?: number | null;
+  degree?: string | number | null;
 }
 
 export interface SettlementAffSBancaireDocument {
@@ -160,7 +163,7 @@ export function buildSettlementAffSBancaireDocuments(opts: {
     const ca = channelOrder.indexOf(paymentChannelOf(a.paymentMethodCode));
     const cb = channelOrder.indexOf(paymentChannelOf(b.paymentMethodCode));
     if (ca !== cb) return ca - cb;
-    return a.fullName.localeCompare(b.fullName, 'ar');
+    return comparePaymentWorkers(a, b);
   });
 
   return sorted.map((s) => {

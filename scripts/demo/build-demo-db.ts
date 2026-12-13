@@ -207,21 +207,17 @@ export async function buildDemoDatabase(destPath: string, workerCount: number): 
   }
 
   // Demo deploy: standalone, no sync URL noise
-  for (const [id, key, value] of [
+  // Standalone deploy only — do not overwrite org.direction_* with demo labels
+  // (those leaked onto Trésor print headers as «مديرية تجريبية للعرض»).
+  db.run(
+    `INSERT INTO app_settings (id, key, value_plain, created_at, updated_at, is_deleted, is_synced)
+     VALUES (?, ?, ?, datetime('now'), datetime('now'), 0, 0)
+     ON CONFLICT(key) DO UPDATE SET
+       value_plain=excluded.value_plain,
+       updated_at=excluded.updated_at,
+       is_deleted=0`,
     ['demo-set-deploy', 'deploy_mode', 'standalone'],
-    ['demo-set-dir-ar', 'org.direction_ar', 'مديرية تجريبية للعرض'],
-    ['demo-set-dir-fr', 'org.direction_fr', 'Direction démo (présentation)'],
-  ] as const) {
-    db.run(
-      `INSERT INTO app_settings (id, key, value_plain, created_at, updated_at, is_deleted, is_synced)
-       VALUES (?, ?, ?, datetime('now'), datetime('now'), 0, 0)
-       ON CONFLICT(key) DO UPDATE SET
-         value_plain=excluded.value_plain,
-         updated_at=excluded.updated_at,
-         is_deleted=0`,
-      [id, key, value],
-    );
-  }
+  );
 
   const grades: { id: string; name_ar: string }[] = [];
   {

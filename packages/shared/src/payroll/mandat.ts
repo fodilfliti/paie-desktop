@@ -255,7 +255,7 @@ function buildOne(
     slips.map((s) => ({
       net: s.calc.net,
       ss: s.calc.ss,
-      brut: s.calc.baseImposable,
+      brut: s.calc.baseImposable + s.calc.af + s.calc.salaireUnique + (s.calc.majoration ?? 0),
       irg: s.calc.irg,
       mutuelle: s.calc.mutuelle,
       oeuvreSocial: s.calc.oeuvreSocial,
