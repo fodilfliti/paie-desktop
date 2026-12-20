@@ -158,26 +158,37 @@ export function AppShell({ children }: { children: ReactNode }) {
                       ['print-list-absence', 'print-liste-maladie', 'print-liste-retraite'],
                       ['print-list-service', 'print-list-grade', 'print-list-ps'],
                     ];
-                    const items: MenuGroup['items'] = [];
+                    const submenu: MenuGroup['items'] = [];
                     groups.forEach((grp, idx) => {
                       const defs = grp
                         .map((k) => byKind.get(k))
                         .filter((r): r is (typeof personnelReports)[number] => r != null);
                       if (defs.length === 0) return;
-                      items.push({
-                        id: `sep-print-${idx}`,
-                        label: '',
-                        separator: true as const,
-                      });
+                      if (submenu.length > 0) {
+                        submenu.push({
+                          id: `sep-print-${idx}`,
+                          label: '',
+                          separator: true as const,
+                        });
+                      }
                       for (const r of defs) {
-                        items.push({
+                        submenu.push({
                           id: r.kind,
                           label: t(r.labelKey),
                           onClick: () => openPersonnelReport(r.kind),
                         });
                       }
                     });
-                    return items;
+                    if (submenu.length === 0) return [];
+                    return [
+                      { id: 'sep-print', label: '', separator: true as const },
+                      {
+                        id: 'personnel-reports',
+                        label: t('personnel.printMenu'),
+                        icon: Icons.print,
+                        submenu,
+                      },
+                    ];
                   })()
                 : []),
             ],

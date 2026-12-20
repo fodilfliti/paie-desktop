@@ -2,38 +2,38 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
-<title>OjorDesk — مقارنة لوحات الألوان</title>
+<title>OjorDesk — لوحات ألوان مخصّصة للإدارة والمالية</title>
 <style>
 * { box-sizing: border-box; }
 body {
   margin: 0;
   font-family: "Segoe UI", Tahoma, Arial, sans-serif;
-  background: #f3f4f6;
-  color: #111827;
+  background: #f1f5f9;
+  color: #0f172a;
 }
 .page-head {
   position: sticky; top: 0; z-index: 10;
-  background: #111827; color: #fff;
+  background: #0f172a; color: #fff;
   padding: 12px 20px;
-  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
 }
-.page-head h1 { margin: 0; font-size: 18px; }
+.page-head h1 { margin: 0; font-size: 17px; }
 .page-head nav { display: flex; gap: 6px; flex-wrap: wrap; }
 .page-head a {
   color: #fff; text-decoration: none; font-size: 13px;
-  padding: 5px 10px; border: 1px solid #ffffff55; border-radius: 4px;
+  padding: 5px 10px; border: 1px solid #ffffff44; border-radius: 4px;
 }
 .page-head a:hover { background: #ffffff22; }
 .page-head .hint { font-size: 12px; opacity: .75; margin-inline-start: auto; }
 
 .variant { padding: 28px 20px 8px; max-width: 1280px; margin: 0 auto; }
-.v-title { display: flex; align-items: baseline; gap: 12px; margin: 0 0 6px; }
-.v-title h2 { margin: 0; font-size: 22px; }
-.v-title .tag { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #e5e7eb; }
-.v-desc { margin: 0 0 12px; font-size: 14px; color: #374151; max-width: 900px; line-height: 1.6; }
+.v-title { display: flex; align-items: baseline; gap: 12px; margin: 0 0 6px; flex-wrap: wrap; }
+.v-title h2 { margin: 0; font-size: 21px; }
+.v-title .tag { font-size: 12px; padding: 2px 9px; border-radius: 10px; background: #e2e8f0; color: #1e293b; font-weight: 600; }
+.v-desc { margin: 0 0 12px; font-size: 14px; color: #334155; max-width: 920px; line-height: 1.6; }
 .swatches { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
-.sw { display: flex; align-items: center; gap: 6px; font-size: 11px; background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; padding: 3px 7px 3px 3px; }
-.sw i { width: 22px; height: 22px; border-radius: 3px; border: 1px solid #0002; display: inline-block; }
+.sw { display: flex; align-items: center; gap: 6px; font-size: 11px; background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 3px 7px 3px 3px; font-family: Consolas, monospace; }
+.sw i { width: 20px; height: 20px; border-radius: 3px; border: 1px solid #0002; display: inline-block; }
 
 /* ─── App mock — every color comes from variant tokens ─── */
 .app {
@@ -41,43 +41,44 @@ body {
   border-radius: 6px; overflow: hidden;
   background: var(--surface);
   color: var(--text);
-  box-shadow: 0 6px 24px #0002;
+  box-shadow: 0 8px 26px #0f172a18;
   font-size: 13px;
 }
 .titlebar {
-  height: 34px; background: var(--titlebar); color: var(--titlebar-text);
-  display: flex; align-items: center; gap: 8px; padding: 0 10px;
+  height: 36px; background: var(--titlebar); color: var(--titlebar-text);
+  display: flex; align-items: center; gap: 8px; padding: 0 12px;
+  border-bottom: 2px solid var(--titlebar-accent, transparent);
 }
-.titlebar .logo { width: 18px; height: 18px; border-radius: 3px; background: var(--titlebar-text); opacity: .9; }
+.titlebar .logo { width: 18px; height: 18px; border-radius: 3px; background: var(--titlebar-text); opacity: .92; }
 .titlebar .name { font-weight: 700; font-size: 14px; }
-.titlebar .trail { margin-inline-start: auto; display: flex; gap: 4px; }
+.titlebar .trail { margin-inline-start: auto; display: flex; gap: 5px; }
 .chip {
-  height: 22px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--titlebar-text) 45%, transparent);
+  height: 22px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--titlebar-text) 40%, transparent);
   border-radius: 3px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center;
   color: var(--titlebar-text); background: transparent;
 }
 .menubar {
-  height: 30px; background: var(--menubar); border-bottom: 1px solid var(--border);
-  display: flex; align-items: stretch; padding: 0 6px;
+  height: 32px; background: var(--menubar); border-bottom: 1px solid var(--border);
+  display: flex; align-items: stretch; padding: 0 8px;
 }
-.menubar span { padding: 0 12px; display: flex; align-items: center; font-weight: 600; color: var(--text-secondary); }
-.menubar span.on { background: var(--accent-soft); color: var(--accent); border-bottom: 2px solid var(--accent); }
+.menubar span { padding: 0 12px; display: flex; align-items: center; font-weight: 600; color: var(--menubar-text, var(--text-secondary)); }
+.menubar span.on { background: var(--menubar-active-bg, var(--accent-soft)); color: var(--menubar-active-text, var(--accent)); border-bottom: 2px solid var(--menubar-active-border, var(--accent)); }
 
 .body { display: grid; grid-template-columns: 1fr; gap: 14px; padding: 14px; }
 .ptitle { display: flex; align-items: baseline; gap: 10px; }
-.ptitle h3 { margin: 0; font-size: 16px; color: var(--accent); }
+.ptitle h3 { margin: 0; font-size: 16px; color: var(--heading, var(--accent)); }
 .ptitle small { color: var(--text-muted); }
 
 .kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .kpi {
-  background: var(--surface-raised); border: 1px solid var(--border-strong);
+  background: var(--surface-raised); border: 1px solid var(--border);
   border-radius: 4px; padding: 10px 12px; box-shadow: 0 1px 2px #0001;
 }
 .kpi .l { font-size: 11px; color: var(--text-muted); font-weight: 600; }
-.kpi .n { font-size: 26px; font-weight: 800; font-family: Consolas, monospace; margin-top: 4px; }
+.kpi .n { font-size: 26px; font-weight: 800; font-family: Consolas, monospace; margin-top: 4px; color: var(--text); }
 .kpi .s { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
 .kpi.warn { background: var(--warning-soft); border-color: var(--warning); color: var(--warning); }
-.kpi.warn .l, .kpi.warn .s { color: var(--warning); }
+.kpi.warn .l, .kpi.warn .n, .kpi.warn .s { color: var(--warning); }
 
 .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
 .tile {
@@ -85,8 +86,8 @@ body {
   background: var(--surface-raised); border: 1px solid var(--border);
   border-radius: 4px; padding: 9px 12px;
 }
-.tile .ic { width: 32px; height: 32px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 800; }
-.tile .t { font-weight: 700; color: var(--accent); font-size: 12.5px; }
+.tile .ic { width: 32px; height: 32px; border-radius: 4px; background: var(--accent-soft); color: var(--heading, var(--accent)); display: grid; place-items: center; font-weight: 800; }
+.tile .t { font-weight: 700; color: var(--heading, var(--accent)); font-size: 12.5px; }
 .tile .h { font-size: 10.5px; color: var(--text-muted); }
 .tile .badge { background: var(--warning-soft); color: var(--warning); font-family: Consolas, monospace; font-weight: 800; padding: 1px 6px; border-radius: 3px; font-size: 11px; }
 .tile:hover { border-color: var(--border-strong); background: var(--row-hover); }
@@ -100,7 +101,7 @@ body {
 
 .toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
 .btn {
-  height: 28px; padding: 0 12px; border-radius: 3px; font: inherit; font-weight: 600; font-size: 12.5px;
+  height: 29px; padding: 0 12px; border-radius: 3px; font: inherit; font-weight: 600; font-size: 12.5px;
   border: 1px solid var(--border-strong); background: var(--control-fill); color: var(--text); cursor: pointer;
 }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
@@ -109,7 +110,7 @@ body {
 .btn.danger { background: transparent; border-color: var(--danger); color: var(--danger); }
 .btn.success { background: var(--success); border-color: var(--success); color: #fff; }
 .input {
-  height: 28px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 3px;
+  height: 29px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 3px;
   background: var(--control-fill); color: var(--text); min-width: 200px; display: inline-flex; align-items: center;
 }
 .input.focus { outline: 2px solid var(--focus); outline-offset: 1px; }
@@ -121,9 +122,9 @@ body {
 table.data { width: 100%; border-collapse: collapse; background: var(--surface-raised); border: 1px solid var(--border); }
 table.data th {
   background: var(--grid-header); color: var(--grid-header-text);
-  text-align: start; padding: 6px 8px; font-weight: 700; font-size: 12px; border-bottom: 1px solid var(--border-strong);
+  text-align: start; padding: 7px 9px; font-weight: 700; font-size: 12px; border-bottom: 1px solid var(--border-strong);
 }
-table.data td { padding: 6px 8px; border-top: 1px solid var(--border); }
+table.data td { padding: 7px 9px; border-top: 1px solid var(--border); }
 table.data tr:nth-child(even) td { background: color-mix(in srgb, var(--surface-sunken) 35%, var(--surface-raised)); }
 table.data tr.sel td { background: var(--row-selected); }
 table.data td.num { font-family: Consolas, monospace; font-weight: 700; text-align: end; }
@@ -134,7 +135,7 @@ table.data td.mono { font-family: Consolas, monospace; color: var(--text-seconda
 .pill.err { background: var(--danger-soft); color: var(--danger); }
 
 .panel { background: var(--surface-raised); border: 1px solid var(--border); border-radius: 4px; padding: 10px; }
-.panel h4 { margin: 0 0 8px; font-size: 12.5px; color: var(--accent); }
+.panel h4 { margin: 0 0 8px; font-size: 12.5px; color: var(--heading, var(--accent)); }
 .st { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
 .st div { border: 1px solid var(--border); border-radius: 3px; padding: 6px 8px; background: var(--surface-chrome); }
 .st b { display: block; font-size: 14px; }
@@ -143,97 +144,104 @@ table.data td.mono { font-family: Consolas, monospace; color: var(--text-seconda
 .dot.ok { background: var(--success); } .dot.warn { background: var(--warning); } .dot.err { background: var(--danger); }
 
 .statusbar {
-  height: 24px; background: var(--statusbar); border-top: 1px solid var(--border-strong);
+  height: 25px; background: var(--statusbar); border-top: 1px solid var(--border-strong);
   display: flex; align-items: center; gap: 14px; padding: 0 10px; font-size: 12px; color: var(--text-secondary);
 }
 .statusbar b { color: var(--text); }
 .statusbar .end { margin-inline-start: auto; }
 
-/* ─── Variant tokens ─── */
-.v1 { /* الحالي — Navy */
-  --surface:#e8ecf1; --surface-raised:#fff; --surface-sunken:#dde3ea; --surface-chrome:#f4f6f9;
-  --text:#1a2332; --text-secondary:#3d4f63; --text-muted:#5a6b7d; --text-on-accent:#fff;
-  --border:#b8c4d0; --border-strong:#7a8fa3;
-  --accent:#163a5f; --accent-hover:#1f4d7a; --accent-soft:#e8f0f8;
-  --control-fill:#fff; --control-fill-secondary:#eef2f7;
-  --danger:#b42318; --danger-soft:#fef3f2; --success:#067647; --success-soft:#ecfdf3;
-  --warning:#b54708; --warning-soft:#fffaeb;
-  --row-selected:#d6e6f5; --row-hover:#eef4fa; --grid-header:#cfd9e6; --grid-header-text:#243447;
-  --titlebar:#163a5f; --titlebar-text:#fff; --menubar:#f0f3f7; --statusbar:#dfe6ee; --focus:#0b6bcb;
+/* ─── 1. كحلي الخزينة + خط ذهبي (Treasury Navy — Financial Dashboard + USWDS) ─── */
+.v1 {
+  --surface:#f3f5f8; --surface-raised:#ffffff; --surface-sunken:#e9edf3; --surface-chrome:#f8f9fb;
+  --text:#0e1a2b; --text-secondary:#334155; --text-muted:#526075; --text-on-accent:#ffffff;
+  --border:#cbd5e1; --border-strong:#8a9bb0;
+  --accent:#12305c; --accent-hover:#1a4480; --accent-soft:#e8eff8;
+  --control-fill:#ffffff; --control-fill-secondary:#eef2f7;
+  --danger:#c8102e; --danger-soft:#fef2f2; --success:#0b7a4b; --success-soft:#ecfdf5;
+  --warning:#9a5800; --warning-soft:#fffbeb;
+  --row-selected:#dbeafe; --row-hover:#f1f5f9; --grid-header:#1a355e; --grid-header-text:#ffffff;
+  --titlebar:#12305c; --titlebar-text:#ffffff; --titlebar-accent:#c49a3d;
+  --menubar:#ffffff; --statusbar:#e2e8f0; --focus:#2a5db0;
 }
-.v2 { /* أخضر رسمي */
-  --surface:#eaf0ec; --surface-raised:#fff; --surface-sunken:#dbe6df; --surface-chrome:#f4f8f5;
-  --text:#14231b; --text-secondary:#2f4a3b; --text-muted:#56705f; --text-on-accent:#fff;
-  --border:#b5c9bc; --border-strong:#6f8f7b;
-  --accent:#0d5c3f; --accent-hover:#127552; --accent-soft:#e3f1ea;
-  --control-fill:#fff; --control-fill-secondary:#edf4f0;
-  --danger:#b42318; --danger-soft:#fef3f2; --success:#067647; --success-soft:#ecfdf3;
-  --warning:#a15c07; --warning-soft:#fff8e6;
-  --row-selected:#cfe7da; --row-hover:#edf6f1; --grid-header:#cddfd3; --grid-header-text:#1d3528;
-  --titlebar:#0d5c3f; --titlebar-text:#fff; --menubar:#eff5f1; --statusbar:#dbe7df; --focus:#12805a;
+
+/* ─── 2. أخضر زمردي رسمي + ذهبي (Official Algerian Emerald) ─── */
+.v2 {
+  --surface:#f4f7f5; --surface-raised:#ffffff; --surface-sunken:#e6eee9; --surface-chrome:#f8fbf9;
+  --text:#0f2419; --text-secondary:#2d4a3a; --text-muted:#536e5e; --text-on-accent:#ffffff;
+  --border:#c4d6cb; --border-strong:#779985;
+  --accent:#0b5d3f; --accent-hover:#0f7650; --accent-soft:#e5f3ec;
+  --control-fill:#ffffff; --control-fill-secondary:#edf5f0;
+  --danger:#c8102e; --danger-soft:#fef2f2; --success:#0b7a4b; --success-soft:#ecfdf5;
+  --warning:#9a5800; --warning-soft:#fffbeb;
+  --row-selected:#d1fae5; --row-hover:#f0fdf4; --grid-header:#0f4c35; --grid-header-text:#ffffff;
+  --titlebar:#0b4f36; --titlebar-text:#ffffff; --titlebar-accent:#c49a3d;
+  --menubar:#ffffff; --statusbar:#e2ece6; --focus:#0f7650;
 }
-.v3 { /* فحمي + ذهبي */
-  --surface:#eceef0; --surface-raised:#fff; --surface-sunken:#e0e3e6; --surface-chrome:#f6f7f8;
-  --text:#16191d; --text-secondary:#363c44; --text-muted:#5d6570; --text-on-accent:#1a1300;
-  --border:#c3c8ce; --border-strong:#7d8591;
-  --accent:#b7791f; --accent-hover:#c9892a; --accent-soft:#fbf3e4;
-  --control-fill:#fff; --control-fill-secondary:#f0f1f3;
-  --danger:#b42318; --danger-soft:#fef3f2; --success:#067647; --success-soft:#ecfdf3;
-  --warning:#c2410c; --warning-soft:#fff4ec;
-  --row-selected:#f6e7c9; --row-hover:#f7f4ec; --grid-header:#2b3036; --grid-header-text:#f4f5f6;
-  --titlebar:#1f2328; --titlebar-text:#f7d58b; --menubar:#2b3036; --statusbar:#dfe2e6; --focus:#d18f24;
+
+/* ─── 3. فحمي ملكي + ذهبي (Obsidian & Sovereign Gold) ─── */
+.v3 {
+  --surface:#f4f5f7; --surface-raised:#ffffff; --surface-sunken:#e5e7eb; --surface-chrome:#f9fafb;
+  --text:#111827; --text-secondary:#374151; --text-muted:#5b6472; --text-on-accent:#1a1300;
+  --border:#cbd0d8; --border-strong:#828b98;
+  --accent:#c08420; --accent-hover:#d4962b; --accent-soft:#fbf3e2; --heading:#8a5a10;
+  --control-fill:#ffffff; --control-fill-secondary:#f1f3f5;
+  --danger:#c8102e; --danger-soft:#fef2f2; --success:#0b7a4b; --success-soft:#ecfdf5;
+  --warning:#b45309; --warning-soft:#fff7ed;
+  --row-selected:#fef3c7; --row-hover:#faf7ef; --grid-header:#1f242d; --grid-header-text:#f8fafc;
+  --titlebar:#141820; --titlebar-text:#f6d58b; --titlebar-accent:#c08420;
+  --menubar:#232833; --menubar-text:#d1d5db; --menubar-active-bg:#323947; --menubar-active-text:#f6d58b; --menubar-active-border:#f6d58b;
+  --statusbar:#e5e7eb; --focus:#c08420;
 }
-.v3 .menubar span { color: #d5d9de; }
-.v3 .menubar span.on { background: #3a4048; color: #f7d58b; border-bottom-color: #f7d58b; }
-.v3 .ptitle h3, .v3 .tile .t, .v3 .panel h4 { color: #8a5a12; }
-.v3 .tile .ic { color: #8a5a12; }
-.v4 { /* ورقي دافئ — مريح للعين */
-  --surface:#f3efe6; --surface-raised:#fffdf8; --surface-sunken:#e9e3d6; --surface-chrome:#f8f5ee;
-  --text:#1f1b14; --text-secondary:#3f382c; --text-muted:#6b6252; --text-on-accent:#fff;
-  --border:#d3c9b6; --border-strong:#9a8d75;
-  --accent:#1e4e79; --accent-hover:#2a6296; --accent-soft:#e8eef4;
-  --control-fill:#fffdf8; --control-fill-secondary:#f4efe4;
-  --danger:#a3261b; --danger-soft:#fbeeeb; --success:#2f6b3a; --success-soft:#ebf4ec;
-  --warning:#9a5b00; --warning-soft:#fdf3df;
-  --row-selected:#e4dcc6; --row-hover:#f6f1e5; --grid-header:#e6dcc7; --grid-header-text:#2c2518;
-  --titlebar:#3b3428; --titlebar-text:#fbf6ea; --menubar:#efe9dc; --statusbar:#e8e1d2; --focus:#2a6296;
+
+/* ─── 4. أزرق مالي حديث (Modern Banking Cobalt — USWDS + Fintech) ─── */
+.v4 {
+  --surface:#f6f8fb; --surface-raised:#ffffff; --surface-sunken:#eaf0f6; --surface-chrome:#fafbfd;
+  --text:#0f172a; --text-secondary:#334155; --text-muted:#5b6b80; --text-on-accent:#ffffff;
+  --border:#cbd5e1; --border-strong:#8899ad;
+  --accent:#005ea2; --accent-hover:#1a4480; --accent-soft:#e6f2fa;
+  --control-fill:#ffffff; --control-fill-secondary:#f1f5f9;
+  --danger:#dc2626; --danger-soft:#fef2f2; --success:#15803d; --success-soft:#f0fdf4;
+  --warning:#b45309; --warning-soft:#fffbeb;
+  --row-selected:#dbeafe; --row-hover:#f0f7ff; --grid-header:#e2e8f0; --grid-header-text:#0f172a;
+  --titlebar:#0f294a; --titlebar-text:#ffffff; --titlebar-accent:#2f6fed;
+  --menubar:#ffffff; --statusbar:#e2e8f0; --focus:#2f6fed;
 }
-.v4 .app { font-size: 14px; }
-.v4 table.data td { padding: 7px 9px; }
-.v5 { /* داكن */
-  --surface:#1a1d21; --surface-raised:#2a2e33; --surface-sunken:#121417; --surface-chrome:#23272c;
-  --text:#f0f2f5; --text-secondary:#c5ccd4; --text-muted:#9aa3ad; --text-on-accent:#0b1520;
-  --border:#4a525c; --border-strong:#6b7580;
-  --accent:#5b9fd4; --accent-hover:#7bb3de; --accent-soft:#243548;
-  --control-fill:#2a2e33; --control-fill-secondary:#343a42;
-  --danger:#f97066; --danger-soft:#3b1c1c; --success:#47cd89; --success-soft:#1a3328;
-  --warning:#fdb022; --warning-soft:#3b2a12;
-  --row-selected:#2a4058; --row-hover:#323940; --grid-header:#343a42; --grid-header-text:#e8ecf0;
-  --titlebar:#0f2744; --titlebar-text:#fff; --menubar:#23272c; --statusbar:#1e2227; --focus:#60cdff;
+
+/* ─── 5. بترولي عميق + رمادي (Deep Treasury Teal — SAP / DSFR) ─── */
+.v5 {
+  --surface:#f3f6f7; --surface-raised:#ffffff; --surface-sunken:#e4ecee; --surface-chrome:#f7fafa;
+  --text:#102327; --text-secondary:#2f4b52; --text-muted:#526e75; --text-on-accent:#ffffff;
+  --border:#c2d4d8; --border-strong:#74959c;
+  --accent:#0f6b6e; --accent-hover:#118084; --accent-soft:#e3f3f3;
+  --control-fill:#ffffff; --control-fill-secondary:#ebf3f4;
+  --danger:#be123c; --danger-soft:#fff1f2; --success:#0b7a4b; --success-soft:#ecfdf5;
+  --warning:#b45309; --warning-soft:#fffbeb;
+  --row-selected:#ccfbf1; --row-hover:#f0fdfa; --grid-header:#134e4a; --grid-header-text:#ffffff;
+  --titlebar:#0f3d3e; --titlebar-text:#ffffff; --titlebar-accent:#2dd4bf;
+  --menubar:#ffffff; --statusbar:#dfe9eb; --focus:#0f766e;
 }
 
 .compare { max-width: 1280px; margin: 24px auto 60px; padding: 0 20px; }
 .compare table { width: 100%; border-collapse: collapse; background: #fff; font-size: 13.5px; }
-.compare th, .compare td { border: 1px solid #d1d5db; padding: 8px 10px; text-align: start; vertical-align: top; }
-.compare th { background: #f3f4f6; }
+.compare th, .compare td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: start; vertical-align: top; }
+.compare th { background: #f1f5f9; }
 </style>
 </head>
 <body>
 
 <header class="page-head">
-  <h1>OjorDesk — اختيار لوحة الألوان</h1>
+  <h1>OjorDesk — لوحات ألوان مخصّصة للإدارة والخزينة</h1>
   <nav>
-    <a href="#v1">١ الحالي (كحلي)</a>
-    <a href="#v2">٢ أخضر رسمي</a>
+    <a href="#v1">١ كحلي الخزينة + ذهبي</a>
+    <a href="#v2">٢ زمردي رسمي + ذهبي</a>
     <a href="#v3">٣ فحمي + ذهبي</a>
-    <a href="#v4">٤ ورقي مريح للعين</a>
-    <a href="#v5">٥ داكن</a>
+    <a href="#v4">٤ أزرق مالي حديث</a>
+    <a href="#v5">٥ بترولي خزينة</a>
     <a href="#cmp">مقارنة</a>
   </nav>
-  <span class="hint">نفس الشاشة بخمس لوحات — اختر رقمًا وأخبرني</span>
+  <span class="hint">كلها خلفيات ناصعة نظيفة وتباين عالٍ للجداول</span>
 </header>
 
-<!-- One template, rendered 5× by the script below. -->
 <template id="appTpl">
   <div class="app">
     <div class="titlebar">
@@ -297,53 +305,52 @@ table.data td.mono { font-family: Consolas, monospace; color: var(--text-seconda
 </template>
 
 <section class="variant v1" id="v1">
-  <div class="v-title"><h2>١ — الحالي (كحلي مؤسسي)</h2><span class="tag">الموجود الآن</span></div>
-  <p class="v-desc">اللوحة الحالية: شريط عنوان كحلي، أسطح رمادية مزرقة باردة. رسمية وهادئة، لكن الرمادي البارد مع النص الصغير قد يتعب العين بعد ساعات.</p>
-  <div class="swatches" data-sw="#163a5f,#e8ecf1,#cfd9e6,#d6e6f5,#b54708,#b42318"></div>
+  <div class="v-title"><h2>١ — كحلي الخزينة + خط ذهبي</h2><span class="tag">تطوير احترافي للحالي</span></div>
+  <p class="v-desc">مبني على أنظمة المالية الحكومية (USWDS + Financial Dashboard): خلفية أنقى بكثير من الحالي (#F3F5F8)، رؤوس جداول كحلية داكنة واضحة، وخط ذهبي رفيع تحت شريط العنوان يعطي هيبة مالية رسمية.</p>
+  <div class="swatches" data-sw="#12305c,#c49a3d,#1a355e,#f3f5f8,#0b7a4b,#c8102e"></div>
   <div class="mount"></div>
 </section>
 
 <section class="variant v2" id="v2">
-  <div class="v-title"><h2>٢ — أخضر رسمي (إداري جزائري)</h2><span class="tag">هوية مؤسساتية</span></div>
-  <p class="v-desc">أخضر داكن قريب من ألوان الإدارة الجزائرية، مع خلفيات مخضرّة فاتحة. يعطي طابع «مصلحة رسمية» واضح ويميّز التطبيق عن البرامج الأخرى، مع بقاء الأحمر والبرتقالي للتنبيهات.</p>
-  <div class="swatches" data-sw="#0d5c3f,#eaf0ec,#cddfd3,#cfe7da,#a15c07,#b42318"></div>
+  <div class="v-title"><h2>٢ — زمردي رسمي + خط ذهبي</h2><span class="tag">هوية إدارية جزائرية</span></div>
+  <p class="v-desc">تطوير أنظف للوحة الخضراء: خلفية شبه بيضاء مريحة (#F4F7F5)، رؤوس جداول زمردية داكنة بنص أبيض، وخط ذهبي خفيف تحت العنوان. يعطي هوية ولاية/إدارة عمومية واضحة جدًا.</p>
+  <div class="swatches" data-sw="#0b4f36,#c49a3d,#0f4c35,#f4f7f5,#0b7a4b,#c8102e"></div>
   <div class="mount"></div>
 </section>
 
 <section class="variant v3" id="v3">
-  <div class="v-title"><h2>٣ — فحمي + ذهبي</h2><span class="tag">تباين قوي</span></div>
-  <p class="v-desc">شريط عنوان وقائمة ورؤوس جداول فحمية داكنة، والذهبي لون الإجراء الرئيسي. رؤوس الجداول الداكنة تفصل العناوين عن البيانات بوضوح، مناسب للجداول الطويلة (الرواتب، الخزينة).</p>
-  <div class="swatches" data-sw="#1f2328,#2b3036,#b7791f,#f6e7c9,#eceef0,#c2410c"></div>
+  <div class="v-title"><h2>٣ — فحمي ملكي + ذهبي</h2><span class="tag">أقوى تباين للجداول</span></div>
+  <p class="v-desc">شريط عنوان وقائمة ورؤوس جداول فحمية داكنة، والذهبي للإجراءات الرئيسية. يفصل العناوين عن البيانات بقوة، حديث ومناسب للعمل اليومي الطويل.</p>
+  <div class="swatches" data-sw="#141820,#232833,#c08420,#fef3c7,#f4f5f7,#c8102e"></div>
   <div class="mount"></div>
 </section>
 
 <section class="variant v4" id="v4">
-  <div class="v-title"><h2>٤ — ورقي دافئ (مريح للعين)</h2><span class="tag">موصى به لضعف البصر</span></div>
-  <p class="v-desc">خلفية بلون الورق بدل الأبيض الساطع، نص شبه أسود بتباين عالٍ، وخط أكبر قليلًا (14px) ومسافات أوسع في الجداول. يقلّل الوهج — مناسب لموظفي الخزينة الذين اشتكوا من صغر الأرقام.</p>
-  <div class="swatches" data-sw="#3b3428,#f3efe6,#fffdf8,#e6dcc7,#1e4e79,#9a5b00"></div>
+  <div class="v-title"><h2>٤ — أزرق مالي حديث (بنكي)</h2><span class="tag">تباين WCAG AAA — 14:1</span></div>
+  <p class="v-desc">أسلوب تطبيقات البنوك والمحاسبة الحديثة: خلفية ناصعة (#F6F8FB)، أزرار زرقاء واضحة (#005EA2)، ورؤوس جداول رمادية فاتحة نظيفة. خفيف جدًا على العين وسريع القراءة.</p>
+  <div class="swatches" data-sw="#0f294a,#005ea2,#2f6fed,#f6f8fb,#e2e8f0,#15803d"></div>
   <div class="mount"></div>
 </section>
 
 <section class="variant v5" id="v5">
-  <div class="v-title"><h2>٥ — داكن</h2><span class="tag">موجود في الكود كوضع داكن</span></div>
-  <p class="v-desc">الألوان الداكنة الموجودة أصلًا في <code>index.css</code>. مريحة في الإضاءة الخافتة، لكن الطباعة تبقى على ورق أبيض، فالانتقال بين الشاشة والمعاينة يكون حادًّا.</p>
-  <div class="swatches" data-sw="#0f2744,#1a1d21,#2a2e33,#5b9fd4,#fdb022,#f97066"></div>
+  <div class="v-title"><h2>٥ — بترولي خزينة (Teal)</h2><span class="tag">وسط بين الكحلي والأخضر</span></div>
+  <p class="v-desc">مستوحى من أنظمة SAP وDSFR: لون بترولي داكن (#0F3D3E) يجمع بين رسمية الكحلي وهوية الأخضر الإداري، مع رؤوس جداول داكنة وخلفية ناصعة جدًا.</p>
+  <div class="swatches" data-sw="#0f3d3e,#0f6b6e,#134e4a,#f3f6f7,#ccfbf1,#be123c"></div>
   <div class="mount"></div>
 </section>
 
 <section class="compare" id="cmp">
   <h2>مقارنة سريعة</h2>
   <table>
-    <thead><tr><th>اللوحة</th><th>القراءة لساعات</th><th>وضوح الجداول</th><th>الطابع</th><th>جهد التغيير</th></tr></thead>
+    <thead><tr><th>اللوحة</th><th>الطابع</th><th>رؤوس الجداول</th><th>الأنسب لـ</th></tr></thead>
     <tbody>
-      <tr><td>١ الحالي</td><td>متوسط</td><td>جيد</td><td>رسمي محايد</td><td>لا شيء</td></tr>
-      <tr><td>٢ أخضر رسمي</td><td>جيد</td><td>جيد</td><td>إداري جزائري</td><td>تغيير المتغيرات فقط</td></tr>
-      <tr><td>٣ فحمي + ذهبي</td><td>جيد</td><td>ممتاز (رؤوس داكنة)</td><td>حديث، قوي</td><td>متغيرات + لون نص القائمة</td></tr>
-      <tr><td>٤ ورقي دافئ</td><td>ممتاز</td><td>ممتاز (خط أكبر)</td><td>هادئ، مريح</td><td>متغيرات + حجم الخط</td></tr>
-      <tr><td>٥ داكن</td><td>جيد ليلًا</td><td>جيد</td><td>تقني</td><td>موجود — يحتاج زر تبديل</td></tr>
+      <tr><td>١ كحلي الخزينة + ذهبي</td><td>مالي حكومي فخم</td><td>كحلي داكن + أبيض</td><td>تحديث الحالي دون صدمة للمستخدمين</td></tr>
+      <tr><td>٢ زمردي رسمي + ذهبي</td><td>إدارة عمومية جزائرية</td><td>زمردي داكن + أبيض</td><td>هوية واضحة للولاية / المديرية</td></tr>
+      <tr><td>٣ فحمي + ذهبي</td><td>حديث وقوي</td><td>فحمي داكن + أبيض</td><td>أقوى فصل بين العناوين والأرقام</td></tr>
+      <tr><td>٤ أزرق مالي حديث</td><td>بنكي / محاسبي خفيف</td><td>رمادي فاتح نظيف</td><td>إحساس خفيف وعصري</td></tr>
+      <tr><td>٥ بترولي خزينة</td><td>احترافي مميّز</td><td>بترولي داكن + أبيض</td><td>توازن بين الكحلي والأخضر</td></tr>
     </tbody>
   </table>
-  <p style="font-size:13px;color:#374151">كل اللوحات تغيّر متغيرات CSS في <code>apps/desktop/src/styles/index.css</code> فقط — التقارير المطبوعة لا تتأثر (أبيض وأسود).</p>
 </section>
 
 <script>
