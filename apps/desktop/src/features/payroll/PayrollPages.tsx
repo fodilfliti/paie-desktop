@@ -151,7 +151,8 @@ export function PayrollPage() {
   const [devCopySourceRunId, setDevCopySourceRunId] = useState('');
 
   const runId = nav.runId ?? '';
-  const focusWorkerId = nav.workerId ?? null;
+  // Focus mode disabled for now: navigating from detail to list should show the full list.
+  const focusWorkerId: string | null = null;
 
   function selectRun(id: string) {
     go({ page: 'payroll', runId: id, workerId: focusWorkerId });
