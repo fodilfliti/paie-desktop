@@ -153,41 +153,53 @@ export function AppShell({ children }: { children: ReactNode }) {
                         .filter((r) => r.entry !== 'worker')
                         .map((r) => [r.kind, r]),
                     );
-                    const groups: (typeof personnelReports)[number]['kind'][][] = [
-                      ['print-list-tit', 'print-list-cont'],
-                      ['print-list-absence', 'print-liste-maladie', 'print-liste-retraite'],
-                      ['print-list-service', 'print-list-grade', 'print-list-ps'],
+                    const groups: {
+                      id: string;
+                      labelKey: string;
+                      icon: typeof Icons.print;
+                      kinds: (typeof personnelReports)[number]['kind'][];
+                    }[] = [
+                      {
+                        id: 'personnel-reports-workforce',
+                        labelKey: 'menu.personnelReportsWorkforce',
+                        icon: Icons.workers,
+                        kinds: ['print-list-tit', 'print-list-cont'],
+                      },
+                      {
+                        id: 'personnel-reports-events',
+                        labelKey: 'menu.personnelReportsEvents',
+                        icon: Icons.absences,
+                        kinds: ['print-list-absence', 'print-liste-maladie', 'print-liste-retraite'],
+                      },
+                      {
+                        id: 'personnel-reports-class',
+                        labelKey: 'menu.personnelReportsByClass',
+                        icon: Icons.print,
+                        kinds: ['print-list-service', 'print-list-grade', 'print-list-ps'],
+                      },
                     ];
-                    const submenu: MenuGroup['items'] = [];
-                    groups.forEach((grp, idx) => {
-                      const defs = grp
+                    const groupItems: MenuGroup['items'] = [];
+                    for (const grp of groups) {
+                      const submenu = grp.kinds
                         .map((k) => byKind.get(k))
-                        .filter((r): r is (typeof personnelReports)[number] => r != null);
-                      if (defs.length === 0) return;
-                      if (submenu.length > 0) {
-                        submenu.push({
-                          id: `sep-print-${idx}`,
-                          label: '',
-                          separator: true as const,
-                        });
-                      }
-                      for (const r of defs) {
-                        submenu.push({
+                        .filter((r): r is (typeof personnelReports)[number] => r != null)
+                        .map((r) => ({
                           id: r.kind,
                           label: t(r.labelKey),
                           onClick: () => openPersonnelReport(r.kind),
-                        });
-                      }
-                    });
-                    if (submenu.length === 0) return [];
+                        }));
+                      if (submenu.length === 0) continue;
+                      groupItems.push({
+                        id: grp.id,
+                        label: t(grp.labelKey),
+                        icon: grp.icon,
+                        submenu,
+                      });
+                    }
+                    if (groupItems.length === 0) return [];
                     return [
                       { id: 'sep-print', label: '', separator: true as const },
-                      {
-                        id: 'personnel-reports',
-                        label: t('personnel.printMenu'),
-                        icon: Icons.print,
-                        submenu,
-                      },
+                      ...groupItems,
                     ];
                   })()
                 : []),

@@ -26,7 +26,7 @@ import {
 
 export function PendingPayChangesPage() {
   const { t, i18n } = useTranslation();
-  const { user, go, hasRole } = useAuth();
+  const { user, go, hasRole, canAccess } = useAuth();
   const { flash } = useFlash();
   const lang: 'ar' | 'fr' = i18n.language?.startsWith('fr') ? 'fr' : 'ar';
   const canConfirm = hasRole('admin', 'accountant');
@@ -95,10 +95,14 @@ export function PendingPayChangesPage() {
       subtitle={t('payPending.subtitle')}
       command={
         <CommandBar>
-          <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'payroll' })}>
-            {t('payPending.backPayroll')}
-          </Button>
-          <CommandSep />
+          {canAccess('payroll') ? (
+            <>
+              <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'payroll' })}>
+                {t('payPending.backPayroll')}
+              </Button>
+              <CommandSep />
+            </>
+          ) : null}
           <Button icon={Icons.refresh} variant="secondary" disabled={loading} onClick={() => void reload()}>
             {t('payPending.refresh')}
           </Button>
