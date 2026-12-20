@@ -2,7 +2,7 @@
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
-<title>OjorDesk — لوحات ألوان مخصّصة للإدارة والمالية</title>
+<title>OjorDesk — تنويعات الكحلي والأزرق المالي (١ و ٤)</title>
 <style>
 * { box-sizing: border-box; }
 body {
@@ -29,13 +29,13 @@ body {
 .variant { padding: 28px 20px 8px; max-width: 1280px; margin: 0 auto; }
 .v-title { display: flex; align-items: baseline; gap: 12px; margin: 0 0 6px; flex-wrap: wrap; }
 .v-title h2 { margin: 0; font-size: 21px; }
-.v-title .tag { font-size: 12px; padding: 2px 9px; border-radius: 10px; background: #e2e8f0; color: #1e293b; font-weight: 600; }
+.v-title .tag { font-size: 12px; padding: 2px 9px; border-radius: 10px; background: #dbeafe; color: #1e3a8a; font-weight: 600; }
 .v-desc { margin: 0 0 12px; font-size: 14px; color: #334155; max-width: 920px; line-height: 1.6; }
 .swatches { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
 .sw { display: flex; align-items: center; gap: 6px; font-size: 11px; background: #fff; border: 1px solid #cbd5e1; border-radius: 4px; padding: 3px 7px 3px 3px; font-family: Consolas, monospace; }
 .sw i { width: 20px; height: 20px; border-radius: 3px; border: 1px solid #0002; display: inline-block; }
 
-/* ─── App mock — every color comes from variant tokens ─── */
+/* ─── App mock ─── */
 .app {
   border: 1px solid var(--border-strong);
   border-radius: 6px; overflow: hidden;
@@ -150,75 +150,75 @@ table.data td.mono { font-family: Consolas, monospace; color: var(--text-seconda
 .statusbar b { color: var(--text); }
 .statusbar .end { margin-inline-start: auto; }
 
-/* ─── 1. كحلي الخزينة + خط ذهبي (Treasury Navy — Financial Dashboard + USWDS) ─── */
-.v1 {
-  --surface:#f3f5f8; --surface-raised:#ffffff; --surface-sunken:#e9edf3; --surface-chrome:#f8f9fb;
+/* ─── 1A: مزيج ١ + ٤ (كحلي الخزينة + خط ذهبي + أزرار زرقاء حديثة + رؤوس داكنة) ─── */
+.v1a {
+  --surface:#f5f7fb; --surface-raised:#ffffff; --surface-sunken:#eaf0f7; --surface-chrome:#f8fafc;
   --text:#0e1a2b; --text-secondary:#334155; --text-muted:#526075; --text-on-accent:#ffffff;
   --border:#cbd5e1; --border-strong:#8a9bb0;
-  --accent:#12305c; --accent-hover:#1a4480; --accent-soft:#e8eff8;
+  --accent:#1d4ed8; --accent-hover:#1e40af; --accent-soft:#e8f0fe; --heading:#12305c;
   --control-fill:#ffffff; --control-fill-secondary:#eef2f7;
   --danger:#c8102e; --danger-soft:#fef2f2; --success:#0b7a4b; --success-soft:#ecfdf5;
   --warning:#9a5800; --warning-soft:#fffbeb;
-  --row-selected:#dbeafe; --row-hover:#f1f5f9; --grid-header:#1a355e; --grid-header-text:#ffffff;
+  --row-selected:#dbeafe; --row-hover:#eff6ff; --grid-header:#16355e; --grid-header-text:#ffffff;
   --titlebar:#12305c; --titlebar-text:#ffffff; --titlebar-accent:#c49a3d;
-  --menubar:#ffffff; --statusbar:#e2e8f0; --focus:#2a5db0;
+  --menubar:#ffffff; --statusbar:#e2e8f0; --focus:#2563eb;
 }
 
-/* ─── 2. أخضر زمردي رسمي + ذهبي (Official Algerian Emerald) ─── */
-.v2 {
-  --surface:#f4f7f5; --surface-raised:#ffffff; --surface-sunken:#e6eee9; --surface-chrome:#f8fbf9;
-  --text:#0f2419; --text-secondary:#2d4a3a; --text-muted:#536e5e; --text-on-accent:#ffffff;
-  --border:#c4d6cb; --border-strong:#779985;
-  --accent:#0b5d3f; --accent-hover:#0f7650; --accent-soft:#e5f3ec;
-  --control-fill:#ffffff; --control-fill-secondary:#edf5f0;
+/* ─── 1B: كحلي الخزينة + خط ذهبي + رؤوس جداول فاتحة ناعمة ─── */
+.v1b {
+  --surface:#f3f5f8; --surface-raised:#ffffff; --surface-sunken:#e9edf3; --surface-chrome:#f8f9fb;
+  --text:#0e1a2b; --text-secondary:#334155; --text-muted:#526075; --text-on-accent:#ffffff;
+  --border:#cbd5e1; --border-strong:#8a9bb0;
+  --accent:#1a4480; --accent-hover:#12305c; --accent-soft:#e6effa; --heading:#12305c;
+  --control-fill:#ffffff; --control-fill-secondary:#eef2f7;
   --danger:#c8102e; --danger-soft:#fef2f2; --success:#0b7a4b; --success-soft:#ecfdf5;
   --warning:#9a5800; --warning-soft:#fffbeb;
-  --row-selected:#d1fae5; --row-hover:#f0fdf4; --grid-header:#0f4c35; --grid-header-text:#ffffff;
-  --titlebar:#0b4f36; --titlebar-text:#ffffff; --titlebar-accent:#c49a3d;
-  --menubar:#ffffff; --statusbar:#e2ece6; --focus:#0f7650;
+  --row-selected:#dbeafe; --row-hover:#f1f5f9; --grid-header:#dce6f2; --grid-header-text:#12305c;
+  --titlebar:#12305c; --titlebar-text:#ffffff; --titlebar-accent:#c49a3d;
+  --menubar:#ffffff; --statusbar:#e2e8f0; --focus:#1a4480;
 }
 
-/* ─── 3. فحمي ملكي + ذهبي (Obsidian & Sovereign Gold) ─── */
-.v3 {
-  --surface:#f4f5f7; --surface-raised:#ffffff; --surface-sunken:#e5e7eb; --surface-chrome:#f9fafb;
-  --text:#111827; --text-secondary:#374151; --text-muted:#5b6472; --text-on-accent:#1a1300;
-  --border:#cbd0d8; --border-strong:#828b98;
-  --accent:#c08420; --accent-hover:#d4962b; --accent-soft:#fbf3e2; --heading:#8a5a10;
-  --control-fill:#ffffff; --control-fill-secondary:#f1f3f5;
-  --danger:#c8102e; --danger-soft:#fef2f2; --success:#0b7a4b; --success-soft:#ecfdf5;
-  --warning:#b45309; --warning-soft:#fff7ed;
-  --row-selected:#fef3c7; --row-hover:#faf7ef; --grid-header:#1f242d; --grid-header-text:#f8fafc;
-  --titlebar:#141820; --titlebar-text:#f6d58b; --titlebar-accent:#c08420;
-  --menubar:#232833; --menubar-text:#d1d5db; --menubar-active-bg:#323947; --menubar-active-text:#f6d58b; --menubar-active-border:#f6d58b;
-  --statusbar:#e5e7eb; --focus:#c08420;
-}
-
-/* ─── 4. أزرق مالي حديث (Modern Banking Cobalt — USWDS + Fintech) ─── */
-.v4 {
-  --surface:#f6f8fb; --surface-raised:#ffffff; --surface-sunken:#eaf0f6; --surface-chrome:#fafbfd;
+/* ─── 4A: أزرق بنكي ناصع (Ultra-Crisp Cobalt) ─── */
+.v4a {
+  --surface:#f8fafc; --surface-raised:#ffffff; --surface-sunken:#eef2f6; --surface-chrome:#fafbfd;
   --text:#0f172a; --text-secondary:#334155; --text-muted:#5b6b80; --text-on-accent:#ffffff;
-  --border:#cbd5e1; --border-strong:#8899ad;
-  --accent:#005ea2; --accent-hover:#1a4480; --accent-soft:#e6f2fa;
+  --border:#cbd5e1; --border-strong:#94a3b8;
+  --accent:#1d4ed8; --accent-hover:#1e40af; --accent-soft:#eff6ff; --heading:#0f294a;
   --control-fill:#ffffff; --control-fill-secondary:#f1f5f9;
   --danger:#dc2626; --danger-soft:#fef2f2; --success:#15803d; --success-soft:#f0fdf4;
   --warning:#b45309; --warning-soft:#fffbeb;
   --row-selected:#dbeafe; --row-hover:#f0f7ff; --grid-header:#e2e8f0; --grid-header-text:#0f172a;
-  --titlebar:#0f294a; --titlebar-text:#ffffff; --titlebar-accent:#2f6fed;
-  --menubar:#ffffff; --statusbar:#e2e8f0; --focus:#2f6fed;
+  --titlebar:#0f294a; --titlebar-text:#ffffff; --titlebar-accent:#3b82f6;
+  --menubar:#ffffff; --statusbar:#e2e8f0; --focus:#2563eb;
 }
 
-/* ─── 5. بترولي عميق + رمادي (Deep Treasury Teal — SAP / DSFR) ─── */
-.v5 {
-  --surface:#f3f6f7; --surface-raised:#ffffff; --surface-sunken:#e4ecee; --surface-chrome:#f7fafa;
-  --text:#102327; --text-secondary:#2f4b52; --text-muted:#526e75; --text-on-accent:#ffffff;
-  --border:#c2d4d8; --border-strong:#74959c;
-  --accent:#0f6b6e; --accent-hover:#118084; --accent-soft:#e3f3f3;
-  --control-fill:#ffffff; --control-fill-secondary:#ebf3f4;
+/* ─── 4B: شريط مزدوج ياقوتي (Dual-Bar Sapphire Navy) ─── */
+.v4b {
+  --surface:#f4f7fb; --surface-raised:#ffffff; --surface-sunken:#e7eef6; --surface-chrome:#f8fafd;
+  --text:#0d1b2a; --text-secondary:#334155; --text-muted:#56667a; --text-on-accent:#ffffff;
+  --border:#c8d5e3; --border-strong:#859bb3;
+  --accent:#005ea2; --accent-hover:#004c84; --accent-soft:#e6f2fa; --heading:#0b2545;
+  --control-fill:#ffffff; --control-fill-secondary:#edf3f8;
+  --danger:#c8102e; --danger-soft:#fef2f2; --success:#0b7a4b; --success-soft:#ecfdf5;
+  --warning:#a15c07; --warning-soft:#fffbeb;
+  --row-selected:#d6eaf8; --row-hover:#eef6fc; --grid-header:#dfe8f3; --grid-header-text:#0b2545;
+  --titlebar:#0b1f3a; --titlebar-text:#ffffff; --titlebar-accent:#38bdf8;
+  --menubar:#16355e; --menubar-text:#dbeafe; --menubar-active-bg:#1e487d; --menubar-active-text:#ffffff; --menubar-active-border:#38bdf8;
+  --statusbar:#dfe8f3; --focus:#005ea2;
+}
+
+/* ─── 1C: أزرق فولاذي هادئ (Steel / SAP Fiori Blue) ─── */
+.v1c {
+  --surface:#f5f7fa; --surface-raised:#ffffff; --surface-sunken:#e9eef4; --surface-chrome:#f9fbfd;
+  --text:#132238; --text-secondary:#3b4d63; --text-muted:#5e7087; --text-on-accent:#ffffff;
+  --border:#cbd5e1; --border-strong:#8b9eb3;
+  --accent:#0369a1; --accent-hover:#075985; --accent-soft:#e0f2fe; --heading:#1e3a5f;
+  --control-fill:#ffffff; --control-fill-secondary:#eff4f8;
   --danger:#be123c; --danger-soft:#fff1f2; --success:#0b7a4b; --success-soft:#ecfdf5;
   --warning:#b45309; --warning-soft:#fffbeb;
-  --row-selected:#ccfbf1; --row-hover:#f0fdfa; --grid-header:#134e4a; --grid-header-text:#ffffff;
-  --titlebar:#0f3d3e; --titlebar-text:#ffffff; --titlebar-accent:#2dd4bf;
-  --menubar:#ffffff; --statusbar:#dfe9eb; --focus:#0f766e;
+  --row-selected:#e0f2fe; --row-hover:#f0f9ff; --grid-header:#233d5c; --grid-header-text:#ffffff;
+  --titlebar:#1e3a5f; --titlebar-text:#ffffff; --titlebar-accent:#38bdf8;
+  --menubar:#ffffff; --statusbar:#e2e8f0; --focus:#0284c7;
 }
 
 .compare { max-width: 1280px; margin: 24px auto 60px; padding: 0 20px; }
@@ -230,16 +230,16 @@ table.data td.mono { font-family: Consolas, monospace; color: var(--text-seconda
 <body>
 
 <header class="page-head">
-  <h1>OjorDesk — لوحات ألوان مخصّصة للإدارة والخزينة</h1>
+  <h1>OjorDesk — تنويعات ١ (كحلي الخزينة) و ٤ (الأزرق المالي)</h1>
   <nav>
-    <a href="#v1">١ كحلي الخزينة + ذهبي</a>
-    <a href="#v2">٢ زمردي رسمي + ذهبي</a>
-    <a href="#v3">٣ فحمي + ذهبي</a>
-    <a href="#v4">٤ أزرق مالي حديث</a>
-    <a href="#v5">٥ بترولي خزينة</a>
+    <a href="#v1a">1A مزيج ١ + ٤</a>
+    <a href="#v1b">1B كحلي + رؤوس فاتحة</a>
+    <a href="#v4a">4A أزرق بنكي ناصع</a>
+    <a href="#v4b">4B شريط مزدوج ياقوتي</a>
+    <a href="#v1c">1C أزرق فولاذي</a>
     <a href="#cmp">مقارنة</a>
   </nav>
-  <span class="hint">كلها خلفيات ناصعة نظيفة وتباين عالٍ للجداول</span>
+  <span class="hint">اختر الرمز الذي يعجبك (1A / 1B / 4A / 4B / 1C)</span>
 </header>
 
 <template id="appTpl">
@@ -304,51 +304,51 @@ table.data td.mono { font-family: Consolas, monospace; color: var(--text-seconda
   </div>
 </template>
 
-<section class="variant v1" id="v1">
-  <div class="v-title"><h2>١ — كحلي الخزينة + خط ذهبي</h2><span class="tag">تطوير احترافي للحالي</span></div>
-  <p class="v-desc">مبني على أنظمة المالية الحكومية (USWDS + Financial Dashboard): خلفية أنقى بكثير من الحالي (#F3F5F8)، رؤوس جداول كحلية داكنة واضحة، وخط ذهبي رفيع تحت شريط العنوان يعطي هيبة مالية رسمية.</p>
-  <div class="swatches" data-sw="#12305c,#c49a3d,#1a355e,#f3f5f8,#0b7a4b,#c8102e"></div>
+<section class="variant v1a" id="v1a">
+  <div class="v-title"><h2>1A — مزيج ١ + ٤ (كحلي الخزينة + أزرق بنكي)</h2><span class="tag">موصى به — الأفضل من الاثنين</span></div>
+  <p class="v-desc">يجمع هيبة شريط العنوان الكحلي مع الخط الذهبي ورؤوس الجداول الداكنة من (١)، مع حيوية الأزرار الزرقاء الواضحة والخلفية الناصعة من (٤).</p>
+  <div class="swatches" data-sw="#12305c,#c49a3d,#16355e,#1d4ed8,#f5f7fb,#dbeafe"></div>
   <div class="mount"></div>
 </section>
 
-<section class="variant v2" id="v2">
-  <div class="v-title"><h2>٢ — زمردي رسمي + خط ذهبي</h2><span class="tag">هوية إدارية جزائرية</span></div>
-  <p class="v-desc">تطوير أنظف للوحة الخضراء: خلفية شبه بيضاء مريحة (#F4F7F5)، رؤوس جداول زمردية داكنة بنص أبيض، وخط ذهبي خفيف تحت العنوان. يعطي هوية ولاية/إدارة عمومية واضحة جدًا.</p>
-  <div class="swatches" data-sw="#0b4f36,#c49a3d,#0f4c35,#f4f7f5,#0b7a4b,#c8102e"></div>
+<section class="variant v1b" id="v1b">
+  <div class="v-title"><h2>1B — كحلي الخزينة + رؤوس جداول فاتحة</h2><span class="tag">أخف على العين</span></div>
+  <p class="v-desc">نفس شريط العنوان الكحلي مع الخط الذهبي، لكن رؤوس الجداول زرقاء فاتحة بدل الداكنة — أخف بصريًا عند فتح شاشات فيها عدة جداول.</p>
+  <div class="swatches" data-sw="#12305c,#c49a3d,#1a4480,#dce6f2,#f3f5f8,#dbeafe"></div>
   <div class="mount"></div>
 </section>
 
-<section class="variant v3" id="v3">
-  <div class="v-title"><h2>٣ — فحمي ملكي + ذهبي</h2><span class="tag">أقوى تباين للجداول</span></div>
-  <p class="v-desc">شريط عنوان وقائمة ورؤوس جداول فحمية داكنة، والذهبي للإجراءات الرئيسية. يفصل العناوين عن البيانات بقوة، حديث ومناسب للعمل اليومي الطويل.</p>
-  <div class="swatches" data-sw="#141820,#232833,#c08420,#fef3c7,#f4f5f7,#c8102e"></div>
+<section class="variant v4a" id="v4a">
+  <div class="v-title"><h2>4A — أزرق بنكي ناصع (Ultra-Crisp)</h2><span class="tag">حديث جدًا</span></div>
+  <p class="v-desc">خلفية شبه بيضاء ناصعة (#F8FAFC)، شريط عنوان كحلي داكن مع خط أزرق لامع، وأزرار كوبالت واضحة (#1D4ED8). أقرب لتطبيقات البنوك العصرية.</p>
+  <div class="swatches" data-sw="#0f294a,#3b82f6,#1d4ed8,#e2e8f0,#f8fafc,#dbeafe"></div>
   <div class="mount"></div>
 </section>
 
-<section class="variant v4" id="v4">
-  <div class="v-title"><h2>٤ — أزرق مالي حديث (بنكي)</h2><span class="tag">تباين WCAG AAA — 14:1</span></div>
-  <p class="v-desc">أسلوب تطبيقات البنوك والمحاسبة الحديثة: خلفية ناصعة (#F6F8FB)، أزرار زرقاء واضحة (#005EA2)، ورؤوس جداول رمادية فاتحة نظيفة. خفيف جدًا على العين وسريع القراءة.</p>
-  <div class="swatches" data-sw="#0f294a,#005ea2,#2f6fed,#f6f8fb,#e2e8f0,#15803d"></div>
+<section class="variant v4b" id="v4b">
+  <div class="v-title"><h2>4B — شريط مزدوج ياقوتي (Dual-Bar)</h2><span class="tag">طابع سطح مكتب قوي</span></div>
+  <p class="v-desc">شريط العنوان والقائمة كلاهما بدرجتين من الكحلي، يفصل منطقة التنقل تمامًا عن محتوى الصفحة الأبيض النظيف، مع أزرار أزرق حكومي (#005EA2).</p>
+  <div class="swatches" data-sw="#0b1f3a,#16355e,#38bdf8,#005ea2,#dfe8f3,#f4f7fb"></div>
   <div class="mount"></div>
 </section>
 
-<section class="variant v5" id="v5">
-  <div class="v-title"><h2>٥ — بترولي خزينة (Teal)</h2><span class="tag">وسط بين الكحلي والأخضر</span></div>
-  <p class="v-desc">مستوحى من أنظمة SAP وDSFR: لون بترولي داكن (#0F3D3E) يجمع بين رسمية الكحلي وهوية الأخضر الإداري، مع رؤوس جداول داكنة وخلفية ناصعة جدًا.</p>
-  <div class="swatches" data-sw="#0f3d3e,#0f6b6e,#134e4a,#f3f6f7,#ccfbf1,#be123c"></div>
+<section class="variant v1c" id="v1c">
+  <div class="v-title"><h2>1C — أزرق فولاذي هادئ (SAP Fiori)</h2><span class="tag">متوازن وهادئ</span></div>
+  <p class="v-desc">درجة أزرق فولاذي أهدأ قليلًا من الكحلي الغامق (#1E3A5F) مع أزرار سماوي داكن (#0369A1) ورؤوس جداول داكنة. مريح جدًا للعمل لساعات طويلة.</p>
+  <div class="swatches" data-sw="#1e3a5f,#38bdf8,#0369a1,#233d5c,#f5f7fa,#e0f2fe"></div>
   <div class="mount"></div>
 </section>
 
 <section class="compare" id="cmp">
   <h2>مقارنة سريعة</h2>
   <table>
-    <thead><tr><th>اللوحة</th><th>الطابع</th><th>رؤوس الجداول</th><th>الأنسب لـ</th></tr></thead>
+    <thead><tr><th>الرمز</th><th>شريط العنوان</th><th>شريط القائمة</th><th>رؤوس الجداول</th><th>الأزرار الرئيسية</th></tr></thead>
     <tbody>
-      <tr><td>١ كحلي الخزينة + ذهبي</td><td>مالي حكومي فخم</td><td>كحلي داكن + أبيض</td><td>تحديث الحالي دون صدمة للمستخدمين</td></tr>
-      <tr><td>٢ زمردي رسمي + ذهبي</td><td>إدارة عمومية جزائرية</td><td>زمردي داكن + أبيض</td><td>هوية واضحة للولاية / المديرية</td></tr>
-      <tr><td>٣ فحمي + ذهبي</td><td>حديث وقوي</td><td>فحمي داكن + أبيض</td><td>أقوى فصل بين العناوين والأرقام</td></tr>
-      <tr><td>٤ أزرق مالي حديث</td><td>بنكي / محاسبي خفيف</td><td>رمادي فاتح نظيف</td><td>إحساس خفيف وعصري</td></tr>
-      <tr><td>٥ بترولي خزينة</td><td>احترافي مميّز</td><td>بترولي داكن + أبيض</td><td>توازن بين الكحلي والأخضر</td></tr>
+      <tr><td><b>1A</b></td><td>كحلي + خط ذهبي</td><td>أبيض</td><td>كحلي داكن</td><td>أزرق بنكي (#1D4ED8)</td></tr>
+      <tr><td><b>1B</b></td><td>كحلي + خط ذهبي</td><td>أبيض</td><td>أزرق فاتح ناعم</td><td>كحلي متوسط (#1A4480)</td></tr>
+      <tr><td><b>4A</b></td><td>كحلي داكن + خط أزرق</td><td>أبيض</td><td>رمادي فاتح نظيف</td><td>أزرق كوبالت (#1D4ED8)</td></tr>
+      <tr><td><b>4B</b></td><td>كحلي عميق</td><td>كحلي متوسط</td><td>فولاذي فاتح</td><td>أزرق حكومي (#005EA2)</td></tr>
+      <tr><td><b>1C</b></td><td>فولاذي + خط سماوي</td><td>أبيض</td><td>فولاذي داكن</td><td>سماوي داكن (#0369A1)</td></tr>
     </tbody>
   </table>
 </section>

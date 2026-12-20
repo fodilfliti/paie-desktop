@@ -1,66 +1,71 @@
 @import 'tailwindcss';
 @config '../../tailwind.config.js';
+@import './palette-legacy-navy.css';
 
 /*
-  OjorDesk color schema — Windows desktop (Fluent-inspired) + institutional navy.
-  Goal: readable controls on light chrome; secondary/ghost never disappear into white.
+  OjorDesk color schema — palette 1A «كحلي الخزينة + أزرق بنكي»:
+  navy title bar with a gold rule, dark navy grid headers, banking-blue actions, crisp canvas.
+  Previous palette is kept in palette-legacy-navy.css (data-palette="legacy-navy").
 */
 
 :root {
   /* Surfaces */
-  --surface: #e8ecf1;
+  --surface: #f5f7fb;
   --surface-raised: #ffffff;
-  --surface-sunken: #dde3ea;
-  --surface-chrome: #f4f6f9;
-  --surface-header: #d9e2ec;
+  --surface-sunken: #eaf0f7;
+  --surface-chrome: #f8fafc;
+  --surface-header: #e2e8f0;
 
   /* Text */
-  --text: #1a2332;
-  --text-secondary: #3d4f63;
-  --text-muted: #5a6b7d;
+  --text: #0e1a2b;
+  --text-secondary: #334155;
+  --text-muted: #526075;
   --text-on-accent: #ffffff;
 
   /* Borders — stronger than hairline so fields/buttons read clearly */
-  --border: #b8c4d0;
-  --border-strong: #7a8fa3;
-  --border-focus: #0b6bcb;
+  --border: #bcc8d6;
+  --border-strong: #8a9bb0;
+  --border-focus: #2563eb;
 
-  /* Accent — institutional navy (primary actions) */
-  --accent: #163a5f;
-  --accent-hover: #1f4d7a;
-  --accent-pressed: #0f2a45;
-  --accent-soft: #e8f0f8;
-  --accent-mid: #c5d8eb;
+  /* Accent — banking blue (primary actions) */
+  --accent: #1d4ed8;
+  --accent-hover: #1e40af;
+  --accent-pressed: #1e3a8a;
+  --accent-soft: #e8f0fe;
+  --accent-mid: #c7d7fb;
+  /* Headings / tile titles (Tailwind `navy`) stay treasury navy */
+  --heading: #12305c;
 
   /* Control fills */
   --control-fill: #ffffff;
   --control-fill-secondary: #eef2f7;
   --control-fill-tertiary: #e2e8f0;
-  --control-hover: #dce6f0;
+  --control-hover: #dbe7fb;
 
   /* Semantic */
-  --danger: #b42318;
-  --danger-hover: #912018;
-  --danger-soft: #fef3f2;
-  --success: #067647;
-  --success-soft: #ecfdf3;
-  --warning: #b54708;
-  --warning-soft: #fffaeb;
+  --danger: #c8102e;
+  --danger-hover: #a10d25;
+  --danger-soft: #fef2f2;
+  --success: #0b7a4b;
+  --success-soft: #ecfdf5;
+  --warning: #9a5800;
+  --warning-soft: #fffbeb;
 
   /* Selection / grid */
-  --row-selected: #d6e6f5;
-  --row-hover: #eef4fa;
-  --grid-header: #cfd9e6;
-  --grid-header-text: #243447;
+  --row-selected: #dbeafe;
+  --row-hover: #eff6ff;
+  --grid-header: #16355e;
+  --grid-header-text: #ffffff;
 
   /* Chrome */
-  --titlebar: #163a5f;
+  --titlebar: #12305c;
   --titlebar-text: #ffffff;
-  --menubar: #f0f3f7;
-  --statusbar: #dfe6ee;
+  --titlebar-accent: #c49a3d;
+  --menubar: #ffffff;
+  --statusbar: #e2e8f0;
 
   /* Focus */
-  --focus: #0b6bcb;
+  --focus: #2563eb;
 
   /* Layout */
   --row-height: 32px;
@@ -87,6 +92,7 @@
   --accent-pressed: #3d7fb0;
   --accent-soft: #243548;
   --accent-mid: #2f4a63;
+  --heading: #7bb3de;
   --control-fill: #2a2e33;
   --control-fill-secondary: #343a42;
   --control-fill-tertiary: #3d4450;
@@ -104,6 +110,7 @@
   --grid-header-text: #e8ecf0;
   --titlebar: #0f2744;
   --titlebar-text: #ffffff;
+  --titlebar-accent: #c49a3d;
   --menubar: #23272c;
   --statusbar: #1e2227;
   --focus: #60cdff;

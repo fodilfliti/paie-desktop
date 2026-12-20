@@ -249,7 +249,7 @@ export function AppTitleBar({
   trailing?: ReactNode;
 }) {
   return (
-    <div className="flex h-9 shrink-0 items-center gap-2 border-b border-strong bg-titlebar px-2 text-titlebar">
+    <div className="flex h-9 shrink-0 items-center gap-2 border-b-2 border-b-[var(--titlebar-accent)] bg-titlebar px-2 text-titlebar">
       <div className="min-w-0 flex-1">
         <div className="truncate text-xs font-semibold text-titlebar">{title}</div>
         {subtitle != null && (

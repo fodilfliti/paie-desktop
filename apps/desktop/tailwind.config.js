@@ -33,7 +33,7 @@ export default {
           950: 'var(--accent-pressed)',
         },
         navy: {
-          DEFAULT: 'var(--accent)',
+          DEFAULT: 'var(--heading)',
           soft: 'var(--accent-hover)',
           deep: 'var(--accent-pressed)',
           softBg: 'var(--accent-soft)',

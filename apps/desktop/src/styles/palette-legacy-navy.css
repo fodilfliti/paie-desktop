@@ -1,0 +1,54 @@
+/*
+  Legacy palette (before 1A, Dec 2026) — institutional navy on cool grey.
+  Restore with: document.documentElement.dataset.palette = 'legacy-navy'
+  Mock-ups of all candidates: docs/design/palette-variants.html
+*/
+:root[data-palette='legacy-navy'] {
+  --surface: #e8ecf1;
+  --surface-raised: #ffffff;
+  --surface-sunken: #dde3ea;
+  --surface-chrome: #f4f6f9;
+  --surface-header: #d9e2ec;
+
+  --text: #1a2332;
+  --text-secondary: #3d4f63;
+  --text-muted: #5a6b7d;
+  --text-on-accent: #ffffff;
+
+  --border: #b8c4d0;
+  --border-strong: #7a8fa3;
+  --border-focus: #0b6bcb;
+
+  --accent: #163a5f;
+  --accent-hover: #1f4d7a;
+  --accent-pressed: #0f2a45;
+  --accent-soft: #e8f0f8;
+  --accent-mid: #c5d8eb;
+  --heading: #163a5f;
+
+  --control-fill: #ffffff;
+  --control-fill-secondary: #eef2f7;
+  --control-fill-tertiary: #e2e8f0;
+  --control-hover: #dce6f0;
+
+  --danger: #b42318;
+  --danger-hover: #912018;
+  --danger-soft: #fef3f2;
+  --success: #067647;
+  --success-soft: #ecfdf3;
+  --warning: #b54708;
+  --warning-soft: #fffaeb;
+
+  --row-selected: #d6e6f5;
+  --row-hover: #eef4fa;
+  --grid-header: #cfd9e6;
+  --grid-header-text: #243447;
+
+  --titlebar: #163a5f;
+  --titlebar-text: #ffffff;
+  --titlebar-accent: #7a8fa3;
+  --menubar: #f0f3f7;
+  --statusbar: #dfe6ee;
+
+  --focus: #0b6bcb;
+}
