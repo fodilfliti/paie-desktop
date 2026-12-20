@@ -10,6 +10,7 @@ import {
   SU_NO_CHILDREN,
   SU_WITH_CHILDREN,
   calculateAbsenceDeduction,
+  calculateCnas,
   calculateFamilyAllowance,
   calculateIndemnities,
   calculateIrg,
@@ -39,7 +40,7 @@ import { buildCnasDetailHtml, buildCnasHtml } from './cnasHtml';
 import { CNAS_AR, CNAS_SS_EMPLOYER_RATE } from './cnasFr3';
 import { buildCosDocuments, buildCosGlobalDocuments } from './cos';
 import { buildCosGlobalHtml, buildCosHtml } from './cosHtml';
-import { COS_AR, COS_NINE_PCT_RATE } from './cosFr3';
+import { COS_AR } from './cosFr3';
 import {
   buildPaieGlobalListDocuments,
   buildPaieListDocuments,
@@ -243,15 +244,40 @@ describe('IRG / poste / absence / contractuel', () => {
     assert.ok(brutComptable(r) > r.baseImposable);
   });
 
-  it('absence days → deduction on SB+IEP', () => {
-    const r = calculatePayslipReference({
-      ...baseInput,
-      married: true,
-      absenceDays: 3,
-    });
-    const expected = calculateAbsenceDeduction(r.salairePrincipal, 3);
-    assert.equal(r.absenceDeduction, expected);
-    assert.ok(r.absenceDeduction > 0);
+  it('absence days pro-rate SP / allowances / poste; SS+IRG on the reduced base', () => {
+    const input = { ...baseInput, married: true, childrenCount: 2, primePoste: 900 };
+    const full = calculatePayslipReference(input);
+    const half = calculatePayslipReference({ ...input, absenceDays: 15 });
+    assert.equal(half.absenceFactor, 0.5);
+    assert.equal(half.absenceDeduction, 0);
+    assert.equal(half.salairePrincipal, Math.round(full.salairePrincipal * 0.5 * 100) / 100, 'SP halved');
+    assert.ok(Math.abs(half.totalPrimes - full.totalPrimes * 0.5) < 0.05, 'العلاوات halved');
+    assert.ok(Math.abs(half.primePoste - full.primePoste * 0.5) < 0.01, 'poste halved');
+    assert.ok(Math.abs(half.baseImposable - full.baseImposable * 0.5) < 0.05);
+    assert.ok(half.ss < full.ss && half.irg < full.irg, 'SS/IRG fall with the base');
+    assert.equal(half.ss, calculateCnas(half.baseImposable));
+    // Family allowances are not pro-rated.
+    assert.equal(half.totalAllocations, full.totalAllocations);
+    assert.ok(Math.abs((half.absenceReduction ?? 0) - full.baseImposable * 0.5) < 0.05);
+  });
+
+  it('30 days absent: everything 0 except family allowances → net', () => {
+    const input = { ...baseInput, married: true, childrenCount: 2, primePoste: 900 };
+    const full = calculatePayslipReference(input);
+    const zero = calculatePayslipReference({ ...input, absenceDays: 30 });
+    assert.equal(zero.absenceFactor, 0);
+    assert.equal(zero.salairePrincipal, 0);
+    assert.equal(zero.totalPrimes, 0);
+    assert.equal(zero.primePoste, 0);
+    assert.equal(zero.baseImposable, 0);
+    assert.equal(zero.ss, 0);
+    assert.equal(zero.irg, 0);
+    assert.ok(full.totalAllocations > 0);
+    assert.equal(zero.totalAllocations, full.totalAllocations);
+    assert.equal(zero.net, full.totalAllocations);
+    // Over 30 days clamps to 30.
+    assert.equal(calculatePayslipReference({ ...input, absenceDays: 45 }).net, zero.net);
+    assert.equal(calculateAbsenceDeduction(1000, 3), 100);
   });
 
   it('contractuel grade rates', () => {
@@ -580,7 +606,8 @@ describe('cnas سند الإيرادات', () => {
       d.patronal,
       Math.round(calc.baseImposable * 2 * CNAS_SS_EMPLOYER_RATE * 100) / 100,
     );
-    assert.equal(d.total, Math.round((d.ss + d.patronal) * 100) / 100);
+    // سند 9%: total = SS only (25% is the separate سند).
+    assert.equal(d.total, d.ss);
     assert.equal(d.employeesLabel_ar, CNAS_AR.employeesTitulaire);
   });
 
@@ -593,10 +620,33 @@ describe('cnas سند الإيرادات', () => {
     });
     const html = buildCnasHtml(docs, 'ar');
     assert.ok(html.includes(CNAS_AR.title));
+    assert.ok(html.includes(CNAS_AR.titleSub));
     assert.ok(html.includes(docs[0]!.amountInWords_ar));
+    assert.ok(html.includes(CNAS_AR.headcount));
     assert.ok(html.includes(CNAS_AR.ssAmount));
-    assert.ok(html.includes(CNAS_AR.activity));
-    assert.ok(html.includes(CNAS_AR.subActivity));
+    assert.match(html, /مبلغ الضمان الاجتماعي بنسبة 9٪/);
+    assert.ok(html.includes(CNAS_AR.total));
+    assert.equal(docs[0]!.total, docs[0]!.ss);
+    assert.doesNotMatch(html, /مساهمات صاحب العمل/);
+    assert.doesNotMatch(html, /مبلغ الضمان الاجتماعي[^<]*%/);
+    // Shared Trésor header (not the old first meta-table).
+    assert.match(html, /hdr-text|hdr-compact/);
+    assert.match(html, /lolf3/);
+    assert.doesNotMatch(html, /class="meta-row"[^>]*\n[^<]*الفرع/);
+    // Header mid2 (fixed comptable/RIP/RIT/NIF) + body acc-meta with closed borders.
+    assert.match(html, /table class="mid2"/);
+    assert.match(html, /NIF/);
+    assert.doesNotMatch(html, /class="lab">المؤسسة البنكية/);
+    assert.match(html, /table class="acc-meta"/);
+    assert.match(html, /رقم الحســـــاب/);
+    assert.match(html, /رقم الورقة/);
+    assert.doesNotMatch(html, /class="meta-row acc-row"/);
+    assert.doesNotMatch(html, /الإقتطاع المبين في الحوالة رقم/);
+    assert.doesNotMatch(html, /class="ded-line"/);
+    assert.doesNotMatch(html, /الأمر بالصرف/);
+    assert.doesNotMatch(html, /class="channel"/);
+    assert.match(html, /في : \.{3,}/);
+    assert.match(html, /class="page fill"/);
   });
 
   it('detail lists workers 15 per page with index points (signature space)', () => {
@@ -664,7 +714,7 @@ describe('cos أعمال اجتماعية', () => {
     assert.equal(ccp.employeesLabel_ar, COS_AR.employeesTitulaire);
   });
 
-  it('global is OS + 9/100 of full-slice taxable base (not OS-only)', () => {
+  it('global sanad is OS debt only (9% lives on CNAS sanad)', () => {
     const docs = buildCosGlobalDocuments({
       year: 2026,
       month: 7,
@@ -689,17 +739,22 @@ describe('cos أعمال اجتماعية', () => {
     });
     assert.equal(docs.length, 1);
     const g = docs[0]!;
-    // Headcount + 9% include both CCP مرسمين; OS line still only A1.
-    assert.equal(g.headcount, 2);
+    assert.equal(g.headcount, 1);
     assert.equal(g.os, 200);
-    assert.equal(g.ninePct, Math.round(18000 * COS_NINE_PCT_RATE * 100) / 100);
-    assert.equal(g.total, Math.round((200 + 18000 * COS_NINE_PCT_RATE) * 100) / 100);
+    assert.equal(g.total, 200);
     assert.equal(g.legacyFr3, 'cos_global');
     const html = buildCosGlobalHtml(docs, 'ar');
-    assert.match(html, /9%/);
-    assert.match(html, /النشاط/);
-    assert.match(html, /النشاط الفرعي/);
+    assert.ok(html.includes(COS_AR.headcount));
     assert.ok(html.includes(COS_AR.osAmount));
+    assert.match(html, /مبلغ مساهمة الخدمات الاجتماعية/);
+    assert.ok(html.includes(COS_AR.total));
+    assert.equal(g.total, g.os);
+    assert.doesNotMatch(html, /مبلغ الضمان الاجتماعي/);
+    assert.match(html, /يحدد هذا السند بمبلغ/);
+    // Shared Trésor header (compact LOLF), not the old first meta-table.
+    assert.match(html, /hdr-text|hdr-compact/);
+    assert.match(html, /lolf3/);
+    assert.match(html, /البرنامج الفرعي/);
   });
 
   it('HTML includes title and rows', () => {
@@ -718,6 +773,7 @@ describe('cos أعمال اجتماعية', () => {
     });
     const html = buildCosHtml(docs, 'ar');
     assert.ok(html.includes(COS_AR.title));
+    assert.ok(html.includes(COS_AR.titleSub));
     assert.ok(html.includes('Test'));
     assert.ok(html.includes(docs[0]!.amountInWords_ar));
   });
@@ -774,6 +830,36 @@ describe('paie list بيان الراتب (TX2)', () => {
       tit.totals.employerSs,
       Math.round(gross * PAIE_LIST_SS_EMPLOYER_RATE * 100) / 100,
     );
+  });
+
+  it('multi-page list: last page adds global brut + words; page count in header', () => {
+    const calc = calculatePayslipReference({ ...baseInput, married: true });
+    const slips = Array.from({ length: 17 }, (_, i) => ({
+      calc,
+      fullName: `W${i}`,
+      paymentMethodCode: 'CCP',
+      bankLabel_ar: 'CCP',
+      isContractuel: false,
+    }));
+    const docs = buildPaieListDocuments({ year: 2026, month: 7, slips });
+    const pages = docs.filter((d) => d.variant === 'employee');
+    assert.equal(pages.length, 2);
+    // عدد حالات الدفع = 2 list pages + 1 global, same number everywhere.
+    assert.equal(pages[0]!.pageCount, 3);
+    assert.equal(pages[1]!.pageCount, 3);
+    const recapDoc = docs.find((d) => d.variant === 'global')!;
+    assert.equal(recapDoc.pageCount, 3);
+    assert.equal(pages[0]!.groupGross, undefined);
+    assert.ok(pages[1]!.groupGross! > pages[1]!.totals.gross);
+    assert.equal(
+      pages[1]!.groupGross,
+      Math.round((pages[0]!.totals.gross + pages[1]!.totals.gross) * 100) / 100,
+    );
+    const first = buildPaieListHtml([pages[0]!], 'ar');
+    const last = buildPaieListHtml([pages[1]!], 'ar');
+    assert.doesNotMatch(first, /<div class="grand-total"/);
+    assert.match(last, /<div class="grand-total"/);
+    assert.ok(last.includes(PAIE_LIST_AR.amountInWordsGlobalPrefix.trim().replace(/ :$/, '')));
   });
 
   it('extra recap page: one CCP/الخزينة line or one line per bank', () => {

@@ -12,6 +12,7 @@ import {
   ToolbarField,
   ToolbarSelect,
   type DataGridColumn,
+  Icons,
 } from '../../components/ui';
 import {
   countUnreviewedConflicts,
@@ -103,7 +104,7 @@ export function SyncConflictReviewPanel() {
       key: 'entity',
       header: t('admin.conflictColEntity'),
       cell: (r) => (
-        <span className="font-mono text-[10px]" title={r.entity_id}>
+        <span className="font-mono text-[12px]" title={r.entity_id}>
           {r.entity_id.slice(0, 8)}…
         </span>
       ),
@@ -138,9 +139,9 @@ export function SyncConflictReviewPanel() {
       stopRowClick: true,
       cell: (r) =>
         r.reviewed ? null : (
-          <Button
+          <Button icon={Icons.confirm}
             variant="ghost"
-            className="!px-1.5 !text-[11px]"
+            className="!px-1.5 !text-[13px]"
             disabled={busy}
             onClick={() => void onMarkOne(r.id)}
           >
@@ -154,9 +155,9 @@ export function SyncConflictReviewPanel() {
   return (
     <div className="border border-dashed border-desk p-2">
       <h2 className="mb-1 font-semibold">{t('admin.conflictTitle')}</h2>
-      <p className="mb-2 text-[11px] text-ink-secondary">{t('admin.conflictHint')}</p>
+      <p className="mb-2 text-[13px] text-ink-secondary">{t('admin.conflictHint')}</p>
       {unread > 0 ? (
-        <p className="mb-2 text-[11px] font-medium text-admin-600">
+        <p className="mb-2 text-[13px] font-medium text-admin-600">
           {t('admin.conflictUnread', { count: unread })}
         </p>
       ) : null}
@@ -176,7 +177,7 @@ export function SyncConflictReviewPanel() {
         </ToolbarSelect>
         <ToolbarField
           type="date"
-          className="!w-[9.5rem] text-[11px]"
+          className="!w-[9.5rem] text-[13px]"
           title={t('admin.conflictFilterSince')}
           value={since}
           onChange={(e) => setSince(e.target.value)}
@@ -192,14 +193,14 @@ export function SyncConflictReviewPanel() {
           <option value="all">{t('admin.conflictFilterAll')}</option>
         </ToolbarSelect>
         <CommandSep />
-        <Button variant="secondary" disabled={busy} onClick={() => void reload()}>
+        <Button icon={Icons.refresh} variant="secondary" disabled={busy} onClick={() => void reload()}>
           {t('admin.conflictRefresh')}
         </Button>
-        <Button variant="ghost" disabled={busy || unread === 0} onClick={() => void onMarkAll()}>
+        <Button icon={Icons.confirmAll} variant="ghost" disabled={busy || unread === 0} onClick={() => void onMarkAll()}>
           {t('admin.conflictMarkAll')}
         </Button>
       </CommandBar>
-      {err ? <p className="mb-1 text-[11px] font-semibold text-danger">{err}</p> : null}
+      {err ? <p className="mb-1 text-[13px] font-semibold text-danger">{err}</p> : null}
       <div className="max-h-56 min-h-[8rem]">
         <DataGrid columns={columns} rows={rows} empty={t('admin.conflictEmpty')} framed />
       </div>

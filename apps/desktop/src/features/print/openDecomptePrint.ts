@@ -8,8 +8,10 @@ import {
   buildMandatHtml,
   buildCnasHtml,
   buildCnasDetailHtml,
+  buildCnasBundleHtml,
   buildCosHtml,
   buildCosGlobalHtml,
+  buildCosBundleHtml,
   buildPaieListHtml,
   buildSettlementListHtml,
   buildSettlementSsHtml,
@@ -668,6 +670,27 @@ export async function openCnasDetailPrint(
   return openPrintPreview({ html, title, locale, kind: 'cnasDetail' });
 }
 
+/**
+ * سند + تفصيل in one preview (print once) when both are selected.
+ */
+export async function openCnasBundlePrint(
+  sanadDocs: CnasDocument | CnasDocument[],
+  detailDocs: CnasDetailDocument | CnasDetailDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const sanad = Array.isArray(sanadDocs) ? sanadDocs : [sanadDocs];
+  const detail = Array.isArray(detailDocs) ? detailDocs : [detailDocs];
+  if (sanad.length === 0 && detail.length === 0) return false;
+  if (sanad.length === 0) return openCnasDetailPrint(detail, locale);
+  if (detail.length === 0) return openCnasPrint(sanad, locale);
+  const html = buildCnasBundleHtml(sanad, detail, locale);
+  const title =
+    locale === 'fr'
+      ? 'Titre de recettes + détail'
+      : 'سند الإيرادات + تفصيل';
+  return openPrintPreview({ html, title, locale, kind: 'cnas' });
+}
+
 /** Open سند الإيرادات COS global (OS + 9/100). */
 export async function openCosGlobalPrint(
   docs: CosGlobalDocument | CosGlobalDocument[],
@@ -694,6 +717,27 @@ export async function openCosPrint(
   const html = buildCosHtml(list, locale);
   const title =
     locale === 'fr' ? 'Titre de recettes (COS)' : 'سند الإيرادات (أعمال اجتماعية)';
+  return openPrintPreview({ html, title, locale, kind: 'cos' });
+}
+
+/**
+ * COS شامل + تفصيل in one preview when both are selected.
+ */
+export async function openCosBundlePrint(
+  globalDocs: CosGlobalDocument | CosGlobalDocument[],
+  detailDocs: CosDocument | CosDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  const global = Array.isArray(globalDocs) ? globalDocs : [globalDocs];
+  const detail = Array.isArray(detailDocs) ? detailDocs : [detailDocs];
+  if (global.length === 0 && detail.length === 0) return false;
+  if (global.length === 0) return openCosPrint(detail, locale);
+  if (detail.length === 0) return openCosGlobalPrint(global, locale);
+  const html = buildCosBundleHtml(global, detail, locale);
+  const title =
+    locale === 'fr'
+      ? 'Titre de recettes (COS) + détail'
+      : 'سند الإيرادات (أعمال اجتماعية) + تفصيل';
   return openPrintPreview({ html, title, locale, kind: 'cos' });
 }
 
@@ -1173,17 +1217,23 @@ export async function openListByRefPrint(
   return openPrintPreview({ html, title, locale, kind: 'listByRef' });
 }
 
-export function loadPrintLocale(fallback: DocumentLocale = 'ar'): DocumentLocale {
-  try {
-    const v = localStorage.getItem(PRINT_LOCALE_KEY);
-    if (v === 'ar' || v === 'fr') return v;
-  } catch {
-    /* ignore */
-  }
-  return fallback;
+/**
+ * Document / report language — always Arabic by default.
+ * Independent of UI language (`paie.lang`): switching the app to Français
+ * does not change prints. User must pick Français in the report dialog / page.
+ */
+export const DEFAULT_PRINT_LOCALE: DocumentLocale = 'ar';
+
+export function loadPrintLocale(
+  _fallback: DocumentLocale = DEFAULT_PRINT_LOCALE,
+): DocumentLocale {
+  // Do not follow UI lang or a sticky FR preference — every new report opens in AR.
+  return DEFAULT_PRINT_LOCALE;
 }
 
 export function savePrintLocale(locale: DocumentLocale): void {
+  // Keep last explicit choice for debugging only; loadPrintLocale ignores it so
+  // UI language switches never bleed into the next report open.
   try {
     localStorage.setItem(PRINT_LOCALE_KEY, locale);
   } catch {

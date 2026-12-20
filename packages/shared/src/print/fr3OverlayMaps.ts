@@ -2063,20 +2063,20 @@ export const FR3_OVERLAY_MAPS: Record<string, Fr3FieldBox[]> = {
     {
       "name": "Memo20",
       "kind": "memo",
-      "leftMm": 120.00007749999999,
+      "leftMm": 95.00007749999999,
       "topMm": 175.0001130208333,
-      "widthMm": 44.00002841666666,
+      "widthMm": 70.00002841666666,
       "heightMm": 9.000005812500001,
-      "text": "مبلغ الضمان الإجتماعي :  "
+      "text": "مبلغ الضمان الاجتماعي بنسبة 9 :  "
     },
     {
       "name": "Memo21",
       "kind": "memo",
-      "leftMm": 120.00007749999999,
+      "leftMm": 95.00007749999999,
       "topMm": 185.00011947916664,
-      "widthMm": 44.00002841666666,
+      "widthMm": 70.00002841666666,
       "heightMm": 9.000005812500001,
-      "text": "قسيمة صاحب العمل : "
+      "text": "قسيمة صاحب العمل بنسبة 25 : "
     },
     {
       "name": "Memo22",
@@ -3043,7 +3043,7 @@ export const FR3_OVERLAY_MAPS: Record<string, Fr3FieldBox[]> = {
       "topMm": 124.00008008333333,
       "widthMm": 48.000031,
       "heightMm": 3.0000000007499996,
-      "text": "الضمان الإجتماعي (9%)"
+      "text": "مبلغ الضمان الاجتماعي بنسبة 9"
     },
     {
       "name": "Memo73",
@@ -3790,7 +3790,7 @@ export const FR3_OVERLAY_MAPS: Record<string, Fr3FieldBox[]> = {
       "topMm": 130.00008395833333,
       "widthMm": 48.000031,
       "heightMm": 3.0000000007499996,
-      "text": "الضمان الإجتماعي (9%)"
+      "text": "مبلغ الضمان الاجتماعي بنسبة 9"
     },
     {
       "name": "Memo73",
@@ -4591,7 +4591,7 @@ export const FR3_OVERLAY_MAPS: Record<string, Fr3FieldBox[]> = {
       "topMm": 140.00009041666667,
       "widthMm": 49.00003164583333,
       "heightMm": 5.000000646833334,
-      "text": "الضمان الإجتماعي (9%)"
+      "text": "مبلغ الضمان الاجتماعي بنسبة 9"
     },
     {
       "name": "Memo73",
@@ -5819,7 +5819,7 @@ export const FR3_OVERLAY_MAPS: Record<string, Fr3FieldBox[]> = {
       "topMm": 193.00012464583332,
       "widthMm": 110.00007104166666,
       "heightMm": 5.000000001249999,
-      "text": "الضمان الإجتماعي (9%)"
+      "text": "مبلغ الضمان الاجتماعي بنسبة 9"
     },
     {
       "name": "irg",

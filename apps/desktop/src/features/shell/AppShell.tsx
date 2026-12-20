@@ -2,15 +2,28 @@ import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import { APP_SETTING_KEYS, parseDeployMode, type DeployMode } from '@paie/shared';
 import logoUrl from '../../assets/ojordesk-logo.svg';
-import { desktopBootstrap, showAdvancedAdminTools } from '../../config/env';
+import {
+  desktopBootstrap,
+  showAdvancedAdminTools,
+  showCnasDetailReport,
+} from '../../config/env';
 import { queryAll } from '../../db/client';
 import { setAppLanguage, type AppLanguage } from '../../locales/i18n';
 import { AppTitleBar, MenuBar, type MenuGroup } from '../../components/ui/MenuBar';
-import { Button, Dialog } from '../../components/ui';
+import { Button, Dialog, Icons } from '../../components/ui';
 import { useAuth, type AppPage } from '../auth/types';
-import { useCanEditPersonnel } from '../auth/personnelEditAccess';
 import { PAYROLL_REPORTS } from '../payroll/payrollReports';
 import { RENDEMENT_REPORTS } from '../payroll/rendementReports';
+import { showInNav, SHOW_HELP_MENU } from '../../config/navVisibility';
+
+function reportMenuItem(
+  id: string,
+  label: string,
+  code: string,
+  onClick: () => void,
+): { id: string; label: string; hint: string; onClick: () => void } {
+  return { id, label, hint: code, onClick };
+}
 import { usePayrollReport } from '../payroll/PayrollReportProvider';
 import { countUnreviewedConflicts, isSyncRunning, subscribeSyncProgress } from '../sync';
 import { openAccountantGuide } from '../help/openAccountantGuide';
@@ -26,10 +39,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [conflictUnread, setConflictUnread] = useState(0);
   const lang: AppLanguage = i18n.language?.startsWith('fr') ? 'fr' : 'ar';
   const canPayrollReports = canAccess('payroll');
-  const canRendementReports = canAccess('payroll-rendement');
+  const canRendementReports =
+    canAccess('payroll-rendement') && showInNav('payroll-rendement');
   const canExportAscii = hasRole('accountant', 'admin');
   const canPersonnelReports = canAccess('personnel');
-  const canEditPersonnel = useCanEditPersonnel();
   const isAdmin = hasRole('admin');
   const showAdvanced = showAdvancedAdminTools(user?.username);
 
@@ -95,7 +108,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   /** Titlebar chips: selected = solid white; idle = transparent + light text (no grey fill). */
   function titlebarChip(selected: boolean): string {
-    const base = '!h-6 !min-w-[1.75rem] !px-1.5 !text-[11px] !font-semibold !shadow-none';
+    const base = '!h-6 !min-w-[1.75rem] !px-1.5 !text-[13px] !font-semibold !shadow-none';
     if (selected) {
       return `${base} !border-white !bg-white !text-navy hover:!bg-white hover:!text-navy`;
     }
@@ -104,53 +117,68 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   const menus: MenuGroup[] = [
     {
-      id: 'file',
-      label: t('menu.file'),
-      items: [
-        { id: 'home', label: t('menu.home'), onClick: () => goPage('home') },
-        ...(canAccess('admin-backup') && !isAdmin
-          ? [
-              {
-                id: 'backup',
-                label: t('menu.backupSecurity'),
-                onClick: () => goPage('admin-backup'),
-              },
-            ]
-          : []),
-        { id: 'sep1', label: '', separator: true },
-        { id: 'lock', label: t('menu.lockSession'), onClick: lock },
-        { id: 'logout', label: t('menu.logout'), onClick: logout },
-      ],
+      id: 'home',
+      label: t('menu.home'),
+      icon: Icons.home,
+      items: [],
+      onClick: () => goPage('home'),
     },
     ...(canAccess('personnel')
       ? [
           {
             id: 'personnel',
             label: t('menu.personnel'),
+            icon: Icons.workers,
             items: [
               {
                 id: 'list',
                 label: t('menu.openWorkers'),
+                icon: Icons.workers,
                 onClick: () => goPage('personnel'),
               },
-              ...(canEditPersonnel
+              ...(canAccess('payroll-pending')
                 ? [
                     {
-                      id: 'new',
-                      label: t('menu.newWorker'),
-                      onClick: () => goPage('personnel'),
+                      id: 'pay-pending',
+                      label: t('menu.openPayPending'),
+                      icon: Icons.pending,
+                      onClick: () => goPage('payroll-pending'),
                     },
                   ]
                 : []),
               ...(canPersonnelReports
-                ? [
-                    { id: 'sep-print', label: '', separator: true as const },
-                    ...personnelReports.map((r) => ({
-                      id: r.kind,
-                      label: t(r.labelKey),
-                      onClick: () => openPersonnelReport(r.kind),
-                    })),
-                  ]
+                ? (() => {
+                    const byKind = new Map(
+                      personnelReports
+                        .filter((r) => r.entry !== 'worker')
+                        .map((r) => [r.kind, r]),
+                    );
+                    const groups: (typeof personnelReports)[number]['kind'][][] = [
+                      ['print-list-tit', 'print-list-cont'],
+                      ['print-list-absence', 'print-liste-maladie', 'print-liste-retraite'],
+                      ['print-list-service', 'print-list-grade', 'print-list-ps'],
+                    ];
+                    const items: MenuGroup['items'] = [];
+                    groups.forEach((grp, idx) => {
+                      const defs = grp
+                        .map((k) => byKind.get(k))
+                        .filter((r): r is (typeof personnelReports)[number] => r != null);
+                      if (defs.length === 0) return;
+                      items.push({
+                        id: `sep-print-${idx}`,
+                        label: '',
+                        separator: true as const,
+                      });
+                      for (const r of defs) {
+                        items.push({
+                          id: r.kind,
+                          label: t(r.labelKey),
+                          onClick: () => openPersonnelReport(r.kind),
+                        });
+                      }
+                    });
+                    return items;
+                  })()
                 : []),
             ],
           } satisfies MenuGroup,
@@ -161,99 +189,217 @@ export function AppShell({ children }: { children: ReactNode }) {
           {
             id: 'payroll',
             label: t('menu.payroll'),
-            items: [
-              {
-                id: 'month',
-                label: t('menu.openPayroll'),
-                onClick: () => goPage('payroll'),
-              },
-              ...(canAccess('payroll-rendement')
-                ? [
-                    {
-                      id: 'rendement',
-                      label: t('menu.openRendement'),
-                      onClick: () => goPage('payroll-rendement'),
-                    },
-                  ]
-                : []),
-              ...(canAccess('payroll-decomptes')
-                ? [
-                    {
-                      id: 'decomptes',
-                      label: t('menu.openDecomptes'),
-                      onClick: () => goPage('payroll-decomptes'),
-                    },
-                  ]
-                : []),
-              ...(canAccess('payroll-tresor')
-                ? [
-                    {
-                      id: 'tresor',
-                      label: t('menu.openTresorDossier'),
-                      onClick: () => goPage('payroll-tresor'),
-                    },
-                  ]
-                : []),
-              ...(canAccess('payroll-declarations')
-                ? [
-                    {
-                      id: 'declarations',
-                      label: t('menu.openDeclarations'),
-                      onClick: () => goPage('payroll-declarations'),
-                    },
-                  ]
-                : []),
-              ...(canAccess('payroll-matrices')
-                ? [
-                    {
-                      id: 'matrices',
-                      label: t('menu.openMatrices'),
-                      onClick: () => goPage('payroll-matrices'),
-                    },
-                  ]
-                : []),
-              ...(canAccess('payroll-rappels')
-                ? [
-                    {
-                      id: 'rappels',
-                      label: t('menu.openRappels'),
-                      onClick: () => goPage('payroll-rappels'),
-                    },
-                  ]
-                : []),
-              ...(canPayrollReports
-                ? [
-                    { id: 'sep-print', label: '', separator: true as const },
-                    ...PAYROLL_REPORTS.filter((r) => r.group === 'print').map((r) => ({
-                      id: r.kind,
-                      label: t(r.labelKey),
-                      onClick: () => openPayrollReport(r.kind),
-                    })),
-                  ]
-                : []),
-              ...(canPayrollReports && canExportAscii
-                ? [
-                    { id: 'sep-export', label: '', separator: true as const },
-                    ...PAYROLL_REPORTS.filter((r) => r.group === 'export').map((r) => ({
-                      id: r.kind,
-                      label: t(r.labelKey),
-                      onClick: () => openPayrollReport(r.kind),
-                    })),
-                  ]
-                : []),
-              ...(canRendementReports
-                ? [
-                    { id: 'sep-pri', label: '', separator: true as const },
-                    ...RENDEMENT_REPORTS.filter(
-                      (r) => !(r.needsAccountant === true && !canExportAscii),
-                    ).map((r) => ({
-                      id: r.kind,
-                      label: t(r.labelKey),
-                      onClick: () => openRendementReport(r.kind),
-                    })),
-                  ]
-                : []),
-            ],
+            icon: Icons.payroll,
+            items: (() => {
+              const pages: MenuGroup['items'] = [
+                {
+                  id: 'month',
+                  label: t('menu.openPayroll'),
+                  icon: Icons.month,
+                  onClick: () => goPage('payroll'),
+                },
+                ...(canAccess('payroll-rendement') && showInNav('payroll-rendement')
+                  ? [
+                      {
+                        id: 'rendement',
+                        label: t('menu.openRendement'),
+                        icon: Icons.rendement,
+                        onClick: () => goPage('payroll-rendement'),
+                      },
+                    ]
+                  : []),
+                ...(canAccess('payroll-decomptes') && showInNav('payroll-decomptes')
+                  ? [
+                      {
+                        id: 'decomptes',
+                        label: t('menu.openDecomptes'),
+                        icon: Icons.decomptes,
+                        onClick: () => goPage('payroll-decomptes'),
+                      },
+                    ]
+                  : []),
+                {
+                  id: 'pay-pending',
+                  label: t('menu.openPayPending'),
+                  icon: Icons.pending,
+                  onClick: () => goPage('payroll-pending'),
+                },
+              ];
+              const tresorDecl: MenuGroup['items'] = [
+                ...(canAccess('payroll-tresor')
+                  ? [
+                      {
+                        id: 'tresor',
+                        label: t('menu.openTresorDossier'),
+                        icon: Icons.tresor,
+                        onClick: () => goPage('payroll-tresor'),
+                      },
+                    ]
+                  : []),
+                ...(canAccess('payroll-declarations')
+                  ? [
+                      {
+                        id: 'declarations',
+                        label: t('menu.openDeclarations'),
+                        icon: Icons.declarations,
+                        onClick: () => goPage('payroll-declarations'),
+                      },
+                    ]
+                  : []),
+              ];
+              const matricesRappels: MenuGroup['items'] = [
+                ...(canAccess('payroll-matrices')
+                  ? [
+                      {
+                        id: 'matrices',
+                        label: t('menu.openMatrices'),
+                        icon: Icons.matrices,
+                        onClick: () => goPage('payroll-matrices'),
+                      },
+                    ]
+                  : []),
+                ...(canAccess('payroll-rappels')
+                  ? [
+                      {
+                        id: 'rappels',
+                        label: t('menu.openRappels'),
+                        icon: Icons.rappels,
+                        onClick: () => goPage('payroll-rappels'),
+                      },
+                    ]
+                  : []),
+              ];
+
+              /** Print cascade: slips → CNAS/COS → Trésor → rendement prints. */
+              const printSlipKinds = new Set([
+                'print-decompte',
+                'print-bulletin',
+                'print-bulletin-all',
+                'print-mandat',
+                'print-paie-list',
+                'print-paie-global',
+                'print-compte-emp',
+                'print-allocation',
+                'print-prelevements',
+              ]);
+              const printCnasKinds = new Set([
+                'print-cnas',
+                ...(showCnasDetailReport() ? (['print-cnas-detail'] as const) : []),
+                'print-cos',
+              ]);
+              const printTresorKinds = new Set([
+                'print-tresor-avis',
+                'print-tresor-sosial',
+                'print-tresor-cnas25',
+              ]);
+              const payrollPrint = PAYROLL_REPORTS.filter(
+                (r) =>
+                  r.group === 'print' &&
+                  (r.kind !== 'print-cnas-detail' || showCnasDetailReport()),
+              );
+              const printSub: MenuGroup['items'] = [];
+              if (canPayrollReports) {
+                const slips = payrollPrint.filter((r) => printSlipKinds.has(r.kind));
+                const cnas = payrollPrint.filter((r) => printCnasKinds.has(r.kind));
+                const tresor = payrollPrint.filter((r) => printTresorKinds.has(r.kind));
+                for (const r of slips) {
+                  printSub.push(
+                    reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
+                      openPayrollReport(r.kind),
+                    ),
+                  );
+                }
+                if (slips.length && cnas.length) {
+                  printSub.push({ id: 'sep-print-cnas', label: '', separator: true });
+                }
+                for (const r of cnas) {
+                  printSub.push(
+                    reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
+                      openPayrollReport(r.kind),
+                    ),
+                  );
+                }
+                if ((slips.length || cnas.length) && tresor.length) {
+                  printSub.push({ id: 'sep-print-tresor', label: '', separator: true });
+                }
+                for (const r of tresor) {
+                  printSub.push(
+                    reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
+                      openPayrollReport(r.kind),
+                    ),
+                  );
+                }
+              }
+              if (canRendementReports) {
+                const priPrint = RENDEMENT_REPORTS.filter((r) => r.group === 'print');
+                if (priPrint.length && printSub.length) {
+                  printSub.push({ id: 'sep-print-pri', label: '', separator: true });
+                }
+                for (const r of priPrint) {
+                  printSub.push(
+                    reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
+                      openRendementReport(r.kind),
+                    ),
+                  );
+                }
+              }
+
+              const exportSub: MenuGroup['items'] = [];
+              if (canPayrollReports && canExportAscii) {
+                for (const r of PAYROLL_REPORTS.filter((r) => r.group === 'export')) {
+                  exportSub.push(
+                    reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
+                      openPayrollReport(r.kind),
+                    ),
+                  );
+                }
+              }
+              if (canRendementReports) {
+                const priExport = RENDEMENT_REPORTS.filter(
+                  (r) =>
+                    r.group === 'export' &&
+                    !(r.needsAccountant === true && !canExportAscii),
+                );
+                if (priExport.length && exportSub.length) {
+                  exportSub.push({ id: 'sep-export-pri', label: '', separator: true });
+                }
+                for (const r of priExport) {
+                  exportSub.push(
+                    reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
+                      openRendementReport(r.kind),
+                    ),
+                  );
+                }
+              }
+
+              const items: MenuGroup['items'] = [...pages];
+              if (tresorDecl.length) {
+                items.push({ id: 'sep-pages-tresor', label: '', separator: true });
+                items.push(...tresorDecl);
+              }
+              if (matricesRappels.length) {
+                items.push({ id: 'sep-pages-misc', label: '', separator: true });
+                items.push(...matricesRappels);
+              }
+              if (printSub.length) {
+                items.push({ id: 'sep-to-print', label: '', separator: true });
+                items.push({
+                  id: 'print-sub',
+                  label: t('menu.printSub'),
+                  icon: Icons.print,
+                  submenu: printSub,
+                });
+              }
+              if (exportSub.length) {
+                items.push({
+                  id: 'export-sub',
+                  label: t('menu.exportSub'),
+                  icon: Icons.export,
+                  submenu: exportSub,
+                });
+              }
+              return items;
+            })(),
           } satisfies MenuGroup,
         ]
       : []),
@@ -262,25 +408,162 @@ export function AppShell({ children }: { children: ReactNode }) {
           {
             id: 'refs',
             label: t('menu.references'),
+            icon: Icons.references,
             items: [
               {
                 id: 'open',
                 label: t('menu.openReferences'),
+                icon: Icons.references,
                 onClick: () => goPage('references'),
               },
+              { id: 'sep-tabs', label: '', separator: true },
+              {
+                id: 'tab-point',
+                label: t('references.tabPoint'),
+                icon: Icons.pointValue,
+                onClick: () => go({ page: 'references', refTab: 'point', refNonce: Date.now() }),
+              },
+              {
+                id: 'tab-categories',
+                label: t('references.tabCategories'),
+                icon: Icons.categories,
+                onClick: () =>
+                  go({ page: 'references', refTab: 'categories', refNonce: Date.now() }),
+              },
+              {
+                id: 'tab-grades',
+                label: t('references.tabGrades'),
+                icon: Icons.grades,
+                onClick: () => go({ page: 'references', refTab: 'grades', refNonce: Date.now() }),
+              },
+              {
+                id: 'tab-services',
+                label: t('references.tabServices'),
+                icon: Icons.services,
+                onClick: () => go({ page: 'references', refTab: 'services', refNonce: Date.now() }),
+              },
+              {
+                id: 'tab-banks',
+                label: t('references.tabBanks'),
+                icon: Icons.banks,
+                onClick: () => go({ page: 'references', refTab: 'banks', refNonce: Date.now() }),
+              },
+              {
+                id: 'tab-posts',
+                label: t('references.tabPosts'),
+                icon: Icons.posts,
+                onClick: () => go({ page: 'references', refTab: 'posts', refNonce: Date.now() }),
+              },
+              {
+                id: 'tab-ps',
+                label: t('references.tabPs'),
+                icon: Icons.posteSup,
+                onClick: () => go({ page: 'references', refTab: 'ps', refNonce: Date.now() }),
+              },
+              ...(isAdmin
+                ? [
+                    { id: 'sep-add', label: '', separator: true as const },
+                    {
+                      id: 'add-point',
+                      label: t('references.newPoint'),
+                      icon: Icons.add,
+                      onClick: () =>
+                        go({
+                          page: 'references',
+                          refTab: 'point',
+                          refAction: 'new',
+                          refNonce: Date.now(),
+                        }),
+                    },
+                    {
+                      id: 'add-grade',
+                      label: t('references.newGrade'),
+                      icon: Icons.add,
+                      onClick: () =>
+                        go({
+                          page: 'references',
+                          refTab: 'grades',
+                          refAction: 'new',
+                          refNonce: Date.now(),
+                        }),
+                    },
+                    {
+                      id: 'add-service',
+                      label: t('references.newService'),
+                      icon: Icons.add,
+                      onClick: () =>
+                        go({
+                          page: 'references',
+                          refTab: 'services',
+                          refAction: 'new',
+                          refNonce: Date.now(),
+                        }),
+                    },
+                    {
+                      id: 'add-bank',
+                      label: t('references.newBank'),
+                      icon: Icons.add,
+                      onClick: () =>
+                        go({
+                          page: 'references',
+                          refTab: 'banks',
+                          refAction: 'new',
+                          refNonce: Date.now(),
+                        }),
+                    },
+                    {
+                      id: 'add-post',
+                      label: t('references.newPost'),
+                      icon: Icons.add,
+                      onClick: () =>
+                        go({
+                          page: 'references',
+                          refTab: 'posts',
+                          refAction: 'new',
+                          refNonce: Date.now(),
+                        }),
+                    },
+                    {
+                      id: 'add-ps',
+                      label: t('references.newPs'),
+                      icon: Icons.add,
+                      onClick: () =>
+                        go({
+                          page: 'references',
+                          refTab: 'ps',
+                          refAction: 'new',
+                          refNonce: Date.now(),
+                        }),
+                    },
+                    {
+                      id: 'add-category',
+                      label: t('references.newCategory'),
+                      icon: Icons.add,
+                      onClick: () =>
+                        go({
+                          page: 'references',
+                          refTab: 'categories',
+                          refAction: 'new',
+                          refNonce: Date.now(),
+                        }),
+                    },
+                  ]
+                : []),
             ],
           } satisfies MenuGroup,
         ]
       : []),
-    ...(canAccess('reports')
+    ...(canAccess('reports') && showInNav('reports')
       ? [
           {
             id: 'reports',
             label: t('menu.reports'),
+            icon: Icons.reports,
             items: [
               {
                 id: 'open',
                 label: t('menu.openReports'),
+                icon: Icons.reports,
                 onClick: () => goPage('reports'),
               },
             ],
@@ -292,25 +575,30 @@ export function AppShell({ children }: { children: ReactNode }) {
           {
             id: 'admin',
             label: t('menu.admin'),
+            icon: Icons.admin,
             items: [
               {
                 id: 'users',
                 label: t('menu.appLogins'),
+                icon: Icons.users,
                 onClick: () => goPage('admin-users'),
               },
               {
                 id: 'settings',
                 label: t('menu.deploySettings'),
+                icon: Icons.network,
                 onClick: () => goPage('admin-settings'),
               },
               {
                 id: 'backup',
                 label: t('menu.backupSecurity'),
+                icon: Icons.backup,
                 onClick: () => goPage('admin-backup'),
               },
               {
                 id: 'org',
                 label: t('menu.orgHeader'),
+                icon: Icons.org,
                 onClick: () => goPage('admin-org'),
               },
               ...(showAdvanced
@@ -318,6 +606,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {
                       id: 'legacy',
                       label: t('menu.legacyPull'),
+                      icon: Icons.legacy,
                       onClick: () => goPage('admin'),
                     },
                   ]
@@ -328,6 +617,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     {
                       id: 'super-mode',
                       label: t('menu.superModeControl'),
+                      icon: Icons.security,
                       onClick: () => goPage('admin-settings'),
                     },
                   ]
@@ -336,35 +626,34 @@ export function AppShell({ children }: { children: ReactNode }) {
           } satisfies MenuGroup,
         ]
       : []),
-    {
-      id: 'view',
-      label: t('menu.view'),
-      items: [
-        {
-          id: 'ar',
-          label: t('menu.langAr'),
-          selected: lang === 'ar',
-          onClick: () => void switchLang('ar'),
-        },
-        {
-          id: 'fr',
-          label: t('menu.langFr'),
-          selected: lang === 'fr',
-          onClick: () => void switchLang('fr'),
-        },
-      ],
-    },
-    {
-      id: 'help',
-      label: t('menu.help'),
-      items: [
-        {
-          id: 'about',
-          label: t('menu.about'),
-          onClick: () => setAboutOpen(true),
-        },
-      ],
-    },
+    ...(canAccess('admin-backup') && !isAdmin
+      ? [
+          {
+            id: 'backup',
+            label: t('menu.backupSecurity'),
+            icon: Icons.backup,
+            items: [],
+            onClick: () => goPage('admin-backup'),
+          } satisfies MenuGroup,
+        ]
+      : []),
+    ...(SHOW_HELP_MENU
+      ? [
+          {
+            id: 'help',
+            label: t('menu.help'),
+            icon: Icons.help,
+            items: [
+              {
+                id: 'about',
+                label: t('menu.about'),
+                icon: Icons.about,
+                onClick: () => setAboutOpen(true),
+              },
+            ],
+          },
+        ]
+      : []),
   ];
 
   function roleLabel(code: string) {
@@ -383,41 +672,45 @@ export function AppShell({ children }: { children: ReactNode }) {
             {t('app.name')}
           </span>
         }
-        subtitle={user?.displayName}
         trailing={
           <div className="flex items-center gap-1">
-            <Button
-              variant="ghost"
-              className={titlebarChip(lang === 'ar')}
-              aria-pressed={lang === 'ar'}
-              title={t('menu.langAr')}
-              onClick={() => void switchLang('ar')}
+            <select
+              aria-label={t('menu.view')}
+              value={lang}
+              onChange={(e) => void switchLang(e.target.value as AppLanguage)}
+              className="h-6 cursor-pointer rounded-sm border border-white/45 bg-transparent px-1.5 text-[13px] font-semibold text-white outline-none hover:border-white hover:bg-white/15"
             >
-              ع
-            </Button>
-            <Button
-              variant="ghost"
-              className={titlebarChip(lang === 'fr')}
-              aria-pressed={lang === 'fr'}
-              title={t('menu.langFr')}
-              onClick={() => void switchLang('fr')}
-            >
-              FR
-            </Button>
+              <option value="ar" className="text-ink">
+                {t('menu.langAr')}
+              </option>
+              <option value="fr" className="text-ink">
+                {t('menu.langFr')}
+              </option>
+            </select>
             <Button
               variant="ghost"
               className={titlebarChip(false)}
               title={t('auth.lock')}
+              icon={Icons.lock}
               onClick={lock}
             >
               {t('auth.lock')}
+            </Button>
+            <Button
+              variant="ghost"
+              className={titlebarChip(false)}
+              title={t('menu.logout')}
+              icon={Icons.logout}
+              onClick={logout}
+            >
+              {t('menu.logout')}
             </Button>
           </div>
         }
       />
       <MenuBar menus={menus} />
       <main className="min-h-0 min-w-0 flex-1 overflow-hidden bg-desk">{children}</main>
-      <footer className="flex h-status shrink-0 items-center gap-3 border-t border-strong bg-statusbar px-2 text-[10px] text-ink-secondary">
+      <footer className="flex h-status shrink-0 items-center gap-3 border-t border-strong bg-statusbar px-2 text-[12px] text-ink-secondary">
         <span>
           {t('shell.statusMode')}:{' '}
           <strong className="text-ink">{deployMode}</strong>
@@ -430,7 +723,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         {isAdmin && conflictUnread > 0 ? (
           <button
             type="button"
-            className="border-0 bg-transparent p-0 text-[10px] font-semibold text-danger underline-offset-2 hover:underline"
+            className="border-0 bg-transparent p-0 text-[12px] font-semibold text-danger underline-offset-2 hover:underline"
             title={t('shell.conflictHintTitle')}
             onClick={() => goPage('admin-settings')}
           >
@@ -452,7 +745,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         title={t('menu.about')}
         onClose={() => setAboutOpen(false)}
         footer={
-          <Button variant="primary" onClick={() => setAboutOpen(false)}>
+          <Button icon={Icons.ok} variant="primary" onClick={() => setAboutOpen(false)}>
             {t('common.ok')}
           </Button>
         }
@@ -463,10 +756,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           <p className="text-sm font-semibold text-ink">{t('about.guidesTitle')}</p>
           <p className="mt-1 text-xs text-admin-600">{t('about.guidesHint')}</p>
           <div className="mt-3 flex flex-wrap gap-2">
-            <Button variant="secondary" onClick={() => openAccountantGuide('ar')}>
+            <Button icon={Icons.references} variant="secondary" onClick={() => openAccountantGuide('ar')}>
               {t('about.guideAr')}
             </Button>
-            <Button variant="secondary" onClick={() => openAccountantGuide('fr')}>
+            <Button icon={Icons.references} variant="secondary" onClick={() => openAccountantGuide('fr')}>
               {t('about.guideFr')}
             </Button>
           </div>

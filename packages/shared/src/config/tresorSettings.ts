@@ -39,11 +39,17 @@ export const TRESOR_SETTING_KEYS = {
   /** R5 إشعار بالتحويل — COS committee beneficiary name */
   cosCommitteeAr: 'tresor.cos_committee_ar',
   cosCommitteeFr: 'tresor.cos_committee_fr',
-  /** R4/R5 البرنامج الفرعي column label (after activity code) */
-  activityLabelAr: 'tresor.activity_label_ar',
-  activityLabelFr: 'tresor.activity_label_fr',
+  /** LOLF تسمية (header table col التسمية) */
+  programPortfolioLabelAr: 'tresor.program_portfolio_label_ar',
+  programPortfolioLabelFr: 'tresor.program_portfolio_label_fr',
+  programLabelAr: 'tresor.program_label_ar',
+  programLabelFr: 'tresor.program_label_fr',
   subProgramLabelAr: 'tresor.sub_program_label_ar',
   subProgramLabelFr: 'tresor.sub_program_label_fr',
+  activityLabelAr: 'tresor.activity_label_ar',
+  activityLabelFr: 'tresor.activity_label_fr',
+  subActivityLabelAr: 'tresor.sub_activity_label_ar',
+  subActivityLabelFr: 'tresor.sub_activity_label_fr',
 } as const;
 
 export type TresorSettingKey = (typeof TRESOR_SETTING_KEYS)[keyof typeof TRESOR_SETTING_KEYS];
@@ -95,11 +101,17 @@ export interface TresorMeta {
   /** R5 COS beneficiary (إشعار بالتحويل) */
   cos_committee_ar: string;
   cos_committee_fr: string;
-  /** Display label for activity / sub-program column */
-  activity_label_ar: string;
-  activity_label_fr: string;
+  /** LOLF تسمية — header table (التصنيف / الرمز / التسمية) */
+  program_portfolio_label_ar: string;
+  program_portfolio_label_fr: string;
+  program_label_ar: string;
+  program_label_fr: string;
   sub_program_label_ar: string;
   sub_program_label_fr: string;
+  activity_label_ar: string;
+  activity_label_fr: string;
+  sub_activity_label_ar: string;
+  sub_activity_label_fr: string;
   /** From export.ordonnateur_code */
   ordonnateur_code: string;
 }
@@ -110,11 +122,11 @@ export const DEFAULT_TRESOR_META: TresorMeta = {
   compte_tresor: '12-3000',
   rit: '00813001913100002192',
   nif: '',
-  program_portfolio: '',
-  program: '019',
+  program_portfolio: '05',
+  program: '19',
   sub_program: '02',
   activity: '2013',
-  sub_activity: '000',
+  sub_activity: '00',
   cos_account: '00813001113000024138',
   cnas_account: '',
   article_salary: '11110/11100',
@@ -136,10 +148,21 @@ export const DEFAULT_TRESOR_META: TresorMeta = {
     'لجنة الخدمات الاجتماعية لمديرية المواصلات السلكية واللاسلكية تلمسان',
   cos_committee_fr:
     'Comité des œuvres sociales — direction des télécommunications Tlemcen',
-  activity_label_ar: '',
-  activity_label_fr: '',
-  sub_program_label_ar: 'الدعم اللوجستيكي',
-  sub_program_label_fr: 'Soutien logistique',
+  program_portfolio_label_ar: 'وزارة الداخلية و الجماعات المحلية',
+  program_portfolio_label_fr:
+    'Ministère de l’Intérieur et des Collectivités locales',
+  program_label_ar:
+    'المديرية العامة للمواصلات السلكية و اللاسلكية الوطنية',
+  program_label_fr:
+    'Direction générale des télécommunications nationales',
+  sub_program_label_ar: 'الدعم الاداري واللوجيستي',
+  sub_program_label_fr: 'Soutien administratif et logistique',
+  activity_label_ar:
+    'مديرية المواصلات السلكية و اللاسلكية الوطنية لولاية تلمسان',
+  activity_label_fr:
+    'Direction des télécommunications nationales de la wilaya de Tlemcen',
+  sub_activity_label_ar: '',
+  sub_activity_label_fr: '',
   ordonnateur_code: '107413',
 };
 
@@ -173,10 +196,16 @@ const KEY_TO_FIELD: Partial<Record<TresorSettingKey, keyof TresorMeta>> = {
   [TRESOR_SETTING_KEYS.chapitre]: 'chapitre',
   [TRESOR_SETTING_KEYS.cosCommitteeAr]: 'cos_committee_ar',
   [TRESOR_SETTING_KEYS.cosCommitteeFr]: 'cos_committee_fr',
-  [TRESOR_SETTING_KEYS.activityLabelAr]: 'activity_label_ar',
-  [TRESOR_SETTING_KEYS.activityLabelFr]: 'activity_label_fr',
+  [TRESOR_SETTING_KEYS.programPortfolioLabelAr]: 'program_portfolio_label_ar',
+  [TRESOR_SETTING_KEYS.programPortfolioLabelFr]: 'program_portfolio_label_fr',
+  [TRESOR_SETTING_KEYS.programLabelAr]: 'program_label_ar',
+  [TRESOR_SETTING_KEYS.programLabelFr]: 'program_label_fr',
   [TRESOR_SETTING_KEYS.subProgramLabelAr]: 'sub_program_label_ar',
   [TRESOR_SETTING_KEYS.subProgramLabelFr]: 'sub_program_label_fr',
+  [TRESOR_SETTING_KEYS.activityLabelAr]: 'activity_label_ar',
+  [TRESOR_SETTING_KEYS.activityLabelFr]: 'activity_label_fr',
+  [TRESOR_SETTING_KEYS.subActivityLabelAr]: 'sub_activity_label_ar',
+  [TRESOR_SETTING_KEYS.subActivityLabelFr]: 'sub_activity_label_fr',
 };
 
 export function resolveTresorMeta(
@@ -189,7 +218,13 @@ export function resolveTresorMeta(
     const raw = map[key];
     if (raw == null) continue;
     const v = String(raw).trim();
-    if (!v && field !== 'nif' && field !== 'cnas_account') continue;
+    const allowEmpty =
+      field === 'nif' ||
+      field === 'cnas_account' ||
+      field === 'program_portfolio' ||
+      String(field).endsWith('_label_ar') ||
+      String(field).endsWith('_label_fr');
+    if (!v && !allowEmpty) continue;
     out[field] = v;
   }
   const ord = map['export.ordonnateur_code'];
@@ -231,10 +266,16 @@ export function tresorMetaDefaultsAsMap(): Record<string, string> {
     [TRESOR_SETTING_KEYS.chapitre]: d.chapitre,
     [TRESOR_SETTING_KEYS.cosCommitteeAr]: d.cos_committee_ar,
     [TRESOR_SETTING_KEYS.cosCommitteeFr]: d.cos_committee_fr,
-    [TRESOR_SETTING_KEYS.activityLabelAr]: d.activity_label_ar,
-    [TRESOR_SETTING_KEYS.activityLabelFr]: d.activity_label_fr,
+    [TRESOR_SETTING_KEYS.programPortfolioLabelAr]: d.program_portfolio_label_ar,
+    [TRESOR_SETTING_KEYS.programPortfolioLabelFr]: d.program_portfolio_label_fr,
+    [TRESOR_SETTING_KEYS.programLabelAr]: d.program_label_ar,
+    [TRESOR_SETTING_KEYS.programLabelFr]: d.program_label_fr,
     [TRESOR_SETTING_KEYS.subProgramLabelAr]: d.sub_program_label_ar,
     [TRESOR_SETTING_KEYS.subProgramLabelFr]: d.sub_program_label_fr,
+    [TRESOR_SETTING_KEYS.activityLabelAr]: d.activity_label_ar,
+    [TRESOR_SETTING_KEYS.activityLabelFr]: d.activity_label_fr,
+    [TRESOR_SETTING_KEYS.subActivityLabelAr]: d.sub_activity_label_ar,
+    [TRESOR_SETTING_KEYS.subActivityLabelFr]: d.sub_activity_label_fr,
     [TRESOR_SETTING_KEYS.hawalaNext]: '1',
     [TRESOR_SETTING_KEYS.hawalaYear]: '',
     [TRESOR_SETTING_KEYS.hawalaAutoIncrement]: '1',
@@ -242,8 +283,41 @@ export function tresorMetaDefaultsAsMap(): Record<string, string> {
   };
 }
 
-/** R4/R5 — البرنامج الفرعي cell: activity code + Admin label. */
+/** Locale pick for a bilingual LOLF تسمية field. */
+export function lolfLabel(
+  meta: TresorMeta,
+  field:
+    | 'program_portfolio'
+    | 'program'
+    | 'sub_program'
+    | 'activity'
+    | 'sub_activity',
+  locale: 'ar' | 'fr' = 'ar',
+): string {
+  const arKey = `${field}_label_ar` as keyof TresorMeta;
+  const frKey = `${field}_label_fr` as keyof TresorMeta;
+  const v = locale === 'fr' ? meta[frKey] : meta[arKey];
+  return String(v ?? '').trim();
+}
+
+/**
+ * R4/R5 worker-table cell «البرنامج الفرعي»:
+ * sub_program code + Admin تسمية البرنامج الفرعي (not النشاط).
+ */
 export function formatSubProgramCell(
+  meta: TresorMeta,
+  locale: 'ar' | 'fr' = 'ar',
+): string {
+  const code = (meta.sub_program ?? '').trim();
+  const label = (
+    locale === 'fr' ? meta.sub_program_label_fr : meta.sub_program_label_ar
+  ).trim();
+  if (code && label) return `${code} ${label}`;
+  return code || label;
+}
+
+/** النشاط cell: activity code + Admin تسمية النشاط. */
+export function formatTresorActivityCell(
   meta: TresorMeta,
   locale: 'ar' | 'fr' = 'ar',
 ): string {
@@ -253,14 +327,6 @@ export function formatSubProgramCell(
   ).trim();
   if (code && label) return `${code} ${label}`;
   return code || label;
-}
-
-/** النشاط cell: activity code + Admin label. */
-export function formatTresorActivityCell(
-  meta: TresorMeta,
-  locale: 'ar' | 'fr' = 'ar',
-): string {
-  return formatSubProgramCell(meta, locale);
 }
 
 /** النشاط الفرعي cell. */
@@ -285,14 +351,15 @@ function padDigits(raw: string | undefined, width: number): string {
 
 /**
  * Compact LOLF chain for R6 header (photo: `005019022013000013`).
- * portfolio(3) + program(3) + activity(2) + sub_program(4) + sub_activity(6).
+ * portfolio(3) + program(3) + sub_program(2) + activity(4) + sub_activity(6).
+ * Same order as `formatHawalaTableNo` / Admin defaults 05/19/02/2013/00.
  */
 export function formatTresorImputationCompact(meta: TresorMeta): string {
   return [
     padDigits(meta.program_portfolio, 3),
     padDigits(meta.program, 3),
-    padDigits(meta.activity, 2),
-    padDigits(meta.sub_program, 4),
+    padDigits(meta.sub_program, 2),
+    padDigits(meta.activity, 4),
     padDigits(meta.sub_activity, 6),
   ].join('');
 }
@@ -341,7 +408,7 @@ export function formatTresorArticleCodesList(meta: TresorMeta): string {
   return [
     primary(meta.article_salary),
     primary(meta.article_indemnity),
-    '13110', // الزيادات / poste (not article_cos 13100)
+    '13100', // الزيادات / poste (13000/13100 — not 13110)
     primary(meta.article_family) || '15110',
     primary(meta.article_other) || '15130',
   ]

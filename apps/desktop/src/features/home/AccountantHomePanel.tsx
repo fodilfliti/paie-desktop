@@ -1,6 +1,8 @@
 import { useTranslation } from 'react-i18next';
-import { Button } from '../../components/ui';
+import { Button, Icons } from '../../components/ui';
 import { useAuth } from '../auth/types';
+import { showInNav } from '../../config/navVisibility';
+import { usePendingPayCount } from '../payroll/usePendingPayCount';
 import type { AccountantHomeStats } from './homeStats';
 
 function KpiRow({ label, value }: { label: string; value: string | number }) {
@@ -15,6 +17,7 @@ function KpiRow({ label, value }: { label: string; value: string | number }) {
 export function AccountantHomePanel({ stats }: { stats: AccountantHomeStats }) {
   const { t } = useTranslation();
   const { go } = useAuth();
+  const pendingCount = usePendingPayCount();
 
   return (
     <section className="space-y-2">
@@ -32,7 +35,21 @@ export function AccountantHomePanel({ stats }: { stats: AccountantHomeStats }) {
             value={stats.payslipsThisMonth}
           />
           <KpiRow label={t('home.payslipsMissing')} value={stats.missingPayslips} />
-          <KpiRow label={t('home.rendementOpen')} value={stats.rendementOpen} />
+          {showInNav('payroll-rendement') && (
+            <KpiRow label={t('home.rendementOpen')} value={stats.rendementOpen} />
+          )}
+          <tr className="border-b border-desk">
+            <td className="px-2 py-1 text-admin-500">{t('menu.openPayPending')}</td>
+            <td className="px-2 py-1 font-medium">
+              {pendingCount > 0 ? (
+                <Button icon={Icons.pending} variant="link" onClick={() => go({ page: 'payroll-pending' })}>
+                  {t('payPending.homeCount', { count: pendingCount })}
+                </Button>
+              ) : (
+                0
+              )}
+            </td>
+          </tr>
           <KpiRow
             label={t('home.personnelEditFlag')}
             value={
@@ -41,20 +58,6 @@ export function AccountantHomePanel({ stats }: { stats: AccountantHomeStats }) {
           />
         </tbody>
       </table>
-      <div className="flex flex-wrap gap-1.5">
-        <Button variant="secondary" onClick={() => go({ page: 'payroll' })}>
-          {t('home.payroll')}
-        </Button>
-        <Button variant="ghost" onClick={() => go({ page: 'payroll-rendement' })}>
-          {t('home.rendement')}
-        </Button>
-        <Button variant="ghost" onClick={() => go({ page: 'payroll-decomptes' })}>
-          {t('home.decomptes')}
-        </Button>
-        <Button variant="ghost" onClick={() => go({ page: 'reports' })}>
-          {t('home.export')}
-        </Button>
-      </div>
     </section>
   );
 }

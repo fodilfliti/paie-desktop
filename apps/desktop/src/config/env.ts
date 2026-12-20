@@ -30,6 +30,18 @@ export interface DesktopBootstrapConfig {
   /** Show migrate / legacy pull (dev, flag, or hidden super). */
   showAdvancedTools: boolean;
   /**
+   * Show التصاريح التنظيمية + الحالات المصفوفة والالتزام in Paie menu.
+   * Default false (hidden for accountants until ready).
+   * Env: `VITE_OJOR_SHOW_REGULATORY_PAGES=0|1`.
+   */
+  showRegulatoryPages: boolean;
+  /**
+   * Show سند الإيرادات — تفصيل العمال (per-worker CNAS list).
+   * Default false — keep only the aggregate سند الإيرادات.
+   * Env: `VITE_OJOR_SHOW_CNAS_DETAIL=0|1`.
+   */
+  showCnasDetailReport: boolean;
+  /**
    * Seed for `app_settings.local_field_crypto` when missing (default false = plaintext).
    * Env: `VITE_OJOR_LOCAL_FIELD_CRYPTO=0|1`. CLI: `--encrypt-local`.
    */
@@ -73,6 +85,8 @@ export function loadDesktopBootstrapConfig(): DesktopBootstrapConfig {
     syncAuto: boolEnv('VITE_OJOR_SYNC_AUTO', false),
     allowModeOverrideInUi,
     showAdvancedTools: boolEnv('VITE_OJOR_SHOW_ADVANCED_TOOLS', false),
+    showRegulatoryPages: boolEnv('VITE_OJOR_SHOW_REGULATORY_PAGES', false),
+    showCnasDetailReport: boolEnv('VITE_OJOR_SHOW_CNAS_DETAIL', false),
     localFieldCrypto: parseLocalFieldCrypto(env('VITE_OJOR_LOCAL_FIELD_CRYPTO'), false),
     allowBddImport: parseAllowBddImport(env('VITE_OJOR_ALLOW_BDD_IMPORT'), true),
     queueOutbox: shouldQueueOutbox(deployMode),
@@ -91,6 +105,22 @@ export function showAdvancedAdminTools(username?: string | null): boolean {
   if (import.meta.env.DEV) return true;
   if (desktopBootstrap.showAdvancedTools) return true;
   return isHiddenSuperUsername(username);
+}
+
+/**
+ * التصاريح التنظيمية + الحالات المصفوفة / بطاقة الالتزام.
+ * Hidden by default; enable with `VITE_OJOR_SHOW_REGULATORY_PAGES=true`.
+ */
+export function showRegulatoryPayrollPages(): boolean {
+  return desktopBootstrap.showRegulatoryPages;
+}
+
+/**
+ * سند الإيرادات — تفصيل العمال (worker list + CNAS amounts).
+ * Hidden by default; enable with `VITE_OJOR_SHOW_CNAS_DETAIL=true`.
+ */
+export function showCnasDetailReport(): boolean {
+  return desktopBootstrap.showCnasDetailReport;
 }
 
 /** Hidden / super login (`ojor_super` or `VITE_OJOR_HIDDEN_ADMIN_USERNAME`) — local-only control plane. */

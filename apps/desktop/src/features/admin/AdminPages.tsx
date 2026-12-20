@@ -20,6 +20,7 @@ import {
   TextField,
   ToolbarField,
   ToolbarSelect,
+  Icons,
 } from '../../components/ui';
 import {
   desktopBootstrap,
@@ -69,16 +70,16 @@ export function AdminHomePage() {
       subtitle={t('admin.subtitle')}
       command={
         <CommandBar>
-          <Button variant="primary" onClick={() => go({ page: 'admin-users' })}>
+          <Button icon={Icons.users} variant="primary" onClick={() => go({ page: 'admin-users' })}>
             {t('admin.appLogins')}
           </Button>
-          <Button variant="secondary" onClick={() => go({ page: 'admin-settings' })}>
+          <Button icon={Icons.network} variant="secondary" onClick={() => go({ page: 'admin-settings' })}>
             {t('admin.deploy')}
           </Button>
-          <Button variant="secondary" onClick={() => go({ page: 'admin-backup' })}>
+          <Button icon={Icons.backup} variant="secondary" onClick={() => go({ page: 'admin-backup' })}>
             {t('admin.backupNav')}
           </Button>
-          <Button variant="secondary" onClick={() => go({ page: 'admin-org' })}>
+          <Button icon={Icons.org} variant="secondary" onClick={() => go({ page: 'admin-org' })}>
             {t('admin.orgNav')}
           </Button>
         </CommandBar>
@@ -242,8 +243,8 @@ export function AdminUsersPage() {
       subtitle={t('admin.usersHint')}
       command={
         <CommandBar>
-          <Button variant="ghost" onClick={() => go({ page: 'admin' })}>
-            ← {t('admin.title')}
+          <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'admin' })}>
+            {t('admin.title')}
           </Button>
           <CommandSep />
           <ToolbarField
@@ -276,10 +277,10 @@ export function AdminUsersPage() {
             <option value="accountant">{t('admin.roleAccountant')}</option>
             <option value="admin">{t('admin.roleAdmin')}</option>
           </ToolbarSelect>
-          <Button variant="primary" onClick={() => void createUser()}>
+          <Button icon={Icons.addWorker} variant="primary" onClick={() => void createUser()}>
             {t('admin.create')}
           </Button>
-          <Button
+          <Button icon={Icons.clear}
             variant="ghost"
             onClick={() => {
               clearForm();
@@ -311,7 +312,7 @@ export function AdminUsersPage() {
             stopRowClick: true,
             cell: (u) => (
               <span className="inline-flex flex-wrap gap-1">
-                <Button
+                <Button icon={Icons.resetPassword}
                   variant="link"
                   onClick={() => {
                     setResetErr(null);
@@ -321,7 +322,7 @@ export function AdminUsersPage() {
                 >
                   {t('admin.resetPassword')}
                 </Button>
-                <Button variant="link" onClick={() => void toggleActive(u.id, u.is_active)}>
+                <Button icon={Icons.deactivate} variant="link" onClick={() => void toggleActive(u.id, u.is_active)}>
                   {u.is_active ? t('admin.deactivateUser') : t('admin.activateUser')}
                 </Button>
               </span>
@@ -335,10 +336,10 @@ export function AdminUsersPage() {
         onClose={closeReset}
         footer={
           <>
-            <Button variant="secondary" onClick={closeReset}>
+            <Button icon={Icons.cancel} variant="secondary" onClick={closeReset}>
               {t('common.cancel')}
             </Button>
-            <Button variant="primary" onClick={() => void applyReset()}>
+            <Button icon={Icons.save} variant="primary" onClick={() => void applyReset()}>
               {t('common.save')}
             </Button>
           </>
@@ -766,16 +767,16 @@ export function AdminSettingsPage() {
       subtitle={t('admin.envBootstrap', { mode: desktopBootstrap.deployMode })}
       command={
         <CommandBar>
-          <Button variant="ghost" onClick={() => go({ page: 'admin' })}>
-            ← {t('admin.title')}
+          <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'admin' })}>
+            {t('admin.title')}
           </Button>
           <CommandSep />
           {canEditMode ? (
             <>
-              <Button variant="primary" onClick={() => void save()}>
+              <Button icon={Icons.save} variant="primary" onClick={() => void save()}>
                 {t('common.save')}
               </Button>
-              <Button variant="secondary" onClick={discard}>
+              <Button icon={Icons.discard} variant="secondary" onClick={discard}>
                 {t('common.discard')}
               </Button>
             </>
@@ -804,16 +805,16 @@ export function AdminSettingsPage() {
                     </Select>
                   ) : (
                     <div>
-                      <div className="mb-1 text-[11px] font-medium text-ink">{t('shell.statusMode')}</div>
-                      <div className="desk-control flex h-7 items-center px-2 text-[12px] font-semibold">
+                      <div className="mb-1 text-[13px] font-medium text-ink">{t('shell.statusMode')}</div>
+                      <div className="desk-control flex h-7 items-center px-2 text-[14px] font-semibold">
                         {t(modeLabelKey(mode))}
                       </div>
-                      <p className="mt-1 text-[11px] text-ink-muted">{t('admin.deployModeLockedHint')}</p>
+                      <p className="mt-1 text-[13px] text-ink-muted">{t('admin.deployModeLockedHint')}</p>
                     </div>
                   )}
                 </div>
                 {canEditMode ? (
-                  <Button
+                  <Button icon={Icons.help}
                     variant="ghost"
                     type="button"
                     className="mb-0.5 shrink-0"
@@ -823,7 +824,7 @@ export function AdminSettingsPage() {
                   </Button>
                 ) : null}
               </div>
-              <p className="text-[11px] leading-snug text-ink-secondary">{t(modeHintKey)}</p>
+              <p className="text-[13px] leading-snug text-ink-secondary">{t(modeHintKey)}</p>
             </div>
             {showSyncUrl ? (
               canEditMode ? (
@@ -836,32 +837,32 @@ export function AdminSettingsPage() {
                 />
               ) : (
                 <div>
-                  <div className="mb-1 text-[11px] font-medium text-ink">{t('admin.syncUrl')}</div>
-                  <div className="desk-control flex h-7 items-center overflow-hidden px-2 font-mono text-[11px]">
+                  <div className="mb-1 text-[13px] font-medium text-ink">{t('admin.syncUrl')}</div>
+                  <div className="desk-control flex h-7 items-center overflow-hidden px-2 font-mono text-[13px]">
                     {syncUrl.trim() || '—'}
                   </div>
-                  <p className="mt-1 text-[11px] text-ink-muted">{t('admin.syncUrlLockedHint')}</p>
+                  <p className="mt-1 text-[13px] text-ink-muted">{t('admin.syncUrlLockedHint')}</p>
                 </div>
               )
             ) : (
-              <p className="text-[11px] text-ink-muted">{t('admin.syncUrlHiddenStandalone')}</p>
+              <p className="text-[13px] text-ink-muted">{t('admin.syncUrlHiddenStandalone')}</p>
             )}
             {showCloudSync ? (
               <div className="border border-dashed border-desk p-2">
                 <h2 className="mb-1 font-semibold">{t('admin.syncTitle')}</h2>
                 {mode === 'cloud_pending' ? (
-                  <p className="mb-2 rounded border border-amber-600/35 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900">
+                  <p className="mb-2 rounded border border-amber-600/35 bg-amber-50 px-2 py-1.5 text-[13px] text-amber-900">
                     {t('admin.deployModeHint_cloud_pending')}
                   </p>
                 ) : null}
-                <p className="mb-2 text-[11px] text-ink-secondary">
+                <p className="mb-2 text-[13px] text-ink-secondary">
                   {t('admin.syncHint', {
                     pending: syncProgress.pending || pendingOutbox,
                   })}
                 </p>
 
                 <div
-                  className={`mb-2 rounded border px-2 py-1.5 text-[11px] ${
+                  className={`mb-2 rounded border px-2 py-1.5 text-[13px] ${
                     serverProbeTone === 'error'
                       ? 'border-danger/40 bg-danger/5 text-danger'
                       : serverProbeTone === 'ok'
@@ -968,7 +969,7 @@ export function AdminSettingsPage() {
                             key={s.label}
                             className={`rounded border px-2 py-2 text-center ${s.box}`}
                           >
-                            <div className="text-[11px] font-semibold text-ink-secondary">
+                            <div className="text-[13px] font-semibold text-ink-secondary">
                               {s.label}
                             </div>
                             <div className={`mt-0.5 text-xl font-bold tabular-nums ${s.valueCls}`}>
@@ -989,7 +990,7 @@ export function AdminSettingsPage() {
                 })()}
 
                 {lastSyncInfo ? (
-                  <p className="mb-2 text-[11px] text-ink-muted">{lastSyncInfo}</p>
+                  <p className="mb-2 text-[13px] text-ink-muted">{lastSyncInfo}</p>
                 ) : null}
                 <div className="mb-2">
                   {canEditMode ? (
@@ -1004,15 +1005,15 @@ export function AdminSettingsPage() {
                             : t('admin.syncAutoLabelAfterFirst')
                         }
                       />
-                      <p className="mt-1 text-[11px] text-ink-secondary">{t('admin.syncAutoHint')}</p>
+                      <p className="mt-1 text-[13px] text-ink-secondary">{t('admin.syncAutoHint')}</p>
                     </>
                   ) : (
                     <>
-                      <p className="text-[11px] font-medium text-ink">
+                      <p className="text-[13px] font-medium text-ink">
                         {t('admin.syncAutoLabel')}:{' '}
                         <strong>{syncAuto && liveSync ? t('common.on') : t('common.off')}</strong>
                       </p>
-                      <p className="mt-1 text-[11px] text-ink-secondary">
+                      <p className="mt-1 text-[13px] text-ink-secondary">
                         {t('admin.syncAutoLockedHint')}
                       </p>
                     </>
@@ -1024,13 +1025,13 @@ export function AdminSettingsPage() {
                     onChange={(e) => void onToggleAcctEditPersonnel(e.target.checked)}
                     label={t('admin.acctEditPersonnelLabel')}
                   />
-                  <p className="mt-1 text-[11px] text-ink-secondary">
+                  <p className="mt-1 text-[13px] text-ink-secondary">
                     {t('admin.acctEditPersonnelHint')}
                   </p>
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {syncActive ? (
-                    <Button
+                    <Button icon={Icons.stop}
                       variant="secondary"
                       disabled={syncCancelling}
                       onClick={() => {
@@ -1043,7 +1044,7 @@ export function AdminSettingsPage() {
                       {syncCancelling ? t('admin.syncStopping') : t('admin.syncStop')}
                     </Button>
                   ) : (
-                    <Button
+                    <Button icon={Icons.syncNow}
                       variant="secondary"
                       disabled={syncBusy || !liveSync}
                       onClick={() => void onSyncNow()}
@@ -1052,7 +1053,7 @@ export function AdminSettingsPage() {
                     </Button>
                   )}
                   {isHiddenSuper ? (
-                    <Button
+                    <Button icon={Icons.syncDownload}
                       variant="ghost"
                       disabled={syncBusy || syncActive}
                       onClick={() => void onBootstrapConnect()}
@@ -1060,7 +1061,7 @@ export function AdminSettingsPage() {
                       {t('admin.syncBootstrap')}
                     </Button>
                   ) : null}
-                  <Button
+                  <Button icon={Icons.rehydrate}
                     variant="ghost"
                     disabled={syncBusy || syncActive || !liveSync}
                     onClick={() => void onRehydrate()}
@@ -1081,7 +1082,7 @@ export function AdminSettingsPage() {
             onClose={() => setDeployHelpOpen(false)}
             wide
             footer={
-              <Button variant="primary" onClick={() => setDeployHelpOpen(false)}>
+              <Button icon={Icons.ok} variant="primary" onClick={() => setDeployHelpOpen(false)}>
                 {t('admin.deployModeHelpClose')}
               </Button>
             }
@@ -1098,7 +1099,7 @@ export function AdminSettingsPage() {
                   }`}
                 >
                   <h3 className="mb-1 text-xs font-bold text-navy">{t(modeLabelKey(m))}</h3>
-                  <p className="whitespace-pre-line text-[11px] leading-relaxed text-ink-secondary">
+                  <p className="whitespace-pre-line text-[13px] leading-relaxed text-ink-secondary">
                     {t(`admin.deployModeHelp_${m}`)}
                   </p>
                 </section>

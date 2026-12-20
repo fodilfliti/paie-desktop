@@ -194,7 +194,7 @@ export function buildTresorMandatRecap(opts: {
     meta,
     slips[0]?.isContractuel ?? false,
   );
-  const articlePosteCode = '13110/13100';
+  const articlePosteCode = '13000/13100';
 
   const budgetLines: TresorT1BudgetLine[] = [
     {

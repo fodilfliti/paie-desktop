@@ -38,7 +38,8 @@ export const DEFAULT_TRESOR_REPORTS: Required<TresorSliceReportFlags> = {
   includeR5: true,
   includeR6: true,
   includeR3Cnas: true,
-  includeR3CnasDetail: true,
+  /** Per-worker CNAS list — hidden by default (see showCnasDetailReport). */
+  includeR3CnasDetail: false,
   includeR3CosGlobal: true,
   includeR3Cos: true,
   includeRIrg: true,

@@ -1,5 +1,6 @@
 import type { ReactNode } from 'react';
 import { Button } from './Button';
+import { Icons, type LucideIcon } from './icons';
 
 export function Dialog({
   open,
@@ -29,9 +30,7 @@ export function Dialog({
       >
         <div className="flex items-center justify-between border-b border-desk bg-desk-header px-3 py-2">
           <h2 className="text-sm font-semibold text-navy">{title}</h2>
-          <Button variant="ghost" onClick={onClose} aria-label="Close">
-            ×
-          </Button>
+          <Button variant="ghost" icon={Icons.cancel} onClick={onClose} aria-label="Close" />
         </div>
         <div className="max-h-[70vh] overflow-auto px-3 py-3 text-xs text-ink">{children}</div>
         {footer != null && (
@@ -51,6 +50,7 @@ export function ConfirmDialog({
   confirmLabel = 'OK',
   cancelLabel = 'Cancel',
   danger,
+  confirmIcon,
   onConfirm,
   onCancel,
 }: {
@@ -60,6 +60,8 @@ export function ConfirmDialog({
   confirmLabel?: string;
   cancelLabel?: string;
   danger?: boolean;
+  /** Defaults to a warning sign for danger, a check otherwise. */
+  confirmIcon?: LucideIcon;
   onConfirm: () => void;
   onCancel: () => void;
 }) {
@@ -70,10 +72,14 @@ export function ConfirmDialog({
       onClose={onCancel}
       footer={
         <>
-          <Button variant="secondary" onClick={onCancel}>
+          <Button variant="secondary" icon={Icons.cancel} onClick={onCancel}>
             {cancelLabel}
           </Button>
-          <Button variant={danger ? 'danger' : 'primary'} onClick={onConfirm}>
+          <Button
+            variant={danger ? 'danger' : 'primary'}
+            icon={confirmIcon ?? (danger ? Icons.danger : Icons.confirm)}
+            onClick={onConfirm}
+          >
             {confirmLabel}
           </Button>
         </>

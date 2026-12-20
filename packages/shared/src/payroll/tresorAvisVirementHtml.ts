@@ -52,6 +52,7 @@ function docPageHtml(
     </tr>`,
     )
     .join('\n');
+  const sparse = doc.rows.length <= 1;
 
   const header = buildTresorFormHeaderHtml({
     title: L.title,
@@ -73,30 +74,49 @@ function docPageHtml(
     headerMode: 'compact',
   });
 
+  // Global total (last page of a multi-page slice): Arabic only, in both locales.
+  const AR = tresorAvisLabels('ar');
+  const grandLabel = AR.grandTotal;
+  const grandWords =
+    doc.grandTotal !== undefined
+      ? amountWordsLineHtml(`${AR.grandTotal} :`, doc.grandTotalWords_ar ?? '', 'ar', esc)
+      : '';
+
   const foot = `<footer class="foot">
     ${amountWordsLineHtml(L.amountWordsPrefix, words, fr ? 'fr' : 'ar', esc)}
+    ${grandWords}
   </footer>`;
 
-  return `<section class="page${pageBreak ? ' break' : ''}">
+  return `<section class="page${sparse ? ' fill' : ''}${pageBreak ? ' break' : ''}">
   ${header}
-  <table class="body">
-    <thead>
-      <tr>
-        <th>${esc(L.beneficiary)}</th>
-        <th>${esc(L.subProgram)}</th>
-        <th>${esc(L.account)}</th>
-        <th>${esc(L.amount)}</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rows || `<tr><td colspan="4" class="empty">—</td></tr>`}
-      <tr class="tot">
-        <td colspan="3">${esc(L.total)}</td>
-        <td class="num">${esc(fmtDa(doc.total))}</td>
-      </tr>
-    </tbody>
-  </table>
-  ${foot}
+  <div class="body-grow">
+    <table class="body${sparse ? ' single-row' : ''}">
+      <thead>
+        <tr>
+          <th>${esc(L.beneficiary)}</th>
+          <th>${esc(L.subProgram)}</th>
+          <th>${esc(L.account)}</th>
+          <th>${esc(L.amount)}</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows || `<tr><td colspan="4" class="empty">—</td></tr>`}
+        <tr class="tot">
+          <td colspan="3">${esc(L.total)}</td>
+          <td class="num">${esc(fmtDa(doc.total))}</td>
+        </tr>${
+          doc.grandTotal !== undefined
+            ? `
+        <tr class="tot grand">
+          <td colspan="3">${esc(grandLabel)}</td>
+          <td class="num">${esc(fmtDa(doc.grandTotal))}</td>
+        </tr>`
+            : ''
+        }
+      </tbody>
+    </table>
+    ${foot}
+  </div>
 </section>`;
 }
 
@@ -113,11 +133,23 @@ body {
 .page { direction: rtl; }
 .page.break { page-break-after: always; break-after: page; }
 .lang-fr .page { direction: ltr; }
+.page.fill {
+  display: flex;
+  flex-direction: column;
+  min-height: 277mm;
+}
+.page.fill .body-grow {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin: 4mm 0;
+}
 ${TRESOR_FORM_HEADER_CSS}
 table.body {
   width: 100%;
   border-collapse: collapse;
-  font-size: 8.5pt;
+  font-size: 9.5pt;
   margin-top: 3mm;
 }
 table.body th,
@@ -131,23 +163,40 @@ table.body th {
   text-align: center;
   padding: 2.5mm 1.5mm;
 }
+table.body.single-row th { padding: 3mm 2mm; }
+table.body.single-row tbody tr:not(.tot) td {
+  padding: 12mm 3mm;
+  min-height: 18mm;
+  font-size: 12pt;
+  font-weight: 600;
+}
+table.body.single-row tbody tr.tot td { padding: 5mm 2.5mm; }
 td.num {
   text-align: center;
   font-variant-numeric: tabular-nums;
   white-space: nowrap;
+  font-size: 10.5pt;
+  font-weight: 600;
 }
-td.name { text-align: right; }
+td.name {
+  text-align: right;
+  font-size: 10.5pt;
+  font-weight: 600;
+}
 .lang-fr td.name { text-align: left; }
 td.sub { text-align: center; }
 td.acc {
   font-family: Consolas, monospace;
-  font-size: 7.5pt;
+  font-size: 9.5pt;
+  font-weight: 600;
   text-align: center;
-  word-break: break-all;
+  white-space: nowrap;
 }
 td.empty { text-align: center; }
 tr.tot td { font-weight: 700; }
+tr.tot.grand td { border-top: 2px solid #000; }
 .foot { margin-top: 5mm; font-weight: 700; font-size: 10pt; }
+.foot .words + .words { margin-top: 5mm; }
 ${AMOUNT_WORDS_CSS}
 `;
 

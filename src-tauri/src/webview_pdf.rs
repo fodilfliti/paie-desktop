@@ -21,33 +21,13 @@ mod win {
     use windows::core::{Interface, HSTRING};
 
     pub fn paper_from_html(html: &str) -> (f64, f64, COREWEBVIEW2_PRINT_ORIENTATION) {
-        let lower = html.to_ascii_lowercase();
-        if lower.contains("size: a3 landscape") || lower.contains("size:a3 landscape") {
-            return (
-                420.0 / 25.4,
-                297.0 / 25.4,
-                COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE,
-            );
-        }
-        if lower.contains("size: a4 landscape") || lower.contains("size:a4 landscape") {
-            return (
-                297.0 / 25.4,
-                210.0 / 25.4,
-                COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE,
-            );
-        }
-        if lower.contains("320mm 320mm") {
-            return (
-                320.0 / 25.4,
-                320.0 / 25.4,
-                COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT,
-            );
-        }
-        (
-            210.0 / 25.4,
-            297.0 / 25.4,
-            COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT,
-        )
+        let p = crate::print_paper::paper_from_html(html);
+        let orient = if p.landscape {
+            COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE
+        } else {
+            COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT
+        };
+        (p.width_in, p.height_in, orient)
     }
 
     fn print_settings(

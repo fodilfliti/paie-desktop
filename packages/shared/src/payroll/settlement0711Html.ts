@@ -76,7 +76,9 @@ function docPageHtml(
       esc,
     )}
   </div>
-  <footer>${esc(L.ordonnateurSign)}</footer>
+  <footer class="foot">
+    <div class="stamp" aria-hidden="true"></div>
+  </footer>
 </section>`;
 }
 
@@ -120,7 +122,8 @@ h1 { margin: 2mm 0 1mm; font-size: 15pt; text-align: center; }
 }
 .amounts .row.ifr { font-weight: 700; }
 .amounts .row.tot { font-weight: 700; font-size: 12pt; border-bottom: none; margin-top: 2mm; }
-footer { margin-top: 8mm; font-size: 10pt; }
+.foot { margin-top: 8mm; }
+.foot .stamp { min-width: 45mm; min-height: 22mm; margin-inline-start: auto; }
 ${AMOUNT_WORDS_CSS}
 </style>
 </head>

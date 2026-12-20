@@ -12,6 +12,13 @@
 
 export const PRINT_MARGIN_MM = 10;
 
+/**
+ * Print `.page` min-height = printable height minus this slack. A page exactly as
+ * tall as the printable area overflows by sub-pixel rounding and Chromium emits a
+ * blank page after every `break-after: page`.
+ */
+export const PRINT_MIN_HEIGHT_SLACK_MM = 1;
+
 /** A3 landscape sheet 420×297 − 10mm margins. */
 export const A3_PRINTABLE = { widthMm: 400, heightMm: 277 } as const;
 
@@ -24,11 +31,39 @@ export const A4_LANDSCAPE_PRINTABLE = { widthMm: 277, heightMm: 190 } as const;
 /** Mandat FR3 sheet 320×320 − L/R 25 − T/B 10 → printable 270×300. */
 export const MANDAT_320_PRINTABLE = { widthMm: 270, heightMm: 300 } as const;
 
+/**
+ * Wide continuous fanfold (Epson LQ-2080 / tractor) = Windows "US Std Fanfold":
+ * 14⅞″ × 11″ = 377.8 × 279.4 mm, fed wide-side first. Windows form is Portrait with
+ * width > height — do not send Landscape or the driver rotates the data.
+ * (Kind id stays `continuous-15x11` for saved prefs.)
+ */
+export const CONTINUOUS_15X11_SHEET = { widthMm: 377.8, heightMm: 279.4 } as const;
+/** 377.8×279.4 − margins T/B 10, L 8, R 32 (LQ-2080 hardware: 345.3 mm printable width). */
+export const CONTINUOUS_15X11_PRINTABLE = { widthMm: 337.8, heightMm: 259.4 } as const;
+
 export type PrintPageKind =
   | 'a3-landscape'
   | 'a4-portrait'
   | 'a4-landscape'
+  | 'continuous-15x11'
   | 'mandat-320';
+
+/** Paper forms a report can be printed on (user choice in preview / settings). */
+export const PRINT_PAPER_FORMS: {
+  kind: PrintPageKind;
+  labelAr: string;
+  labelFr: string;
+}[] = [
+  // English paper terms in both UI languages (same wording as the Windows driver).
+  { kind: 'a4-portrait', labelAr: 'A4 Portrait', labelFr: 'A4 Portrait' },
+  { kind: 'a4-landscape', labelAr: 'A4 Landscape', labelFr: 'A4 Landscape' },
+  { kind: 'a3-landscape', labelAr: 'A3 Landscape', labelFr: 'A3 Landscape' },
+  {
+    kind: 'continuous-15x11',
+    labelAr: 'Continuous - US Std Fanfold (LQ-2080)',
+    labelFr: 'Continuous - US Std Fanfold (LQ-2080)',
+  },
+];
 
 export type PrintLocale = 'ar' | 'fr';
 
@@ -45,6 +80,12 @@ function marginsFor(kind: PrintPageKind): PageMarginsMm {
   if (kind === 'mandat-320') {
     return { top: 10, right: 25, bottom: 10, left: 25 };
   }
+  if (kind === 'continuous-15x11') {
+    // EPSON LQ-2080 (136 col): driver printable area is only 345.3 mm of the
+    // 377.8 mm sheet (left 3.1 mm, right 29.4 mm unprintable) — anything laid
+    // out beyond ~348 mm from the left edge is clipped (name column, header labels).
+    return { top: 10, right: 32, bottom: 10, left: 8 };
+  }
   return {
     top: PRINT_MARGIN_MM,
     right: PRINT_MARGIN_MM,
@@ -56,6 +97,7 @@ function marginsFor(kind: PrintPageKind): PageMarginsMm {
 function sheetMm(kind: PrintPageKind): { widthMm: number; heightMm: number } {
   if (kind === 'a3-landscape') return { widthMm: 420, heightMm: 297 };
   if (kind === 'a4-landscape') return { widthMm: 297, heightMm: 210 };
+  if (kind === 'continuous-15x11') return { ...CONTINUOUS_15X11_SHEET };
   if (kind === 'mandat-320') return { widthMm: 320, heightMm: 320 };
   return { widthMm: 210, heightMm: 297 };
 }
@@ -63,6 +105,9 @@ function sheetMm(kind: PrintPageKind): { widthMm: number; heightMm: number } {
 function pageSizeCss(kind: PrintPageKind): string {
   if (kind === 'a3-landscape') return 'A3 landscape';
   if (kind === 'a4-landscape') return 'A4 landscape';
+  if (kind === 'continuous-15x11') {
+    return `${CONTINUOUS_15X11_SHEET.widthMm}mm ${CONTINUOUS_15X11_SHEET.heightMm}mm`;
+  }
   if (kind === 'mandat-320') return '320mm 320mm';
   return 'A4 portrait';
 }
@@ -70,6 +115,7 @@ function pageSizeCss(kind: PrintPageKind): string {
 function printable(kind: PrintPageKind): { widthMm: number; heightMm: number } {
   if (kind === 'a3-landscape') return A3_PRINTABLE;
   if (kind === 'a4-landscape') return A4_LANDSCAPE_PRINTABLE;
+  if (kind === 'continuous-15x11') return CONTINUOUS_15X11_PRINTABLE;
   if (kind === 'mandat-320') return MANDAT_320_PRINTABLE;
   return A4_PORTRAIT_PRINTABLE;
 }
@@ -97,15 +143,15 @@ function pageMarginBoxesCss(): string {
   @bottom-right { content: none; }`;
 }
 
-/** In-page `n / total` — reliable under WebView2 print (auto + one-by-one). */
+/** In-page `n / total` — bottom of the printable `.page` box (not mid-sheet). */
 export const PRINT_PAGE_NUM_CSS = `
 .ojor-pn {
   position: absolute;
   left: 0;
-  bottom: 1mm;
+  bottom: 0;
   z-index: 5;
   font-family: Arial, "Segoe UI", Tahoma, sans-serif;
-  font-size: 8pt;
+  font-size: calc(8pt + 2px);
   line-height: 1;
   color: #333;
   pointer-events: none;
@@ -199,13 +245,21 @@ ${PRINT_PAGE_NUM_CSS}
 @media print {
   body { background: #fff !important; padding: 0 !important; margin: 0 !important; }
   .print-hint { display: none !important; }
+  /*
+   * Keep the same printable box as screen preview. min-height:auto collapses
+   * short landscape pages so .ojor-pn sits mid-sheet (~80% empty below).
+   * G50A already fills the box — same geometry, no special case.
+   */
   .page {
     position: relative;
-    width: auto !important;
-    min-height: auto !important;
+    box-sizing: border-box;
+    width: ${widthMm}mm !important;
+    max-width: 100%;
+    min-height: ${heightMm - PRINT_MIN_HEIGHT_SLACK_MM}mm !important;
     margin: 0 !important;
     padding: 0 !important;
     box-shadow: none !important;
+    overflow: visible;
   }
   /* Prefer one sheet per .page section; lists still chunk in JS (15/page). */
   .page.break {
@@ -216,11 +270,84 @@ ${PRINT_PAGE_NUM_CSS}
 `.trim();
 }
 
-/** Combined `@page` + screen/print page box CSS. */
-export function pageGeometryCss(kind: PrintPageKind): string {
-  return `${pageAtRules(kind)}\n${pageBoxCss(kind)}`;
+const GEO_START = '/*OJOR-GEO-START*/';
+const GEO_END = '/*OJOR-GEO-END*/';
+
+/**
+ * Layout box (printable mm) a report is designed for. Default = A3 landscape
+ * printable (400×277). Large-print reports declare a taller box.
+ */
+export interface PageDesign {
+  widthMm: number;
+  heightMm: number;
 }
 
+const DESIGN_RE = /\/\*OJOR-DESIGN:(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)\*\//;
+
+function designMarker(design?: PageDesign): string {
+  if (!design) return '';
+  return `/*OJOR-DESIGN:${design.widthMm}x${design.heightMm}*/`;
+}
+
+/** Combined `@page` + screen/print page box CSS (marked so paper form can be swapped). */
+export function pageGeometryCss(kind: PrintPageKind, design?: PageDesign): string {
+  const marker = designMarker(design);
+  // Fixed-geometry reports (no design box) are never zoomed here; the A3 default
+  // design only applies when `retargetPageGeometry` moves a wide report elsewhere.
+  const fit = design ? fitToPaperCss(kind, design) : '';
+  return `${GEO_START}\n${marker}\n${pageAtRules(kind)}\n${pageBoxCss(kind)}\n${fit}\n${GEO_END}`;
+}
+
+/**
+ * Swap the paper form of an already-built report (`@page size`, printable box).
+ * No-op when the HTML has no `pageGeometryCss` block.
+ */
+export function retargetPageGeometry(html: string, kind: PrintPageKind): string {
+  const a = html.indexOf(GEO_START);
+  const b = html.indexOf(GEO_END);
+  if (a < 0 || b < a) return html;
+  const m = DESIGN_RE.exec(html.slice(a, b));
+  const design = m ? { widthMm: Number(m[1]), heightMm: Number(m[2]) } : undefined;
+  return (
+    html.slice(0, a) +
+    `${GEO_START}\n${designMarker(design)}\n${pageAtRules(kind)}\n${pageBoxCss(kind)}\n${fitToPaperCss(kind, design)}\n` +
+    html.slice(b)
+  );
+}
+
+/**
+ * Wide reports are laid out for a design box (default A3 landscape printable,
+ * 400×277 mm: header = meta + identity + LOLF tables, 20 columns, 48 mm name
+ * column). On another sheet they must be scaled, not reflowed — otherwise the
+ * header labels and the first (name) column are cut off. Returns 1 when the
+ * design box already fits.
+ */
+export function fitScaleFor(kind: PrintPageKind, design: PageDesign = A3_PRINTABLE): number {
+  const p = printable(kind);
+  const k = Math.min(p.widthMm / design.widthMm, p.heightMm / design.heightMm, 1);
+  return Math.round(k * 10000) / 10000;
+}
+
+/**
+ * CSS that zooms the design box onto the target printable box. The page box is
+ * `printable / k` wide so the zoomed page fills the sheet exactly.
+ */
+export function fitToPaperCss(kind: PrintPageKind, design: PageDesign = A3_PRINTABLE): string {
+  const k = fitScaleFor(kind, design);
+  if (k >= 1) return '';
+  const p = printable(kind);
+  const inv = Math.round((1 / k) * 10000) / 10000;
+  const w = Math.round((p.widthMm / k) * 100) / 100;
+  const minH = Math.round(((p.heightMm - PRINT_MIN_HEIGHT_SLACK_MM) / k) * 100) / 100;
+  return `/* fit design box -> ${kind} (scale ${k}) */
+.page {
+  width: ${w}mm !important;
+  max-width: none !important;
+  min-height: ${minH}mm !important;
+  zoom: ${k};
+}
+.ojor-pn { zoom: ${inv}; }`;
+}
 export function printPaperHintText(locale: PrintLocale, kind: PrintPageKind): string {
   const fr = locale === 'fr';
   const m = marginsFor(kind);
@@ -242,6 +369,11 @@ export function printPaperHintText(locale: PrintLocale, kind: PrintPageKind): st
     return fr
       ? `Impression : choisir A4 + Paysage (${marginNote}).`
       : `للطباعة: اختر A4 وأفقي (${marginNote}).`;
+  }
+  if (kind === 'continuous-15x11') {
+    return fr
+      ? `Impression : papier continu « US Std Fanfold » (14⅞×11 po), mode Portrait dans le pilote (${marginNote}).`
+      : `للطباعة: ورق مستمر « US Std Fanfold » (14⅞×11 بوصة)، وضع عمودي في تعريف الطابعة (${marginNote}).`;
   }
   if (kind === 'mandat-320') {
     const sheet = sheetMm(kind);

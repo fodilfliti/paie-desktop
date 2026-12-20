@@ -10,6 +10,10 @@ import {
   CONTRACTUEL_IEP_POINT_VALUE_DA,
   isMarriedForAllowances,
   isSingleForAllowances,
+  liveCareerJoinSql,
+  payFieldSql,
+  payrollSnapshotJoinSql,
+  snapshotFromLiveSql,
   resolvePayIndices,
   type CategoryScaleRow,
   type Filiere,
@@ -109,25 +113,44 @@ export function marriedOf(marital: string | null | undefined): boolean {
   return isMarriedForAllowances(marital);
 }
 
-/** SQL fragment: current career + grade + payment + category scale for calc. */
+/**
+ * SQL fragment: career + grade + payment + category scale for calc.
+ * Pay fields come from the confirmed snapshot (`snap`) when the worker has one, else live
+ * data — see packages/shared/src/payroll/payData.ts. RH edits stay pending until confirmed.
+ */
 export const WORKER_CALC_FROM_SQL = `
      FROM employees e
-     LEFT JOIN employee_career c ON c.id = (
-       SELECT c2.id FROM employee_career c2
-       WHERE c2.employee_id = e.id AND c2.is_deleted=0 AND c2.effective_to IS NULL
-       ORDER BY c2.updated_at DESC
-       LIMIT 1
-     )
-     LEFT JOIN ref_grade g ON g.id = c.grade_id AND g.is_deleted=0
-     LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
-     LEFT JOIN ref_category_scale s ON s.category_no = c.category_no AND s.is_deleted=0`;
+     ${liveCareerJoinSql('e', 'c')}
+     ${payrollSnapshotJoinSql('e', 'snap')}
+     LEFT JOIN ref_grade g ON g.id = ${payFieldSql('grade_id')} AND g.is_deleted=0
+     LEFT JOIN ref_payment_method pm ON pm.id = ${payFieldSql('payment_method_id')} AND pm.is_deleted=0
+     LEFT JOIN ref_category_scale s ON s.category_no = ${payFieldSql('category_no')} AND s.is_deleted=0`;
+
+/**
+ * Fragments for list/report queries over `employees e`: employment type, filière and payment
+ * channel as payroll sees them (confirmed snapshot), so grouping matches the calculation.
+ */
+export const PAY_EMP_COLS_SQL = `${payFieldSql('employment_type')} AS employment_type, ${payFieldSql('filiere_code')} AS filiere_code`;
+export const PAY_SNAP_JOIN_SQL = payrollSnapshotJoinSql('e', 'snap');
+export const PAY_METHOD_JOIN_SQL = `LEFT JOIN ref_payment_method pm ON pm.id = ${payFieldSql('payment_method_id')} AND pm.is_deleted=0`;
 
 export const WORKER_CALC_SELECT_SQL = `
-SELECT e.id, e.children_count, e.children_over_10, e.spouse_unemployed, e.filiere_code,
-       e.employment_type, e.marital_status, e.is_handicapped, e.bank_account_enc,
+SELECT e.id,
+       ${payFieldSql('children_count')} AS children_count,
+       ${payFieldSql('children_over_10')} AS children_over_10,
+       ${payFieldSql('spouse_unemployed')} AS spouse_unemployed,
+       ${payFieldSql('filiere_code')} AS filiere_code,
+       ${payFieldSql('employment_type')} AS employment_type,
+       ${payFieldSql('marital_status')} AS marital_status,
+       ${payFieldSql('is_handicapped')} AS is_handicapped,
+       ${payFieldSql('bank_account_enc')} AS bank_account_enc,
        e.status_code, e.career_state,
        pm.code AS payment_method_code,
-       c.category_no, c.echelon, c.echelon_index, c.base_index, c.poste_superieur_index,
+       ${payFieldSql('category_no')} AS category_no,
+       ${payFieldSql('echelon')} AS echelon,
+       ${payFieldSql('echelon_index')} AS echelon_index,
+       ${payFieldSql('base_index')} AS base_index,
+       ${payFieldSql('poste_superieur_index')} AS poste_superieur_index,
        g.name_ar AS grade_name_ar,
        s.base_index AS scale_base_index,
        s.e1 AS scale_e1, s.e2 AS scale_e2, s.e3 AS scale_e3, s.e4 AS scale_e4,
@@ -321,6 +344,27 @@ export async function loadRendementMensuel(
   return parseDa(rows[0]?.net_mensuel);
 }
 
+/**
+ * Workers without a confirmed snapshot (new hires) are snapshotted from live data at their
+ * first calculation, so later RH edits become pending instead of silently changing pay.
+ */
+export async function ensurePayrollSnapshot(employeeId: string): Promise<void> {
+  const have = await queryAll<{ n: number }>(
+    `SELECT COUNT(*) AS n FROM employee_payroll_snapshot WHERE employee_id=? AND is_deleted=0`,
+    [employeeId],
+  );
+  if (Number(have[0]?.n ?? 0) > 0) return;
+  const now = new Date().toISOString();
+  await runSql(snapshotFromLiveSql('e.id=?', 'missing'), [
+    'auto-first-calc',
+    now,
+    now,
+    now,
+    employeeId,
+  ]);
+  scheduleAfterMutation('employee_payroll_snapshot', employeeId);
+}
+
 export async function persistPayslipCalc(
   runId: string,
   employeeId: string,
@@ -329,6 +373,7 @@ export async function persistPayslipCalc(
   now = new Date().toISOString(),
   opts?: { reviveDeleted?: boolean },
 ): Promise<string | null> {
+  await ensurePayrollSnapshot(employeeId);
   // UNIQUE(run_id, employee_id) applies even to soft-deleted rows — reuse that row.
   const existing = await queryAll<{ id: string; is_deleted: number | null }>(
     `SELECT id, is_deleted FROM payslips WHERE run_id=? AND employee_id=?

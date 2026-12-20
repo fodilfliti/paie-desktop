@@ -4,6 +4,7 @@
 mod db;
 mod dossier_export;
 mod legacy;
+mod print_paper;
 mod silent_print;
 mod webview_pdf;
 mod webview_print;

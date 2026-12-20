@@ -41,6 +41,8 @@ export interface TresorIcharDocument {
   subProgram_ar: string;
   subProgram_fr: string;
   netAmount: number;
+  /** Slips with oeuvreSocial &gt; 0 this month (people with COS debt/retenue). */
+  debtorCount: number;
   reference_ar: string;
   reference_fr: string;
   pack: TresorFormPackMeta;
@@ -59,7 +61,9 @@ export const TRESOR_ICHAR_AR = {
   accountantDed: 'اقتطاعات المحاسب العمومي',
   reference: 'المرجع والملاحظة',
   amountWordsPrefix: 'اوقف هذا الاشعار بالتحويل بمبلغ صافي قدره ',
-  total: 'المجموع',
+  /** Companion page 2 amount label (was المجموع). */
+  amount: 'المبلغ',
+  debtorCount: 'عدد المقتطعين',
   subjectCos: 'دفع الاقتطاعات الفردية للجنة الخدمات الاجتماعية',
   referencePrefix: 'لشهر ',
 } as const;
@@ -74,7 +78,8 @@ export const TRESOR_ICHAR_FR = {
   accountantDed: 'Retenues du comptable public',
   reference: 'Référence et observations',
   amountWordsPrefix: 'Arrêté le présent avis de virement au montant net de ',
-  total: 'Total',
+  amount: 'Montant',
+  debtorCount: 'Nombre de retenus',
   subjectCos: 'Paiement des cotisations individuelles au comité des œuvres sociales',
   referencePrefix: 'Mois ',
 } as const;
@@ -106,6 +111,7 @@ export function buildTresorIcharDocument(opts: {
   bankLabel_fr: string;
   printDate?: string;
 }): TresorIcharDocument | null {
+  const debtorCount = opts.slips.filter((s) => round2(s.oeuvreSocial) > 0).length;
   const total = round2(
     opts.slips.reduce((a, s) => a + round2(s.oeuvreSocial), 0),
   );
@@ -145,6 +151,7 @@ export function buildTresorIcharDocument(opts: {
     subProgram_ar: formatSubProgramCell(opts.meta, 'ar'),
     subProgram_fr: formatSubProgramCell(opts.meta, 'fr'),
     netAmount: total,
+    debtorCount,
     reference_ar: `${TRESOR_ICHAR_AR.referencePrefix}${payrollMonthYearAr(opts.month, opts.year)}`,
     reference_fr: `${TRESOR_ICHAR_FR.referencePrefix}${payrollMonthYearFr(opts.month, opts.year)}`,
     pack,

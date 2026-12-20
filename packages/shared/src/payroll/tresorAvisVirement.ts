@@ -65,7 +65,11 @@ export interface TresorAvisDocument {
   pack: TresorFormPackMeta;
   org: OrgHeader;
   rows: TresorAvisRow[];
+  /** Total of this page. */
   total: number;
+  /** Sum of all pages; set on the last page only when the slice spans several pages. */
+  grandTotal?: number;
+  grandTotalWords_ar?: string;
   amountInWords_ar: string;
   amountInWords_fr: string;
   headcount: number;
@@ -92,6 +96,7 @@ export const TRESOR_AVIS_AR = {
   account: 'رقم الحساب المستفيد',
   amount: 'المبلغ',
   total: 'المجموع',
+  grandTotal: 'المجموع العام',
   amountWordsPrefix: 'اوقف هذا الاشعار بالتحويل بمبلغ صافي قدره ',
   employeesTitulaire: 'المرسمين',
   employeesContractuel: 'المتعاقدين',
@@ -269,7 +274,7 @@ export function buildTresorAvisDocumentsForSlice(opts: {
   const chunks = chunkSlips(positive, TRESOR_AVIS_ROWS_PER_PAGE);
   const pageCount = chunks.length;
 
-  return chunks.map((chunk, i) =>
+  const docs = chunks.map((chunk, i) =>
     buildPageDoc(chunk, {
       channel: opts.channel,
       workerKind: opts.workerKind,
@@ -295,6 +300,14 @@ export function buildTresorAvisDocumentsForSlice(opts: {
       pageCount,
     }),
   );
+  // Several pages: last page also shows the global total of every page.
+  if (docs.length > 1) {
+    const last = docs[docs.length - 1]!;
+    const grand = round2(docs.reduce((a, d) => a + d.total, 0));
+    last.grandTotal = grand;
+    last.grandTotalWords_ar = amountInWords(grand, 'ar');
+  }
+  return docs;
 }
 
 /** Standalone payroll menu — channel × corps; optional hawala increment per group. */

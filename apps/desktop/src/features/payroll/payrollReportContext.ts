@@ -6,6 +6,8 @@ import { PERSONNEL_REPORTS, type PersonnelReportKind } from '../personnel/person
 
 export interface OpenPayrollReportOpts {
   initial?: Partial<ReportDialogValues>;
+  /** Worker is fixed by the caller (sidebar / worker file): show name only, no picker. */
+  lockWorker?: boolean;
 }
 
 export interface PayrollReportApi {

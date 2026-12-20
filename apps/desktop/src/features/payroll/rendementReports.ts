@@ -4,6 +4,7 @@
  */
 import type { BankAsciiChannel } from '@paie/shared';
 import type { ReportFieldId } from './payrollReports';
+export { formatReportMenuLabel } from './payrollReports';
 
 export type RendementReportKind =
   | 'print-mandat-pri'
@@ -15,6 +16,8 @@ export type RendementReportKind =
 export interface RendementReportDef {
   kind: RendementReportKind;
   labelKey: string;
+  /** Short DZ tag (PRI, CCP…) for menus. */
+  code: string;
   fields: ReportFieldId[];
   needsAccountant?: boolean;
   group: 'print' | 'export';
@@ -38,18 +41,21 @@ export const RENDEMENT_REPORTS: RendementReportDef[] = [
   {
     kind: 'print-rendement-list',
     labelKey: 'rendement.printList',
+    code: 'PRI',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-mandat-pri',
     labelKey: 'rendement.printMandat',
+    code: 'PRI',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'export-pri-ccp',
     labelKey: 'rendement.exportCcp',
+    code: 'CCP',
     fields: EXPORT_FIELDS,
     needsAccountant: true,
     group: 'export',
@@ -57,6 +63,7 @@ export const RENDEMENT_REPORTS: RendementReportDef[] = [
   {
     kind: 'export-pri-tresor',
     labelKey: 'rendement.exportTresor',
+    code: 'TRE',
     fields: EXPORT_FIELDS,
     needsAccountant: true,
     group: 'export',
@@ -64,6 +71,7 @@ export const RENDEMENT_REPORTS: RendementReportDef[] = [
   {
     kind: 'export-pri-banks',
     labelKey: 'rendement.exportBanks',
+    code: 'BAN',
     fields: EXPORT_FIELDS,
     needsAccountant: true,
     group: 'export',

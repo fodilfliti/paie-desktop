@@ -37,4 +37,6 @@ export const AMOUNT_WORDS_CSS = `
 }
 .words-lab { flex-shrink: 0; white-space: nowrap; }
 .words-amt { flex: 1; min-width: 0; }
+/* Arabic amount in words: +4px over the report's own .words size (child em = parent size). */
+.words[dir="rtl"] > * { font-size: calc(1em + 4px); }
 `;

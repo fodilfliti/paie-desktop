@@ -38,9 +38,9 @@ export function TextField({
       {label != null && <span className="font-medium leading-tight text-ink">{label}</span>}
       <input className={`${fieldClass}${error ? ' !border-danger' : ''}`} {...rest} />
       {error ? (
-        <span className="text-[10px] font-medium text-danger">{error}</span>
+        <span className="text-[12px] font-medium text-danger">{error}</span>
       ) : hint ? (
-        <span className="text-[10px] text-ink-muted">{hint}</span>
+        <span className="text-[12px] text-ink-muted">{hint}</span>
       ) : null}
     </label>
   );
@@ -66,9 +66,9 @@ export function Select({
         {children}
       </select>
       {error ? (
-        <span className="text-[10px] font-medium text-danger">{error}</span>
+        <span className="text-[12px] font-medium text-danger">{error}</span>
       ) : hint != null ? (
-        <span className="text-[10px] text-ink-muted">{hint}</span>
+        <span className="text-[12px] text-ink-muted">{hint}</span>
       ) : null}
     </label>
   );
@@ -104,7 +104,7 @@ export function StatusMsg({
   if (children == null || children === '') return null;
   return (
     <span
-      className={`ms-auto inline-flex h-7 max-w-[280px] items-center truncate text-[11px] font-semibold ${
+      className={`ms-auto inline-flex h-7 max-w-[280px] items-center truncate text-[13px] font-semibold ${
         tone === 'error' ? 'text-danger' : 'text-success'
       } ${className}`}
       title={typeof children === 'string' ? children : undefined}

@@ -7,11 +7,13 @@ import type { PaieListDocument } from './paieList';
 import { paieListLabels } from './paieListFr3';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
-import { pageGeometryCss } from '../print/pageGeometry';
+import { pageGeometryCss, type PrintPageKind } from '../print/pageGeometry';
 import { DEFAULT_TRESOR_META } from '../config/tresorSettings';
-import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
+import { TRESOR_LARGE_PRINT_CSS, TRESOR_LARGE_PRINT_DESIGN } from './tresorLargePrint';
 import {
+  buildLolfClassificationRows,
   lolf3TableHtml,
+  tresorIdentityRows,
   tresorRepublicHeaderHtml,
 } from './tresorFormHeaderHtml';
 
@@ -34,13 +36,6 @@ function fmtDa(n: number): string {
 function fmtDaOrBlank(n: number): string {
   if (!Number.isFinite(n)) return '';
   return fmtDa(n);
-}
-
-function stripLeadZeros(code: string | undefined): string {
-  const s = (code ?? '').trim();
-  if (!s) return '';
-  const stripped = s.replace(/^0+/, '');
-  return stripped || '0';
 }
 
 /** Article code under a column header (comptable ref). */
@@ -81,6 +76,8 @@ function meta2Rows(
     (fr ? doc.pack?.paymentMode_fr : doc.pack?.paymentMode_ar)?.trim() || bank;
   const subject = fr ? doc.subject_fr : doc.subject_ar;
   const p = doc.pack;
+  // سلك + طريقة الدفع live here only (subject is month-only — no duplicate).
+  // «عدد حالات الدفع» = number of pages.
   const rows: Array<[string, string]> = [
     [L.ordonnateur, doc.ordonnateurCode],
     [L.fiscalYear, String(doc.year)],
@@ -89,83 +86,35 @@ function meta2Rows(
     [L.employeesSection, employees],
     [L.subject, subject],
     [L.paymentMode, paymentMode],
-    [L.paymentCount, String(doc.headcount)],
+    [L.paymentCount, String(doc.pageCount ?? 1)],
   ];
   return rows;
 }
 
-/** Compact middle table — keeps header short on the page. */
+/** Fixed identity table (comptable / RIP / RIT / NIF) — same on every Trésor report. */
 function mid2Rows(
   doc: PaieListDocument,
   locale: DocumentLocale,
-  L: ReturnType<typeof paieListLabels>,
-  pageNo: number,
 ): Array<[string, string]> {
-  const fr = locale === 'fr';
-  const bank = fr ? doc.bankLabel_fr : doc.bankLabel_ar;
-  const treasurerVal = (fr ? doc.pack?.treasurer_fr : doc.pack?.treasurer_ar) ?? '';
-  const p = doc.pack;
-  const compte = (p?.compte_tresor ?? DEFAULT_TRESOR_META.compte_tresor).trim();
-  const rit = (p?.rit ?? DEFAULT_TRESOR_META.rit).trim();
-  return [
-    [L.monthOf, locale === 'fr' ? payrollMonthNameFr(doc.month) : payrollMonthNameAr(doc.month)],
-    [L.bankInstitution, bank],
-    [L.comptablePublic, treasurerVal],
-    [L.rip, compte],
-    [L.rit, rit],
-    [L.nif, (p?.nif ?? DEFAULT_TRESOR_META.nif ?? '').trim()],
-    [L.matrix, String(pageNo)],
-  ];
+  return tresorIdentityRows(doc.pack, locale);
 }
 
 function lolf3Rows(
   doc: PaieListDocument,
   locale: DocumentLocale,
-  L: ReturnType<typeof paieListLabels>,
+  _L: ReturnType<typeof paieListLabels>,
 ): Array<[string, string, string]> {
-  const fr = locale === 'fr';
-  const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
-  const direction = fr ? doc.org.direction_fr : doc.org.direction_ar;
-  const office = fr ? doc.org.office_fr : doc.org.office_ar;
-  const p = doc.pack;
-  return [
-    [
-      ministry,
-      stripLeadZeros(p?.program_portfolio ?? DEFAULT_TRESOR_META.program_portfolio),
-      L.portfolio,
-    ],
-    [
-      direction,
-      stripLeadZeros(p?.program ?? DEFAULT_TRESOR_META.program),
-      L.program,
-    ],
-    [
-      office,
-      stripLeadZeros(p?.sub_program ?? DEFAULT_TRESOR_META.sub_program),
-      L.subProgram,
-    ],
-    [
-      '',
-      stripLeadZeros(p?.activity ?? DEFAULT_TRESOR_META.activity),
-      L.activity,
-    ],
-    [
-      '',
-      stripLeadZeros(p?.sub_activity ?? DEFAULT_TRESOR_META.sub_activity),
-      L.subActivity,
-    ],
-  ];
+  return buildLolfClassificationRows(doc.pack, locale);
 }
 
 function docPageHtml(
   doc: PaieListDocument,
   locale: DocumentLocale,
   pageBreak: boolean,
-  pageNo: number,
+  _pageNo: number,
 ): string {
   const fr = locale === 'fr';
   const L = paieListLabels(locale);
-  const place = fr ? doc.org.place_fr : doc.org.place_ar;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
   const T = doc.totals;
 
@@ -175,7 +124,8 @@ function docPageHtml(
     doc.pack?.articleIndemnity?.trim() || DEFAULT_TRESOR_META.article_indemnity;
   const artOther =
     doc.pack?.articleOther?.trim() || DEFAULT_TRESOR_META.article_other;
-  const artIncreases = '13110/13100';
+  /** الزيادات: chapter/article only (13000/13100) — no 13110 detail line. */
+  const artIncreases = '13000/13100';
   const accSs =
     doc.pack?.accountSs?.trim() || DEFAULT_TRESOR_META.account_ss;
   const accMonthlyPrior =
@@ -194,7 +144,7 @@ function docPageHtml(
     )
     .join('\n');
 
-  const midRows = mid2Rows(doc, locale, L, pageNo)
+  const midRows = mid2Rows(doc, locale)
     .map(
       ([lab, val]) =>
         `<tr><td class="lab">${esc(lab)}</td><td>${esc(val)}</td></tr>`,
@@ -211,18 +161,13 @@ function docPageHtml(
 
   const rows = doc.rows
     .map((r) => {
+      // Days only (≤2 digits) — keeps the last column narrow for الاسم و اللقب.
       const dayCell =
-        r.dayDed > 0 || r.absenceDays > 0
-          ? `${esc(fmtDa(r.dayDed))}${
-              r.absenceDays
-                ? `<div class="days">${esc(String(r.absenceDays))} ${esc(L.dayDedHint)}</div>`
-                : ''
-            }`
-          : '';
+        r.absenceDays > 0 ? esc(String(Math.round(r.absenceDays))) : '';
       const idCols = recap
         ? ''
         : `<td class="idx">${esc(r.indexNo)}</td>
-      <td class="n">${esc(r.degree)}</td>
+      <td class="n deg">${esc(r.degree)}</td>
       <td class="st">${esc(r.familyStatus)}</td>
       <td class="acc">${esc(r.account)}</td>`;
       return `<tr${recap ? ' class="recap"' : ''}>
@@ -242,7 +187,7 @@ function docPageHtml(
       <td class="num">${esc(fmtDaOrBlank(r.increases))}</td>
       <td class="num">${esc(fmtDaOrBlank(r.salaireUnique))}</td>
       <td class="num">${esc(fmtDaOrBlank(r.af))}</td>
-      <td class="num day">${dayCell}</td>
+      <td class="day">${dayCell}</td>
     </tr>`;
     })
     .join('\n');
@@ -272,9 +217,9 @@ function docPageHtml(
         ${
           recap
             ? ''
-            : `<th rowspan="2">${esc(L.indexNo)}</th>
-        <th rowspan="2">${esc(L.degree)}</th>
-        <th rowspan="2">${esc(L.familyStatus)}</th>
+            : `<th rowspan="2" class="th-id">${esc(L.indexNo)}</th>
+        <th rowspan="2" class="th-id">${esc(L.degree)}</th>
+        <th rowspan="2" class="th-id">${esc(L.familyStatus)}</th>
         <th rowspan="2">${esc(L.accountNo)}</th>`
         }
         <th rowspan="2" class="th-imp">${esc(L.net)}</th>
@@ -286,9 +231,9 @@ function docPageHtml(
         <th rowspan="2" class="th-imp">${esc(L.gross)}</th>
         <th rowspan="2">${esc(L.salaries)}${budgetCodeLines(artSalary, '11000')}</th>
         <th rowspan="2">${esc(L.allowances)}${budgetCodeLines(artIndemnity, '12000')}</th>
-        <th rowspan="2">${esc(L.increases)}${budgetCodeLines(artIncreases, '13000')}</th>
+        <th rowspan="2">${esc(L.increases)}${codeLine(artIncreases)}</th>
         <th colspan="2">${esc(L.socialEmployerGroup)}</th>
-        <th rowspan="2">${esc(L.dayDed)}</th>
+        <th rowspan="2" class="th-day">${esc(L.dayDed)}</th>
       </tr>
       <tr class="h2">
         <th>${esc(L.monthlyDedPriorYear)}${codeLine(accMonthlyPrior)}</th>
@@ -314,21 +259,11 @@ function docPageHtml(
         <td class="num">${esc(fmtDaOrBlank(T.increases))}</td>
         <td class="num">${esc(fmtDaOrBlank(T.salaireUnique))}</td>
         <td class="num">${esc(fmtDaOrBlank(T.af))}</td>
-        <td class="num">${esc(fmtDaOrBlank(T.dayDed))}</td>
+        <td class="day"></td>
       </tr>
       <tr class="tot emp">
         <td colspan="${empColspan}">${esc(L.employerShare)}</td>
         <td class="num num-imp">${esc(fmtDa(T.employerSs))}</td>
-        <td class="num"></td>
-        <td class="num"></td>
-        <td class="num"></td>
-        <td class="num"></td>
-        <td class="num"></td>
-        <td class="num"></td>
-      </tr>
-      <tr class="tot emp">
-        <td colspan="${empColspan}">${esc(L.grossWithEmployer)}</td>
-        <td class="num num-imp">${esc(fmtDa(T.grossWithEmployer))}</td>
         <td class="num"></td>
         <td class="num"></td>
         <td class="num"></td>
@@ -341,17 +276,75 @@ function docPageHtml(
 
   <footer class="foot">
     ${amountWordsLineHtml(L.amountInWordsPrefix, words, fr ? 'fr' : 'ar', esc)}
+    ${
+      doc.groupGross != null
+        ? `<div class="grand-total"><span class="gt-lab">${esc(L.grandTotal)} :</span> <strong class="gt-num">${esc(fmtDa(doc.groupGross))}</strong></div>
+    ${amountWordsLineHtml(
+      L.amountInWordsGlobalPrefix,
+      (fr ? doc.groupAmountInWords_fr : doc.groupAmountInWords_ar) ?? '',
+      fr ? 'fr' : 'ar',
+      esc,
+    )}`
+        : ''
+    }
     <div class="sign">
-      <div>${esc(place)} ……………</div>
-      <div>${esc(L.ordonnateurSign)}</div>
-      <div class="code">${esc(doc.ordonnateurCode)}</div>
+      <div class="stamp" aria-hidden="true"></div>
     </div>
   </footer>
 </section>`;
 }
 
-const CSS = `
-${pageGeometryCss('a3-landscape')}
+/** R1 body table: +2px text, bolder, key figures bigger, roomier total rows. */
+const PAIE_LIST_LARGE_PRINT_CSS = `
+table.body { font-size: calc(8.5pt + 2px); }
+table.body th, table.body td { padding: 1.6mm 0.9mm; }
+table.body td { font-weight: 600; }
+table.body thead th { font-size: calc(8.5pt + 2px); font-weight: 700; padding: 1.4mm 0.9mm; line-height: 1.15; }
+table.body thead th .code { font-size: calc(7pt + 2px); }
+/* Name column: fixed minimum so names wrap on 2 lines max (rows stay short). */
+td.name { font-weight: 700; font-size: calc(8.5pt + 6px); min-width: 44mm; width: auto; }
+/* Days column: wider (width taken from the name column). */
+th.th-day, td.day { width: 12mm; max-width: 13mm; min-width: 12mm; }
+/* Page header: tighter vertical spacing. */
+.hdr-text { line-height: 1.15; margin-bottom: 1.5mm; }
+.hdr-row { margin-bottom: 2mm; }
+.meta-kv, .hdr-row .meta-kv { line-height: 1.2; }
+.meta-kv .kv { margin: 0; }
+.hdr-row table.mid2 td, .hdr-row table.box2 td, .hdr-row table.lolf3 th, .hdr-row table.lolf3 td { padding: 0.7mm 2mm; line-height: 1.1; }
+.hdr-text .t1, .hdr-text .t2 { margin-top: 0; }
+/* Account number (20 digits): one line, big, gets the width taken from name/others. */
+td.acc {
+  font-size: calc(8.5pt + 5px);
+  font-weight: 700;
+  white-space: nowrap;
+  letter-spacing: 0;
+}
+th.th-day, td.day { font-size: calc(7pt + 2px); }
+td.day { font-size: calc(7pt + 4px); }
+td.n { font-size: calc(8.5pt + 4px); }
+/* Index / degree / family status: +1px (header and values). */
+table.body thead th.th-id { font-size: calc(8.5pt + 3px); }
+td.idx, td.deg, td.st { font-size: calc(8.5pt + 3px); }
+/* Numbers: +1px over the previous large-print step. */
+td.num { font-size: calc(8.5pt + 5px); }
+td.num-key { font-size: calc(8.5pt + 5px); font-weight: 700; }
+td.num-imp { font-size: calc(8.5pt + 7px); font-weight: 700; }
+table.body thead th.th-imp { font-size: calc(8.5pt + 4px); font-weight: 700; }
+table.body tr.tot td {
+  padding: 2.8mm 0.9mm;
+  font-size: calc(8.5pt + 6px);
+  font-weight: 700;
+  border-top: 2px solid #000;
+}
+table.body tr.tot td.num-imp { font-size: calc(8.5pt + 9px); }
+table.body tr.tot.emp td { border-top: 1px solid #000; }
+.foot { font-size: 11pt; margin-top: 3mm; }
+.grand-total { margin-top: 2mm; font-size: 14pt; }
+`.trim();
+
+function paieListCss(paper: PrintPageKind): string {
+  return `
+${pageGeometryCss(paper, TRESOR_LARGE_PRINT_DESIGN)}
 * { box-sizing: border-box; }
 body {
   margin: 0;
@@ -361,6 +354,8 @@ body {
   background: #fff;
 }
 .page { direction: rtl; }
+.grand-total { margin-top: 2mm; font-weight: 700; font-size: 10pt; }
+.grand-total .gt-num { font-variant-numeric: tabular-nums; }
 .page.break { page-break-after: always; break-after: page; }
 /* Keep each logical list page on one sheet when possible (avoids 2× PDF pages). */
 @media print {
@@ -474,32 +469,58 @@ td.num-key {
   font-weight: 600;
 }
 td.n, td.idx, td.st { text-align: center; }
-td.name { text-align: right; max-width: 32mm; }
+td.name {
+  text-align: right;
+  min-width: 48mm;
+  width: 14%;
+  white-space: normal;
+  word-break: break-word;
+}
 .lang-fr td.name { text-align: left; }
 td.acc { font-family: Consolas, monospace; font-size: 7pt; text-align: center; }
-td.day { text-align: center; }
-td.day .days { font-size: 7pt; }
+th.th-day,
+td.day {
+  width: 8mm;
+  max-width: 9mm;
+  padding: 1mm 0.3mm !important;
+  text-align: center;
+  font-size: 7pt;
+  line-height: 1.15;
+  white-space: normal;
+  word-break: break-word;
+  font-variant-numeric: tabular-nums;
+}
 td.empty { text-align: center; }
 tr.tot td { font-weight: 700; }
 tr.recap td { font-weight: 700; }
 .foot {
   display: grid;
-  direction: ltr;
   grid-template-columns: 2fr 1fr;
   gap: 12px;
   margin-top: 5mm;
   font-size: 10pt;
   font-weight: 700;
+  direction: inherit;
 }
 ${AMOUNT_WORDS_CSS}
-.sign { text-align: center; direction: rtl; }
-.lang-fr .sign { direction: ltr; }
-.sign .code { margin-top: 6px; }
+.sign {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  text-align: start;
+  direction: inherit;
+}
+.sign .place { text-align: start; }
+.sign .stamp { min-width: 40mm; min-height: 18mm; }
+${TRESOR_LARGE_PRINT_CSS}
+${PAIE_LIST_LARGE_PRINT_CSS}
 `;
+}
 
 export function buildPaieListHtml(
   docs: PaieListDocument[],
   locale: DocumentLocale = 'ar',
+  paper: PrintPageKind = 'a3-landscape',
 ): string {
   if (docs.length === 0) return '';
   const pages = docs
@@ -511,7 +532,7 @@ export function buildPaieListHtml(
 <head>
 <meta charset="utf-8"/>
 <title>${locale === 'fr' ? 'Relevé de salaire' : 'بيان الراتب'}</title>
-<style>${CSS}</style>
+<style>${paieListCss(paper)}</style>
 </head>
 <body class="${langClass.trim()}">
 ${pages}

@@ -45,10 +45,22 @@ export interface PayrollReportDef {
   kind: PayrollReportKind;
   /** i18n key for menu / dialog title */
   labelKey: string;
+  /**
+   * Short DZ comptabilité tag (CNAS, COS, R1, CCP…) — shown in menus
+   * so accountants recognize the form at a glance.
+   */
+  code: string;
   fields: ReportFieldId[];
   /** Accountant/admin only (ASCII export) */
   needsAccountant?: boolean;
   group: 'print' | 'export';
+}
+
+/** Menu / dialog label: `CNAS — سند الإيرادات`. */
+export function formatReportMenuLabel(code: string | undefined, title: string): string {
+  const c = (code ?? '').trim();
+  if (!c) return title;
+  return `${c} — ${title}`;
 }
 
 const PRINT_FIELDS: ReportFieldId[] = [
@@ -67,96 +79,112 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
   {
     kind: 'print-decompte',
     labelKey: 'payroll.printBatchDecompte',
+    code: 'DEC',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-bulletin',
     labelKey: 'payroll.printBatchBulletin',
+    code: 'BP',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-bulletin-all',
     labelKey: 'payroll.printBatchBulletinAll',
+    code: 'BP*',
     fields: PRINT_ALL_BULLETIN_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-mandat',
     labelKey: 'payroll.printBatchMandat',
+    code: 'T1',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-cnas',
     labelKey: 'payroll.printBatchCnas',
+    code: 'CNAS',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-cnas-detail',
     labelKey: 'payroll.printBatchCnasDetail',
+    code: 'CNAS',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-cos',
     labelKey: 'payroll.printBatchCos',
+    code: 'COS',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-paie-list',
     labelKey: 'payroll.printBatchPaieList',
+    code: 'R1',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-paie-global',
     labelKey: 'payroll.printBatchPaieGlobal',
+    code: 'T1',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-compte-emp',
     labelKey: 'payroll.printBatchCompteEmp',
+    code: 'CPT',
     fields: ['workerScope', 'locale'],
     group: 'print',
   },
   {
     kind: 'print-allocation',
     labelKey: 'payroll.printBatchAllocation',
+    code: 'AF',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-prelevements',
     labelKey: 'payroll.printBatchPrelevements',
+    code: 'RET',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-tresor-avis',
     labelKey: 'payroll.printBatchTresorAvis',
+    code: 'R4',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-tresor-sosial',
     labelKey: 'payroll.printBatchTresorSosial',
+    code: 'SOSIAL',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'print-tresor-cnas25',
     labelKey: 'payroll.printBatchTresorCnas25',
+    code: '25%',
     fields: PRINT_FIELDS,
     group: 'print',
   },
   {
     kind: 'export-ccp',
     labelKey: 'payroll.exportCcp',
+    code: 'CCP',
     fields: EXPORT_FIELDS,
     needsAccountant: true,
     group: 'export',
@@ -164,6 +192,7 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
   {
     kind: 'export-tresor',
     labelKey: 'payroll.exportTresor',
+    code: 'TRE',
     fields: EXPORT_FIELDS,
     needsAccountant: true,
     group: 'export',
@@ -171,6 +200,7 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
   {
     kind: 'export-banks',
     labelKey: 'payroll.exportBanks',
+    code: 'BAN',
     fields: EXPORT_FIELDS,
     needsAccountant: true,
     group: 'export',

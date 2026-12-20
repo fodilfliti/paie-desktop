@@ -3,7 +3,7 @@
  * One block per non-empty slice (مرسم/متعاقد × CCP|TRESOR|BANKS); always global,
  * not filtered by the R1–R6 slice checkboxes.
  * Same R1/T1 articles: 11x10 SP, 12x10 العلاوات (primes−poste),
- * 13110 الزيادات (poste), 15110 AF+maj, 15130 أجر وحيد.
+ * 13100 الزيادات (poste, 13000/13100), 15110 AF+maj, 15130 أجر وحيد.
  */
 import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
 import {
@@ -158,7 +158,7 @@ export function buildTresorHawalaTableDocument(opts: {
     const sums = sliceSums(slice.slips);
     const salaryArt = primaryArticle(arts.article_salary);
     const indemnityArt = primaryArticle(arts.article_indemnity);
-    const posteArt = '13110';
+    const posteArt = '13100';
     const familyArt = primaryArticle(meta.article_family) || '15110';
     const otherArt = primaryArticle(meta.article_other) || '15130';
     const lines = [

@@ -1,0 +1,206 @@
+/**
+ * Pending pay-data changes: RH edits live data, payroll uses the confirmed snapshot
+ * (`employee_payroll_snapshot`) until the comptable/admin confirms. See payData.ts.
+ */
+import {
+  diffPayFields,
+  livePayDataSelectSql,
+  payFieldDef,
+  readPayFields,
+  snapshotFromLiveSql,
+  type PayFieldDiff,
+  type PayFieldKey,
+  type PayFieldValue,
+} from '@paie/shared';
+import { toPlainFieldValue } from '../../crypto/fieldCrypto';
+import { queryAll, runSql } from '../../db/client';
+import { scheduleAfterMutation } from '../sync';
+
+export interface PendingPayDiff extends PayFieldDiff {
+  /** Resolved display text for grade / payment / secret fields (null → format raw value). */
+  beforeText: string | null;
+  afterText: string | null;
+}
+
+export interface PendingPayChange {
+  /** = employeeId (DataGrid row key). */
+  id: string;
+  employeeId: string;
+  matricule: string;
+  nameAr: string;
+  nameFr: string;
+  diffs: PendingPayDiff[];
+}
+
+type PlainRow = Record<string, unknown>;
+
+interface RawPending {
+  employeeId: string;
+  matricule: string;
+  nameAr: string;
+  nameFr: string;
+  diffs: PayFieldDiff[];
+}
+
+async function loadRawPending(onlyIds?: readonly string[]): Promise<RawPending[]> {
+  const [live, snaps, names] = await Promise.all([
+    queryAll<PlainRow>(
+      `${livePayDataSelectSql()}
+       WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'`,
+    ),
+    queryAll<PlainRow>(`SELECT * FROM employee_payroll_snapshot WHERE is_deleted=0`),
+    queryAll<PlainRow>(
+      `SELECT id, matricule, last_name_ar, first_name_ar, last_name_fr, first_name_fr
+       FROM employees WHERE is_deleted=0`,
+    ),
+  ]);
+  const snapBy = new Map(snaps.map((s) => [String(s.employee_id), s]));
+  const nameBy = new Map(names.map((n) => [String(n.id), n]));
+  const only = onlyIds ? new Set(onlyIds) : null;
+  const out: RawPending[] = [];
+  for (const l of live) {
+    const id = String(l.employee_id);
+    if (only && !only.has(id)) continue;
+    const snap = snapBy.get(id);
+    if (!snap) continue; // no snapshot yet → payroll uses live data, nothing pending
+    const diffs = diffPayFields(snap, l);
+    if (diffs.length === 0) continue;
+    const n = nameBy.get(id);
+    out.push({
+      employeeId: id,
+      matricule: String(n?.matricule ?? ''),
+      nameAr: `${n?.last_name_ar ?? ''} ${n?.first_name_ar ?? ''}`.trim(),
+      nameFr: `${n?.last_name_fr ?? ''} ${n?.first_name_fr ?? ''}`.trim(),
+      diffs,
+    });
+  }
+  out.sort((a, b) => a.matricule.localeCompare(b.matricule));
+  return out;
+}
+
+export async function countPendingPayChanges(): Promise<number> {
+  try {
+    return (await loadRawPending()).length;
+  } catch {
+    return 0;
+  }
+}
+
+/** Pending workers for one employee (RH worker-file badge). */
+export async function loadPendingForEmployee(employeeId: string): Promise<PendingPayChange | null> {
+  const list = await loadPendingPayChanges('ar', [employeeId]);
+  return list[0] ?? null;
+}
+
+export async function loadPendingPayChanges(
+  locale: 'ar' | 'fr',
+  onlyIds?: readonly string[],
+): Promise<PendingPayChange[]> {
+  const raw = await loadRawPending(onlyIds);
+  if (raw.length === 0) return [];
+  const [grades, payments] = await Promise.all([
+    queryAll<PlainRow>(`SELECT id, name_ar, name_fr FROM ref_grade WHERE is_deleted=0`),
+    queryAll<PlainRow>(`SELECT id, name_ar, name_fr FROM ref_payment_method WHERE is_deleted=0`),
+  ]);
+  const pick = (r: PlainRow) => String((locale === 'fr' ? r.name_fr || r.name_ar : r.name_ar) ?? '');
+  const gradeName = new Map(grades.map((g) => [String(g.id), pick(g)]));
+  const payName = new Map(payments.map((p) => [String(p.id), pick(p)]));
+
+  async function text(kind: PayFieldDiff['kind'], v: PayFieldValue): Promise<string | null> {
+    if (v === null || v === '') return null;
+    if (kind === 'grade') return gradeName.get(String(v)) ?? String(v);
+    if (kind === 'payment') return payName.get(String(v)) ?? String(v);
+    if (kind === 'secret') return (await toPlainFieldValue(String(v))) ?? '';
+    return null;
+  }
+
+  const out: PendingPayChange[] = [];
+  for (const r of raw) {
+    const diffs: PendingPayDiff[] = [];
+    for (const d of r.diffs) {
+      diffs.push({
+        ...d,
+        beforeText: await text(d.kind, d.before),
+        afterText: await text(d.kind, d.after),
+      });
+    }
+    out.push({ ...r, id: r.employeeId, diffs });
+  }
+  return out;
+}
+
+function changedOnly(
+  diffs: readonly PayFieldDiff[],
+  side: 'before' | 'after',
+): Partial<Record<PayFieldKey, PayFieldValue>> {
+  const o: Partial<Record<PayFieldKey, PayFieldValue>> = {};
+  for (const d of diffs) o[d.key] = d[side];
+  return o;
+}
+
+/**
+ * Confirm: snapshot ← live for the given workers (re-read at confirm time) + audit log.
+ * Returns how many workers were actually confirmed.
+ */
+export async function confirmPayChanges(
+  employeeIds: readonly string[],
+  confirmedBy: string,
+): Promise<number> {
+  if (employeeIds.length === 0) return 0;
+  const fresh = await loadRawPending(employeeIds);
+  let n = 0;
+  for (const p of fresh) {
+    const now = new Date().toISOString();
+    await runSql(snapshotFromLiveSql('e.id=?', 'overwrite'), [
+      confirmedBy,
+      now,
+      now,
+      now,
+      p.employeeId,
+    ]);
+    const logId = crypto.randomUUID();
+    await runSql(
+      `INSERT INTO payroll_change_log (
+         id, employee_id, before_json, after_json, confirmed_by, confirmed_at,
+         created_at, updated_at, is_deleted, is_synced
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+      [
+        logId,
+        p.employeeId,
+        JSON.stringify(changedOnly(p.diffs, 'before')),
+        JSON.stringify(changedOnly(p.diffs, 'after')),
+        confirmedBy,
+        now,
+        now,
+        now,
+      ],
+    );
+    scheduleAfterMutation('employee_payroll_snapshot', p.employeeId);
+    scheduleAfterMutation('payroll_change_log', logId);
+    n += 1;
+  }
+  return n;
+}
+
+/** Re-snapshot every active worker from live data (after a bulk import). */
+export async function rebuildAllPayrollSnapshots(confirmedBy: string): Promise<void> {
+  const now = new Date().toISOString();
+  await runSql(snapshotFromLiveSql('1=1', 'overwrite'), [confirmedBy, now, now, now]);
+}
+
+/** Human label for a raw (non-resolved) value. */
+export function formatPlainPayValue(
+  key: PayFieldKey,
+  v: PayFieldValue,
+  t: (k: string) => string,
+): string {
+  if (v === null || v === undefined || v === '') {
+    return payFieldDef(key).kind === 'bool' ? t('payPending.no') : t('payPending.empty');
+  }
+  if (payFieldDef(key).kind === 'bool') {
+    return Number(v) ? t('payPending.yes') : t('payPending.no');
+  }
+  return String(v);
+}
+
+export { readPayFields };

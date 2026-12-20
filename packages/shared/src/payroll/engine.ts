@@ -428,12 +428,27 @@ export interface PayslipCalcResult {
   oeuvreSocial: number;
   autresPrelevements: number;
   absenceDays: number;
+  /**
+   * Legacy «retenue jours» line. Always 0 now: absence is applied by pro-rating the
+   * salary columns (see absenceFactor), not as a separate deduction from net.
+   */
   absenceDeduction: number;
+  /** Share of the month paid: (30 − days) / 30, clamped 0…1. */
+  absenceFactor?: number;
+  /** Amount of salary base removed by the absence (full base − pro-rated base). Info only. */
+  absenceReduction?: number;
   totalPrelevements: number;
   net: number;
 }
 
-/** Day withholding ≈ (SB+IEP)/30 × days — common public-sector practice. */
+/** Share of the month still paid after `absenceDays` (30-day month, clamped 0…1). */
+export function absencePayFactor(absenceDays: number | null | undefined): number {
+  const d = Number(absenceDays);
+  if (!Number.isFinite(d) || d <= 0) return 1;
+  return Math.max(0, Math.min(1, (30 - d) / 30));
+}
+
+/** Day withholding ≈ (SB+IEP)/30 × days — kept for reference / rendement-style callers. */
 export function calculateAbsenceDeduction(
   salairePrincipal: number,
   absenceDays: number,
@@ -445,18 +460,50 @@ export function calculateAbsenceDeduction(
 export function calculatePayslipReference(input: PayslipCalcInput): PayslipCalcResult {
   const valeur = input.valeurPoint ?? POINT_VALUE_DA;
   const valeurIep = input.valeurPointIep ?? valeur;
-  const sb = calculateSalaireBase(input.pointCategorie, valeur);
-  const iep = calculateIep(input.pointEchelon, valeurIep);
-  const salairePrincipal = roundToCents(sb + iep);
-  const indemnities = calculateIndemnities({
+  const absenceDays = input.absenceDays ?? 0;
+  // Comptable rule: absence pro-rates الرواتب / العلاوات / الزيادات (11000/12000/13000);
+  // SS and IRG are then computed on that reduced base; family allowances stay whole.
+  // 30 days → factor 0 → only the allowances remain (they become the net).
+  const factor = absencePayFactor(absenceDays);
+  const part = (n: number) => roundToCents(n * factor);
+
+  const sbFull = calculateSalaireBase(input.pointCategorie, valeur);
+  const iepFull = calculateIep(input.pointEchelon, valeurIep);
+  const salairePrincipalFull = roundToCents(sbFull + iepFull);
+  const indemnitiesFull = calculateIndemnities({
     filiere: input.filiere,
     categoryNo: input.categoryNo,
-    salairePrincipal,
+    salairePrincipal: salairePrincipalFull,
     gradeLabel: input.gradeLabel,
   });
-  const primePoste = input.primePoste ?? 0;
-  const regie = input.regie ?? 0;
-  const rendementMensuel = Math.max(0, input.rendementMensuel ?? 0);
+  const primePosteFull = input.primePoste ?? 0;
+  const regieFull = input.regie ?? 0;
+  const rendementFull = Math.max(0, input.rendementMensuel ?? 0);
+  const totalPrimesFull = roundToCents(
+    indemnitiesFull.isaa +
+      indemnitiesFull.ira +
+      indemnitiesFull.nuisance +
+      indemnitiesFull.ifs +
+      indemnitiesFull.ifc +
+      primePosteFull +
+      regieFull +
+      rendementFull,
+  );
+  const baseFull = roundToCents(sbFull + iepFull + totalPrimesFull);
+
+  const sb = part(sbFull);
+  const iep = part(iepFull);
+  const salairePrincipal = roundToCents(sb + iep);
+  const indemnities: IndemnityResult = {
+    isaa: part(indemnitiesFull.isaa),
+    ira: part(indemnitiesFull.ira),
+    nuisance: part(indemnitiesFull.nuisance),
+    ifs: part(indemnitiesFull.ifs),
+    ifc: part(indemnitiesFull.ifc),
+  };
+  const primePoste = part(primePosteFull);
+  const regie = part(regieFull);
+  const rendementMensuel = part(rendementFull);
   const totalPrimes = roundToCents(
     indemnities.isaa +
       indemnities.ira +
@@ -487,8 +534,9 @@ export function calculatePayslipReference(input: PayslipCalcInput): PayslipCalcR
   const mutuelle = input.mutuelle ?? 0;
   const oeuvreSocial = input.oeuvreSocial ?? 0;
   const autres = input.autresPrelevements ?? 0;
-  const absenceDays = input.absenceDays ?? 0;
-  const absenceDeduction = calculateAbsenceDeduction(salairePrincipal, absenceDays);
+  // Absence already applied by pro-rating the base (no second deduction from net).
+  const absenceDeduction = 0;
+  const absenceReduction = roundToCents(baseFull - baseImposable);
   const totalPrelevements = roundToCents(
     ss + irg + mutuelle + oeuvreSocial + autres + absenceDeduction,
   );
@@ -515,6 +563,8 @@ export function calculatePayslipReference(input: PayslipCalcInput): PayslipCalcR
     autresPrelevements: autres,
     absenceDays,
     absenceDeduction,
+    absenceFactor: factor,
+    absenceReduction,
     totalPrelevements,
     net,
   };

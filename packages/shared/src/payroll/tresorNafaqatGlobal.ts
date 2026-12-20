@@ -19,7 +19,6 @@ import {
   filterSlipsForTresorSlice,
   paymentModeLabel,
   tresorMandatNoForSlice,
-  workerKindLabel,
 } from './tresorSlices';
 import { payrollSubjectAr, payrollSubjectFr } from './payrollMonthNames';
 
@@ -46,11 +45,8 @@ export function buildTresorNafaqatGlobalDocuments(opts: {
 
     const mandatNo = tresorMandatNoForSlice(start, sliceIdx, increment);
     const paymentMode = paymentModeLabel(slice.channel, 'fr');
-    const kindAr = workerKindLabel(slice.workerKind, 'ar');
-    const kindFr = workerKindLabel(slice.workerKind, 'fr');
-    const modeAr = paymentModeLabel(slice.channel, 'ar');
-    const subject_ar = `${payrollSubjectAr('دفع مرتب شهر ', opts.month, opts.year)} — ${kindAr} · ${modeAr}`;
-    const subject_fr = `${payrollSubjectFr('Paiement salaires ', opts.month, opts.year)} — ${kindFr} · ${paymentMode}`;
+    const subject_ar = payrollSubjectAr('دفع مرتب شهر ', opts.month, opts.year);
+    const subject_fr = payrollSubjectFr('Paiement salaires ', opts.month, opts.year);
 
     const doc = buildTresorMandatRecap({
       slips: filtered,

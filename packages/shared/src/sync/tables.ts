@@ -7,6 +7,8 @@
 export const SYNC_TABLES = [
   'employees',
   'employee_career',
+  'employee_payroll_snapshot',
+  'payroll_change_log',
   'employee_dependents',
   'employee_absences',
   'employee_leaves',

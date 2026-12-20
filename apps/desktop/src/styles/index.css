@@ -120,6 +120,7 @@ body {
   margin: 0;
   background: var(--surface);
   color: var(--text);
+  font-size: 18px;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -143,7 +144,7 @@ body {
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
   padding: 0 0.65rem;
-  font-size: 0.75rem;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1;
   cursor: pointer;
@@ -238,7 +239,7 @@ body {
   border: 1px solid var(--border-strong);
   background: var(--control-fill);
   padding: 0 0.5rem;
-  font-size: 0.75rem;
+  font-size: 14px;
   color: var(--text);
 }
 .desk-control:hover:not(:disabled) {

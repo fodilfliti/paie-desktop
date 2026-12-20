@@ -1,6 +1,7 @@
 import { useTranslation } from 'react-i18next';
 import { PageFrame } from '../../components/ui';
-import { useAuth } from '../auth/types';
+import { useAuth, type AppPage } from '../auth/types';
+import { showInNav } from '../../config/navVisibility';
 import { usePayrollReport } from '../payroll/PayrollReportProvider';
 import type { PayrollReportKind } from '../payroll/payrollReports';
 import type { PersonnelReportKind } from '../personnel/personnelReports';
@@ -40,12 +41,29 @@ const CATALOG_TO_PERSONNEL: Partial<Record<string, PersonnelReportKind>> = {
   ps: 'print-list-ps',
 };
 
+/** Catalog rows that belong to a nav-hidden page (see config/navVisibility.ts). */
+const CATALOG_PAGE: Partial<Record<string, AppPage>> = {
+  mandat_pri: 'payroll-rendement',
+  rendement: 'payroll-rendement',
+  settlement_affs: 'payroll-decomptes',
+  settlement_affs_cheque: 'payroll-decomptes',
+  settlement_affs_bancaire: 'payroll-decomptes',
+  settlement_0711nv: 'payroll-decomptes',
+  settlement_0711nvv: 'payroll-decomptes',
+};
+
+function catalogVisible(id: string): boolean {
+  const page = CATALOG_PAGE[id];
+  return !page || showInNav(page);
+}
+
 export function ReportsPage() {
   const { t, i18n } = useTranslation();
   const { go, canAccess } = useAuth();
   const { openPayrollReport, openRendementReport, openPersonnelReport } =
     usePayrollReport();
-  const groups = [...new Set(REPORT_CATALOG.map((r) => r.group))];
+  const catalog = REPORT_CATALOG.filter((r) => catalogVisible(r.id));
+  const groups = [...new Set(catalog.map((r) => r.group))];
   const ar = i18n.language === 'ar';
 
   function openCatalog(id: string) {
@@ -97,12 +115,12 @@ export function ReportsPage() {
             </h2>
             <table className="w-full border-collapse">
               <tbody>
-                {REPORT_CATALOG.filter((r) => r.group === g).map((r) => (
+                {catalog.filter((r) => r.group === g).map((r) => (
                   <tr key={r.id} className="border-b border-desk desk-row hover:bg-row-hover">
                     <td className="px-2 py-0.5 text-ink">
                       {ar ? r.name_ar : r.name_fr}
                       {i18n.exists(`reports.hint_${r.id}`) ? (
-                        <div className="mt-0.5 text-[10px] font-normal text-ink-muted">
+                        <div className="mt-0.5 text-[12px] font-normal text-ink-muted">
                           {t(`reports.hint_${r.id}`)}
                         </div>
                       ) : null}

@@ -149,9 +149,10 @@ th, td { border: 1px solid #333; padding: 1.2mm 1.5mm; vertical-align: middle; }
 th { background: #f0f0f0; font-weight: 700; white-space: nowrap; }
 td.n, td.mat, td.acc, td.num { font-family: "Courier New", monospace; }
 td.n { text-align: center; width: 8mm; }
-td.num { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.acc { font-size: 9.5pt; font-weight: 600; }
+td.num { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 10pt; font-weight: 600; }
 td.strong, .num.strong { font-weight: 700; }
-td.name { max-width: 55mm; }
+td.name { max-width: 55mm; font-size: 10pt; font-weight: 600; }
 tfoot td { font-weight: 700; background: #f7f7f7; }
 .tot-lab { text-align: end; }
 ${AMOUNT_WORDS_CSS}

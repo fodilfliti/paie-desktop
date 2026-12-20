@@ -22,7 +22,7 @@ import {
   type ParadoxImportStats,
   type RepairableEmployeeRow,
 } from '@paie/shared';
-import { Button, ConfirmDialog, Select, TextField } from '../../../components/ui';
+import { Button, ConfirmDialog, Select, TextField, Icons } from '../../../components/ui';
 import { desktopBootstrap } from '../../../config/env';
 import { encodeFieldValue } from '../../../crypto/fieldCrypto';
 import { execSql, queryAll } from '../../../db/client';
@@ -275,7 +275,7 @@ export function LegacyImportPanel() {
         )}
       </div>
       <div className="mb-3 flex flex-wrap items-center gap-1.5">
-        <Button variant="primary" disabled={busy || !allowBddImport} onClick={onPullClick}>
+        <Button icon={Icons.legacy} variant="primary" disabled={busy || !allowBddImport} onClick={onPullClick}>
           {busy
             ? t('legacy.working')
             : source === 'paradox'
@@ -284,7 +284,7 @@ export function LegacyImportPanel() {
                 ? t('legacy.fullMigrate')
                 : t('legacy.pullUpdates')}
         </Button>
-        <Button variant="secondary" onClick={() => void refreshCount()}>
+        <Button icon={Icons.refresh} variant="secondary" onClick={() => void refreshCount()}>
           {t('legacy.refreshCount')}
         </Button>
       </div>

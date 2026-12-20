@@ -1,5 +1,6 @@
 /**
- * سند الإيرادات (r_cnas_global.fr3) — SS + patronal by payment channel.
+ * سند الإيرادات (r_cnas_global.fr3) — employee SS 9% by payment channel.
+ * Body total = SS only; employer 25% is the separate سند 25%.
  */
 import type { PayslipCalcResult } from './engine';
 import { amountInWords } from './amountWords';
@@ -57,6 +58,8 @@ export interface CnasDocument {
   activity_ar: string;
   activity_fr: string;
   subActivity: string;
+  /** Admin Trésor codes for shared form header (LOLF). */
+  meta: TresorMeta;
 }
 
 function round2(n: number): number {
@@ -97,13 +100,15 @@ function buildOne(
     activity_ar: string;
     activity_fr: string;
     subActivity: string;
+    meta: TresorMeta;
   },
 ): CnasDocument | null {
   if (slips.length === 0) return null;
   const ss = round2(slips.reduce((s, x) => s + x.calc.ss, 0));
   const brut = round2(slips.reduce((s, x) => s + x.calc.baseImposable, 0));
   const patronal = round2(brut * CNAS_SS_EMPLOYER_RATE);
-  const total = round2(ss + patronal);
+  // سند 9% — body is SS only; employer 25% is the separate سند 25%.
+  const total = ss;
   const mix = employeeMix(slips);
   const periodLabel = ` ${payrollMonthYearAr(opts.month, opts.year)}`;
 
@@ -133,6 +138,7 @@ function buildOne(
     activity_ar: opts.activity_ar,
     activity_fr: opts.activity_fr,
     subActivity: opts.subActivity,
+    meta: opts.meta,
   };
 }
 
@@ -190,6 +196,7 @@ export function buildCnasDocuments(opts: {
       activity_ar,
       activity_fr,
       subActivity,
+      meta: tresor,
     });
     if (doc) out.push(doc);
   }
@@ -229,6 +236,7 @@ export interface CnasDetailDocument {
   mandatDate?: string;
   subject_ar?: string;
   subject_fr?: string;
+  meta: TresorMeta;
 }
 
 function chunkRows<T>(items: T[], size: number): T[][] {
@@ -259,6 +267,7 @@ export function buildCnasDetailDocuments(opts: {
   mandatDate?: string;
   subject_ar?: string;
   subject_fr?: string;
+  meta?: TresorMeta;
 }): CnasDetailDocument[] {
   const org: OrgHeader = { ...DEFAULT_ORG_HEADER, ...opts.org };
   const printDate =
@@ -267,6 +276,7 @@ export function buildCnasDetailDocuments(opts: {
   const ordonnateurCode = opts.ordonnateurCode ?? CNAS_AR.defaultOrdonnateurCode;
   const chapitre = opts.chapitre ?? CNAS_AR.defaultChapitre;
   const accountNo = opts.accountNo ?? CNAS_AR.defaultAccount;
+  const tresor = opts.meta ?? DEFAULT_TRESOR_META;
 
   const by: Record<CnasChannel, CnasSlipInput[]> = {
     CCP: [],
@@ -318,6 +328,7 @@ export function buildCnasDetailDocuments(opts: {
         mandatDate: opts.mandatDate,
         subject_ar: opts.subject_ar,
         subject_fr: opts.subject_fr,
+        meta: tresor,
       });
     });
   }

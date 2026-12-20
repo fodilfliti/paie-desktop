@@ -1,4 +1,4 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import { AuthProvider } from './features/auth/AuthProvider';
 import { LockOverlay, LoginPage } from './features/auth/LoginPage';
 import { useAuth } from './features/auth/types';
@@ -14,6 +14,7 @@ import { TresorDossierPage } from './features/payroll/TresorDossierPage';
 import { DeclarationsPage } from './features/payroll/DeclarationsPage';
 import { EtatsMatricesPage } from './features/payroll/EtatsMatricesPage';
 import { RappelsPage } from './features/payroll/RappelsPage';
+import { PendingPayChangesPage } from './features/payroll/PendingPayChangesPage';
 import { ReferencesPage } from './features/references/ReferencesPage';
 import { ReportsPage } from './features/reports/ReportsPage';
 import {
@@ -27,7 +28,13 @@ import { AdminOrgPage } from './features/admin/AdminOrgPage';
 import { AccessGateHost } from './features/access';
 
 function Router() {
-  const { user, locked, nav, go } = useAuth();
+  const { user, locked, nav, go, canAccess } = useAuth();
+
+  useEffect(() => {
+    if (user && !canAccess(nav.page)) {
+      go({ page: 'home' });
+    }
+  }, [user, nav.page, canAccess, go]);
 
   if (!user) return <LoginPage />;
 
@@ -62,6 +69,9 @@ function Router() {
       break;
     case 'payroll-rappels':
       page = <RappelsPage />;
+      break;
+    case 'payroll-pending':
+      page = <PendingPayChangesPage />;
       break;
     case 'references':
       page = <ReferencesPage />;

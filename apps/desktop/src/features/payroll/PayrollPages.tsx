@@ -14,9 +14,10 @@ import {
   ToolbarMenu,
   ToolbarSelect,
   useFlash,
+  Icons,
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
-import { showAdvancedAdminTools } from '../../config/env';
+import { showAdvancedAdminTools, showCnasDetailReport } from '../../config/env';
 import { pickArFr } from '../../lib/labels';
 import { useAuth } from '../auth/types';
 import { usePayrollReport } from './PayrollReportProvider';
@@ -41,6 +42,7 @@ import {
   type PayrollListScope,
   type WorkerScope,
 } from '@paie/shared';
+import { PendingPayBanner } from './PendingPayBanner';
 import {
   calcForWorker,
   decodeFieldValue,
@@ -52,6 +54,9 @@ import {
   emptySlipAdj,
   slipAdjFromRow,
   loadMonthlyDedPriorYearDa,
+  PAY_EMP_COLS_SQL,
+  PAY_METHOD_JOIN_SQL,
+  PAY_SNAP_JOIN_SQL,
   WORKER_CALC_FROM_SQL,
   WORKER_CALC_SELECT_SQL,
   type SlipAdj,
@@ -172,13 +177,14 @@ export function PayrollPage() {
               p.oeuvre_social_da, p.other_deduction_da,
               e.matricule, e.last_name_ar, e.first_name_ar,
               e.last_name_fr, e.first_name_fr,
-              e.employment_type, e.filiere_code,
+              ${PAY_EMP_COLS_SQL},
               pm.code AS payment_method_code,
               pm.name_ar AS payment_name_ar,
               pm.name_fr AS payment_name_fr
        FROM payslips p
        JOIN employees e ON e.id = p.employee_id
-       LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
+       ${PAY_SNAP_JOIN_SQL}
+       ${PAY_METHOD_JOIN_SQL}
        WHERE p.run_id=? AND p.is_deleted=0
        ORDER BY e.last_name_ar`,
       [id],
@@ -823,7 +829,7 @@ export function PayrollPage() {
       tabs={<PaieWorkspaceTabs active="payroll" />}
       command={
         <CommandBar>
-          <Button
+          <Button icon={Icons.prev}
             variant="secondary"
             className="!px-2"
             disabled={!prevRun && !current && !viewYear}
@@ -833,7 +839,7 @@ export function PayrollPage() {
               else shiftMonth(-1);
             }}
           >
-            ‹
+            
           </Button>
           <ToolbarSelect
             className="!w-20"
@@ -863,7 +869,7 @@ export function PayrollPage() {
               );
             })}
           </ToolbarSelect>
-          <Button
+          <Button icon={Icons.next}
             variant="secondary"
             className="!px-2"
             disabled={!nextRun && !current && !viewYear}
@@ -877,7 +883,7 @@ export function PayrollPage() {
               } else shiftMonth(1);
             }}
           >
-            ›
+            
           </Button>
           <CommandSep />
           <ToolbarField
@@ -919,7 +925,7 @@ export function PayrollPage() {
             ))}
           </ToolbarSelect>
           {current && (
-            <span className="inline-flex h-7 items-center text-[11px] text-ink-secondary">
+            <span className="inline-flex h-7 items-center text-[13px] text-ink-secondary">
               {t('payroll.status')}:{' '}
               <strong className="ms-1">{payrollStatusLabel(current.status, t)}</strong>
               {immutable ? ` · ${t('payroll.viewOnly')}` : ''}
@@ -927,14 +933,14 @@ export function PayrollPage() {
             </span>
           )}
           {!current && canCalc && (
-            <span className="inline-flex h-7 items-center text-[11px] text-ink-muted">
+            <span className="inline-flex h-7 items-center text-[13px] text-ink-muted">
               {viewYear}-{String(viewMonth).padStart(2, '0')} — {t('payroll.needCreateMonth')}
             </span>
           )}
           {showDevTools && canCalc && current && immutable && (
             <>
               <CommandSep />
-              <Button
+              <Button icon={Icons.unlock}
                 variant="warning"
                 title={t('payroll.reopenDevHint')}
                 onClick={() => setConfirmReopen(true)}
@@ -963,7 +969,7 @@ export function PayrollPage() {
                     </option>
                   ))}
               </ToolbarSelect>
-              <Button
+              <Button icon={Icons.copy}
                 variant="warning"
                 disabled={calcBusy || !devCopySourceRunId}
                 title={t('payroll.copySocialHint')}
@@ -971,7 +977,7 @@ export function PayrollPage() {
               >
                 {t('payroll.copySocialApply')}
               </Button>
-              <Button
+              <Button icon={Icons.copy}
                 variant="warning"
                 disabled={calcBusy || !devCopySourceRunId}
                 title={t('payroll.copyAbsenceHint')}
@@ -982,12 +988,17 @@ export function PayrollPage() {
             </>
           )}
           <CommandSep />
-          <ToolbarMenu
+          <ToolbarMenu icon={Icons.print}
             label={t('payroll.printMenu')}
-            items={PAYROLL_REPORTS.filter((r) => r.group === 'print').flatMap((r) => {
+            items={PAYROLL_REPORTS.filter(
+              (r) =>
+                r.group === 'print' &&
+                (r.kind !== 'print-cnas-detail' || showCnasDetailReport()),
+            ).flatMap((r) => {
               const row = {
                 id: r.kind,
                 label: t(r.labelKey),
+                hint: r.code,
                 onClick: () => openReport(r.kind),
               };
               // Visual groups: slips/mandats | paie lists | remaining lists
@@ -998,11 +1009,12 @@ export function PayrollPage() {
             })}
           />
           {canCalc && (
-            <ToolbarMenu
+            <ToolbarMenu icon={Icons.export}
               label={t('payroll.exportMenu')}
               items={PAYROLL_REPORTS.filter((r) => r.group === 'export').map((r) => ({
                 id: r.kind,
                 label: t(r.labelKey),
+                hint: r.code,
                 onClick: () => openReport(r.kind),
               }))}
             />
@@ -1010,7 +1022,7 @@ export function PayrollPage() {
           {focusWorkerId && !focusedSlip && canCalc && !immutable && runId && (
             <>
               <CommandSep />
-              <Button variant="successOutline" onClick={() => void createFocusedSlip()}>
+              <Button icon={Icons.add} variant="successOutline" onClick={() => void createFocusedSlip()}>
                 {t('payroll.createSlip')}
               </Button>
             </>
@@ -1018,7 +1030,7 @@ export function PayrollPage() {
           {canCalc && (
             <>
               <CommandSep />
-              <Button
+              <Button icon={Icons.calculate}
                 variant="primary"
                 disabled={immutable || !runId || !current || calcBusy}
                 onClick={() => void calculateDraft()}
@@ -1029,7 +1041,7 @@ export function PayrollPage() {
                     ? t('payroll.recalcChanged')
                     : t('payroll.calculate')}
               </Button>
-              <Button
+              <Button icon={Icons.add}
                 variant="successOutline"
                 disabled={immutable || !runId || !current}
                 onClick={() => void openAddToMonth()}
@@ -1078,7 +1090,7 @@ export function PayrollPage() {
           {focusWorkerId && (
             <>
               <CommandSep />
-              <Button
+              <Button icon={Icons.clear}
                 variant="warning"
                 onClick={() => go({ page: 'payroll', runId, workerId: null })}
               >
@@ -1089,10 +1101,11 @@ export function PayrollPage() {
         </CommandBar>
       }
     >
+      <PendingPayBanner refreshKey={runId} />
       {focusWorkerId && runId && !focusedSlip && (
-        <p className="mb-2 flex flex-wrap items-center gap-2 rounded-sm border border-strong bg-[var(--warning-soft)] px-2 py-1.5 text-[11px] font-medium text-[var(--warning)]">
+        <p className="mb-2 flex flex-wrap items-center gap-2 rounded-sm border border-strong bg-[var(--warning-soft)] px-2 py-1.5 text-[13px] font-medium text-[var(--warning)]">
           <span className="flex-1">{t('payroll.noSlipForWorker')}</span>
-          <Button
+          <Button icon={Icons.clear}
             variant="warning"
             onClick={() => go({ page: 'payroll', runId, workerId: null })}
           >
@@ -1101,20 +1114,20 @@ export function PayrollPage() {
         </p>
       )}
       {current && slips.length === 0 && (
-        <p className="mb-2 flex flex-wrap items-center gap-2 rounded-sm border border-strong bg-navy-softBg px-2 py-1.5 text-[11px] text-ink-secondary">
+        <p className="mb-2 flex flex-wrap items-center gap-2 rounded-sm border border-strong bg-navy-softBg px-2 py-1.5 text-[13px] text-ink-secondary">
           <span className="flex-1">
             {immutable ? t('payroll.emptyImmutable') : t('payroll.emptyHint')}
           </span>
           {!immutable && canCalc && (
             <>
-              <Button
+              <Button icon={Icons.calculate}
                 variant="primary"
                 disabled={!runId || calcBusy}
                 onClick={() => void calculateDraft()}
               >
                 {calcBusy ? t('common.loading') : t('payroll.calculate')}
               </Button>
-              <Button
+              <Button icon={Icons.add}
                 variant="successOutline"
                 disabled={!runId}
                 onClick={() => void openAddToMonth()}
@@ -1148,7 +1161,9 @@ export function PayrollPage() {
           {
             key: 'name',
             header: t('personnel.colName'),
-            cell: (s) => `${s.last_name_ar ?? ''} ${s.first_name_ar ?? ''}`,
+            cell: (s) => (
+              <span className="font-semibold">{`${s.last_name_ar ?? ''} ${s.first_name_ar ?? ''}`}</span>
+            ),
           },
           {
             key: 'jours',
@@ -1161,7 +1176,7 @@ export function PayrollPage() {
                   type="number"
                   min={0}
                   step={0.5}
-                  className="desk-control h-6 w-14 px-1 text-end font-mono text-[11px]"
+                  className="desk-control h-6 w-14 px-1 text-end font-mono text-[13px]"
                   value={adjFieldValue(s, 'absence_days', s.absence_days)}
                   title={t('payroll.absenceDays')}
                   onChange={(e) =>
@@ -1183,7 +1198,7 @@ export function PayrollPage() {
                   type="number"
                   min={0}
                   step={0.01}
-                  className="desk-control h-6 w-[5.25rem] px-1 text-end font-mono text-[11px]"
+                  className="desk-control h-6 w-[5.25rem] px-1 text-end font-mono text-[13px]"
                   value={adjFieldValue(s, 'oeuvre_social_da', s.oeuvre_social_da)}
                   title={t('payroll.oeuvreSocial')}
                   onChange={(e) =>
@@ -1209,7 +1224,7 @@ export function PayrollPage() {
                   type="number"
                   min={0}
                   step={0.01}
-                  className="desk-control h-6 w-[5.25rem] px-1 text-end font-mono text-[11px]"
+                  className="desk-control h-6 w-[5.25rem] px-1 text-end font-mono text-[13px]"
                   value={adjFieldValue(s, 'other_deduction_da', s.other_deduction_da)}
                   title={t('payroll.monthlyDedCurrent')}
                   onChange={(e) =>
@@ -1244,7 +1259,7 @@ export function PayrollPage() {
             width: '72px',
             stopRowClick: true,
             cell: (s) => (
-              <Button variant="link" onClick={() => openSlip(s)}>
+              <Button icon={Icons.open} variant="link" onClick={() => openSlip(s)}>
                 {t('common.open')}
               </Button>
             ),
@@ -1257,12 +1272,12 @@ export function PayrollPage() {
                   width: '110px',
                   stopRowClick: true as const,
                   cell: (s: SlipRow) => (
-                    <Button
+                    <Button icon={Icons.delete}
                       variant="dangerOutline"
                       className="!px-2"
                       onClick={() => setRemoveSlipId(s.id)}
                     >
-                      {t('payroll.removeFromMonth')}
+                      {t('common.delete')}
                     </Button>
                   ),
                 },
@@ -1277,7 +1292,7 @@ export function PayrollPage() {
                   stopRowClick: true as const,
                   cell: (s: SlipRow) =>
                     s.employee_id === focusWorkerId ? (
-                      <Button
+                      <Button icon={Icons.clear}
                         variant="warning"
                         className="!px-2"
                         onClick={() => go({ page: 'payroll', runId, workerId: null })}
@@ -1331,14 +1346,14 @@ export function PayrollPage() {
         }}
         footer={
           <>
-            <Button
+            <Button icon={Icons.cancel}
               variant="secondary"
               disabled={addBusy}
               onClick={() => setAddOpen(false)}
             >
               {t('common.cancel')}
             </Button>
-            <Button
+            <Button icon={Icons.add}
               variant="successOutline"
               disabled={addBusy || addSelectedCount === 0}
               onClick={() => void confirmAddToMonth()}
@@ -1350,7 +1365,7 @@ export function PayrollPage() {
           </>
         }
       >
-        <p className="mb-2 text-[11px] text-ink-muted">{t('payroll.addHelp')}</p>
+        <p className="mb-2 text-[13px] text-ink-muted">{t('payroll.addHelp')}</p>
         <TextField
           label={t('common.searchWorker')}
           value={addSearch}
@@ -1376,7 +1391,7 @@ export function PayrollPage() {
                 }}
                 label={t('payroll.addSelectAll')}
               />
-              <span className="text-[10px] text-ink-muted">
+              <span className="text-[12px] text-ink-muted">
                 {addSelectedCount}/{filteredAddCandidates.length}
               </span>
             </div>
@@ -1390,7 +1405,7 @@ export function PayrollPage() {
                     }
                     label={
                       <span>
-                        <span className="font-mono text-[11px]">{c.matricule ?? '—'}</span>
+                        <span className="font-mono text-[13px]">{c.matricule ?? '—'}</span>
                         {' · '}
                         {`${c.last_name_ar ?? ''} ${c.first_name_ar ?? ''}`.trim() || c.id}
                       </span>
@@ -1911,7 +1926,7 @@ export function PayslipDetailPage() {
     if (rows.length === 0) return null;
     return (
       <section className="mb-2 overflow-hidden rounded-sm border border-strong bg-desk-raised">
-        <h3 className="border-b border-desk bg-grid-header px-2 py-1 text-[11px] font-semibold text-grid-header">
+        <h3 className="border-b border-desk bg-grid-header px-2 py-1 text-[13px] font-semibold text-grid-header">
           {title}
         </h3>
         <table className="w-full border-collapse text-xs">
@@ -1958,7 +1973,7 @@ export function PayslipDetailPage() {
       }
       command={
         <CommandBar>
-          <Button
+          <Button icon={Icons.back}
             variant="secondary"
             onClick={() =>
               go({
@@ -1971,14 +1986,14 @@ export function PayslipDetailPage() {
             {t('payroll.back')}
           </Button>
           <CommandSep />
-          <Button
+          <Button icon={Icons.prev}
             variant="secondary"
             className="!px-2"
             disabled={busy || !workerId}
             title={t('payroll.prevMonth')}
             onClick={() => shiftViewMonth(-1)}
           >
-            ‹
+            
           </Button>
           <ToolbarSelect
             className="!w-20"
@@ -2010,14 +2025,14 @@ export function PayslipDetailPage() {
               );
             })}
           </ToolbarSelect>
-          <Button
+          <Button icon={Icons.next}
             variant="secondary"
             className="!px-2"
             disabled={busy || !workerId}
             title={t('payroll.nextMonth')}
             onClick={() => shiftViewMonth(1)}
           >
-            ›
+            
           </Button>
           {!emptyMonth && meta?.employee_id && (
             <>
@@ -2035,10 +2050,10 @@ export function PayslipDetailPage() {
                 <option value="ar">ع</option>
                 <option value="fr">FR</option>
               </ToolbarSelect>
-              <Button variant="secondary" disabled={busy} onClick={() => void printBulletin()}>
+              <Button icon={Icons.print} variant="secondary" disabled={busy} onClick={() => void printBulletin()}>
                 {t('payroll.printBulletin')}
               </Button>
-              <Button variant="secondary" disabled={busy} onClick={() => void printDecompte()}>
+              <Button icon={Icons.print} variant="secondary" disabled={busy} onClick={() => void printDecompte()}>
                 {t('payroll.printDecompte')}
               </Button>
             </>
@@ -2046,7 +2061,7 @@ export function PayslipDetailPage() {
           {canEdit && !immutable && !emptyMonth && (
             <>
               <CommandSep />
-              <Button variant="primary" disabled={busy} onClick={() => void saveAdjustments()}>
+              <Button icon={Icons.calculate} variant="primary" disabled={busy} onClick={() => void saveAdjustments()}>
                 {t('payroll.recalcSlip')}
               </Button>
             </>
@@ -2054,7 +2069,7 @@ export function PayslipDetailPage() {
           {canEdit && emptyMonth && emptyMonth.status !== 'imported' && emptyMonth.status !== 'closed' && (
             <>
               <CommandSep />
-              <Button variant="successOutline" disabled={busy} onClick={() => void createSlipForEmptyMonth()}>
+              <Button icon={Icons.add} variant="successOutline" disabled={busy} onClick={() => void createSlipForEmptyMonth()}>
                 {t('payroll.createSlip')}
               </Button>
             </>
@@ -2070,7 +2085,7 @@ export function PayslipDetailPage() {
               {t('payroll.noSlipThisMonth')}
             </p>
             {canEdit && emptyMonth.status !== 'imported' && emptyMonth.status !== 'closed' ? (
-              <Button variant="successOutline" disabled={busy} onClick={() => void createSlipForEmptyMonth()}>
+              <Button icon={Icons.add} variant="successOutline" disabled={busy} onClick={() => void createSlipForEmptyMonth()}>
                 {t('payroll.createSlip')}
               </Button>
             ) : (
@@ -2081,8 +2096,8 @@ export function PayslipDetailPage() {
           <>
             {canEdit && (
               <section className="rounded-sm border border-strong bg-desk-chrome p-2">
-                <h3 className="mb-1 text-[11px] font-semibold text-navy">{t('payroll.adjTitle')}</h3>
-                <p className="mb-2 text-[10px] text-ink-muted">
+                <h3 className="mb-1 text-[13px] font-semibold text-navy">{t('payroll.adjTitle')}</h3>
+                <p className="mb-2 text-[12px] text-ink-muted">
                   {immutable ? t('payroll.adjReadOnly') : t('payroll.adjHelp')}
                 </p>
                 <div className="grid gap-2 sm:grid-cols-3 lg:grid-cols-5">
@@ -2150,8 +2165,8 @@ export function PayslipDetailPage() {
 
             {legacyLines.length > 0 && (
               <section className="space-y-2 rounded-sm border border-desk bg-desk-chrome p-2">
-                <h3 className="text-[11px] font-semibold text-navy">{t('payroll.sectionLegacyPri')}</h3>
-                <p className="text-[10px] text-ink-muted">{t('payroll.sectionLegacyPriHelp')}</p>
+                <h3 className="text-[13px] font-semibold text-navy">{t('payroll.sectionLegacyPri')}</h3>
+                <p className="text-[12px] text-ink-muted">{t('payroll.sectionLegacyPriHelp')}</p>
                 <div className="grid gap-2 lg:grid-cols-3">
                   <LineTable title={t('payroll.sectionPriNotes')} rows={priNotes} />
                   <LineTable title={t('payroll.sectionPriAmounts')} rows={priAmounts} />

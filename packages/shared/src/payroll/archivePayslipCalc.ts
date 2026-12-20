@@ -118,6 +118,8 @@ export function buildPayslipCalcFromArchiveLines(
     autresPrelevements: roundToCents(autresPrelevements),
     absenceDays,
     absenceDeduction,
+    absenceFactor: 1,
+    absenceReduction: 0,
     totalPrelevements,
     net,
   };

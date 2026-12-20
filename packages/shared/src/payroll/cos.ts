@@ -61,6 +61,7 @@ export interface CosDocument {
   mandatDate?: string;
   subject_ar?: string;
   subject_fr?: string;
+  meta: TresorMeta;
 }
 
 /** Aggregated سند الإيرادات COS — headcount / OS / 9/100 (legacy cos_global). */
@@ -90,6 +91,7 @@ export interface CosGlobalDocument {
   activity_ar: string;
   activity_fr: string;
   subActivity: string;
+  meta: TresorMeta;
 }
 
 function round2(n: number): number {
@@ -112,9 +114,8 @@ function employeeMix(slips: CosSlipInput[]): { ar: string; fr: string } {
   return { ar: COS_AR.employeesTitulaire, fr: COS_FR.employeesTitulaire };
 }
 
-function accountFor(channel: CosChannel, base: string): string {
-  if (channel === 'CCP') return `ccp ${base}`;
-  if (channel === 'TRESOR') return `tresor ${base}`;
+/** Account number only — no «ccp» / «tresor» prefix (comptable request). */
+function accountFor(_channel: CosChannel, base: string): string {
   return base;
 }
 
@@ -133,6 +134,7 @@ function buildOne(
     mandatDate?: string;
     subject_ar?: string;
     subject_fr?: string;
+    meta: TresorMeta;
   },
 ): CosDocument | null {
   const withOs = slips.filter((s) => round2(s.oeuvreSocial) > 0);
@@ -169,6 +171,7 @@ function buildOne(
     mandatDate: opts.mandatDate,
     subject_ar: opts.subject_ar,
     subject_fr: opts.subject_fr,
+    meta: opts.meta,
   };
 }
 
@@ -186,6 +189,7 @@ export function buildCosDocuments(opts: {
   mandatDate?: string;
   subject_ar?: string;
   subject_fr?: string;
+  meta?: TresorMeta;
 }): CosDocument[] {
   const org: OrgHeader = { ...DEFAULT_ORG_HEADER, ...opts.org };
   const printDate =
@@ -194,6 +198,7 @@ export function buildCosDocuments(opts: {
   const ordonnateurCode = opts.ordonnateurCode ?? COS_AR.defaultOrdonnateurCode;
   const chapitre = opts.chapitre ?? COS_AR.defaultChapitre;
   const accountNo = opts.accountNo ?? COS_AR.defaultAccount;
+  const tresor = opts.meta ?? DEFAULT_TRESOR_META;
 
   const by: Record<CosChannel, CosSlipInput[]> = {
     CCP: [],
@@ -218,6 +223,7 @@ export function buildCosDocuments(opts: {
       mandatDate: opts.mandatDate,
       subject_ar: opts.subject_ar,
       subject_fr: opts.subject_fr,
+      meta: tresor,
     });
     if (doc) out.push(doc);
   }
@@ -242,16 +248,16 @@ function buildOneGlobal(
     activity_ar: string;
     activity_fr: string;
     subActivity: string;
+    meta: TresorMeta;
   },
 ): CosGlobalDocument | null {
   const withOs = slips.filter((s) => round2(s.oeuvreSocial) > 0);
   if (withOs.length === 0) return null;
-  // OS line: only agents with œuvre sociale.
+  // سند COS — body is œuvre sociale only (9% is the CNAS sanad; 25% is the employer sanad).
   const os = round2(withOs.reduce((a, s) => a + round2(s.oeuvreSocial), 0));
-  // 9/100 + headcount: whole channel×corps slice (e.g. all CCP مرسمين), not OS-only.
   const brut = round2(slips.reduce((a, s) => a + round2(s.baseImposable ?? 0), 0));
   const ninePct = round2(brut * COS_NINE_PCT_RATE);
-  const total = round2(os + ninePct);
+  const total = os;
   const mix = employeeMix(slips);
 
   return {
@@ -266,7 +272,7 @@ function buildOneGlobal(
     employeesLabel_ar: mix.ar,
     employeesLabel_fr: mix.fr,
     org: opts.org,
-    headcount: slips.length,
+    headcount: withOs.length,
     os,
     ninePct,
     total,
@@ -280,6 +286,7 @@ function buildOneGlobal(
     activity_ar: opts.activity_ar,
     activity_fr: opts.activity_fr,
     subActivity: opts.subActivity,
+    meta: opts.meta,
   };
 }
 
@@ -337,6 +344,7 @@ export function buildCosGlobalDocuments(opts: {
       activity_ar,
       activity_fr,
       subActivity,
+      meta: tresor,
     });
     if (doc) out.push(doc);
   }

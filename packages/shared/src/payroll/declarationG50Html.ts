@@ -141,6 +141,22 @@ body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size:
 .hdr-title-sub { font-size: 7pt; line-height: 1.25; }
 .hdr-serie { font-weight: 700; text-align: right; }
 .hdr-attention { border: 1px solid #000; padding: 1mm; margin-top: 1mm; font-size: 6pt; }
+.g50-hawala {
+  margin-top: 2mm;
+  border: 2px solid #000;
+  padding: 2mm 3mm;
+  text-align: center;
+  font-size: 12pt;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  background: #fff;
+}
+.g50-hawala .lab { font-size: 9pt; font-weight: 700; margin-inline-end: 3mm; }
+.g50-hawala .num {
+  font-size: 14pt;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.08em;
+}
 .id-label { font-size: 6.5pt; white-space: nowrap; }
 .id-val { min-height: 4mm; font-size: 7pt; }
 .id-val.ar { direction: rtl; text-align: right; }
@@ -180,6 +196,12 @@ body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size:
     </tr>
   </table>
 
+  ${
+    g50FieldValue(doc, 'hawalaNo')
+      ? `<div class="g50-hawala"><span class="lab">رقم الحوالة / N° mandat</span><span class="num">${v('hawalaNo')}</span></div>`
+      : ''
+  }
+
   <table class="g50-table" style="margin-top:1.5mm">
     <tr>
       <td class="id-label" style="width:12%">M.</td>
@@ -200,8 +222,8 @@ body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size:
       <td class="id-val ar" colspan="6">${v('address')}</td>
     </tr>
     <tr>
-      <td class="id-label">N° de Quittance</td>
-      <td class="id-val" colspan="1">${v('quittanceNo')}</td>
+      <td class="id-label">N° حوالة / Mandat</td>
+      <td class="id-val" colspan="1"><strong>${v('hawalaNo')}</strong></td>
       <td class="id-label">Mode de paiement</td>
       <td class="id-val" colspan="1">${v('paymentMode')}</td>
       <td class="id-label">Type de personnel</td>

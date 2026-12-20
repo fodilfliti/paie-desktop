@@ -52,7 +52,7 @@ export interface TresorSosialDocument {
 
 export const TRESOR_SOSIAL_AR = {
   title: 'دفع مساهمة الخدمات الاجتماعية',
-  titleSub: 'النفقات المفيدة على الميزانية العامة للدولة',
+  titleSub: 'النفقات المقيدة على الميزانية العامة للدولة',
   committee: 'لجنة خدمات الاجتماعية لمديرية السلكية — حساب الخزينة',
   mandatNo: 'رقم الحوالة',
   mandatDate: 'تاريخ الحوالة',

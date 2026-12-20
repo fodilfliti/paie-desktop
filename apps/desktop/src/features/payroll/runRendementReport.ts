@@ -7,7 +7,9 @@ import {
   buildRendementListDocument,
   filterByPayrollScope,
   matchesBankAsciiChannel,
+  liveCareerJoinSql,
   matchesWorkerScope,
+  payFieldSql,
   type PaymentChannelFilter,
   type BankExportFormat,
   type RendementQuarter,
@@ -23,7 +25,14 @@ import {
   openRendementListPrint,
   savePrintLocale,
 } from '../print/openDecomptePrint';
-import { decodeFieldValue, loadWorkerForCalc, parseDa } from './payrollCalc';
+import {
+  decodeFieldValue,
+  loadWorkerForCalc,
+  PAY_EMP_COLS_SQL,
+  PAY_METHOD_JOIN_SQL,
+  PAY_SNAP_JOIN_SQL,
+  parseDa,
+} from './payrollCalc';
 import {
   priChannelForKind,
   type RendementReportKind,
@@ -91,20 +100,19 @@ async function loadLines(periodId: string): Promise<LineRow[]> {
             l.brut_mensuel, l.brut_trimestriel, l.ss, l.irg,
             l.absence_deduction, l.net, l.net_mensuel,
             e.matricule, e.last_name_ar, e.first_name_ar,
-            e.last_name_fr, e.first_name_fr, e.marital_status,
-            e.employment_type, e.filiere_code,
+            e.last_name_fr, e.first_name_fr, ${payFieldSql('marital_status')} AS marital_status,
+            ${PAY_EMP_COLS_SQL},
             pm.code AS payment_method_code,
             g.name_ar AS grade_ar, g.name_fr AS grade_fr,
-            c.category_no, c.echelon, c.base_index
+            ${payFieldSql('category_no')} AS category_no,
+            ${payFieldSql('echelon')} AS echelon,
+            ${payFieldSql('base_index')} AS base_index
      FROM rendement_lines l
      JOIN employees e ON e.id = l.employee_id
-     LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
-     LEFT JOIN employee_career c ON c.id = (
-       SELECT c2.id FROM employee_career c2
-       WHERE c2.employee_id = e.id AND c2.is_deleted = 0
-       ORDER BY c2.effective_from DESC LIMIT 1
-     )
-     LEFT JOIN ref_grade g ON g.id = c.grade_id AND g.is_deleted = 0
+     ${PAY_SNAP_JOIN_SQL}
+     ${PAY_METHOD_JOIN_SQL}
+     ${liveCareerJoinSql('e', 'c')}
+     LEFT JOIN ref_grade g ON g.id = ${payFieldSql('grade_id')} AND g.is_deleted = 0
      WHERE l.period_id=? AND l.is_deleted=0
      ORDER BY e.last_name_ar`,
     [periodId],

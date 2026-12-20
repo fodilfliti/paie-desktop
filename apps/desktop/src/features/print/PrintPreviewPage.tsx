@@ -16,6 +16,14 @@ import {
   listSystemPrinters,
   setPrinterForKind,
 } from './printPrinterPrefs';
+import {
+  applyPaperForm,
+  getPaperForKind,
+  paperChoicesForKind,
+  paperFormLabel,
+  setPaperForKind,
+} from './printPaperPrefs';
+import type { PrintPageKind } from '@paie/shared';
 
 async function closePrintWindow(): Promise<void> {
   try {
@@ -39,6 +47,7 @@ export function PrintPreviewPage() {
   const [printers, setPrinters] = useState<string[]>([]);
   const [printer, setPrinter] = useState('');
   const [printersLoading, setPrintersLoading] = useState(false);
+  const [paper, setPaper] = useState<PrintPageKind | ''>('');
   const previewRef = useRef<HTMLIFrameElement>(null);
   const printingRef = useRef(false);
 
@@ -50,6 +59,7 @@ export function PrintPreviewPage() {
     }
     setPayload(p);
     setPrinter(getPrinterForKind(p.kind || ''));
+    setPaper(getPaperForKind(p.kind || ''));
     document.title = '\u00A0';
     try {
       const clean = `${window.location.pathname}${window.location.hash || '#print'}`;
@@ -77,13 +87,19 @@ export function PrintPreviewPage() {
     };
   }, []);
 
+  /** Report HTML with the chosen paper form (continuous / A4 / A3). */
+  const formHtml = useMemo(() => {
+    if (!payload) return '';
+    return applyPaperForm(payload.html, payload.kind || '', paper);
+  }, [payload, paper]);
+
   const previewHtml = useMemo(() => {
     if (!payload) return '';
-    return preparePrintHtml(payload.html, {
+    return preparePrintHtml(formHtml, {
       fr3OverlayKey: payload.fr3OverlayKey,
       overlayOn,
     });
-  }, [payload, overlayOn]);
+  }, [payload, formHtml, overlayOn]);
 
   const onPrint = useCallback(
     async (mode: PrintUserMode) => {
@@ -105,7 +121,7 @@ export function PrintPreviewPage() {
       }
       try {
         const ok = await printHtmlForUser(
-          payload.html,
+          formHtml,
           { fr3OverlayKey: payload.fr3OverlayKey, overlayOn: false },
           kind || payload.title || 'report',
           printer.trim() || null,
@@ -123,7 +139,7 @@ export function PrintPreviewPage() {
         setPrinting(false);
       }
     },
-    [payload, printer],
+    [payload, printer, formHtml],
   );
 
   useEffect(() => {
@@ -153,6 +169,7 @@ export function PrintPreviewPage() {
   const ar = payload?.locale !== 'fr';
   const canOverlay = Boolean(payload?.fr3OverlayKey);
   const hasPrinter = Boolean(printer.trim());
+  const paperChoices = payload ? paperChoicesForKind(payload.kind || '') : [];
 
   if (missing) {
     return (
@@ -224,6 +241,39 @@ export function PrintPreviewPage() {
               </svg>
             </span>
           </div>
+          {paperChoices.length > 0 ? (
+            <div className="print-printer-wrap print-paper-wrap">
+              <select
+                className="print-printer-select"
+                value={paper}
+                disabled={printing}
+                onChange={(e) => {
+                  const next = e.target.value as PrintPageKind;
+                  setPaper(next);
+                  setPaperForKind(payload.kind || '', next);
+                }}
+                title={ar ? 'شكل الورق' : 'Format du papier'}
+                aria-label={ar ? 'شكل الورق' : 'Format du papier'}
+              >
+                {paperChoices.map((k) => (
+                  <option key={k} value={k}>
+                    {paperFormLabel(k, ar)}
+                  </option>
+                ))}
+              </select>
+              <span className="print-printer-icon" aria-hidden="true">
+                <svg width="12" height="12" viewBox="0 0 12 12" fill="none">
+                  <path
+                    d="M2.5 4.25L6 7.75L9.5 4.25"
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                  />
+                </svg>
+              </span>
+            </div>
+          ) : null}
           {canOverlay ? (
             <button
               type="button"
@@ -302,6 +352,7 @@ export function PrintPreviewPage() {
           max-width: 340px;
           vertical-align: middle;
         }
+        .print-paper-wrap { min-width: 200px; max-width: 260px; }
         .print-printer-select {
           appearance: none;
           -webkit-appearance: none;

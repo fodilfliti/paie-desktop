@@ -48,7 +48,7 @@ import {
   buildTresorHawalaTableDocument,
   formatHawalaTableNo,
 } from './tresorHawalaTable';
-import { buildTresorHawalaTableHtml } from './tresorHawalaTableHtml';
+import { buildTresorHawalaTableHtml, paginateHawalaBlocks } from './tresorHawalaTableHtml';
 import { buildTresorCnas14100Document } from './tresorCnas14100';
 import { buildTresorCnas14100Html } from './tresorCnas14100Html';
 import { buildTresorCnas25SanadDocument } from './tresorCnas25Sanad';
@@ -100,8 +100,11 @@ describe('tresorSettings', () => {
     assert.equal(m.cnas_beneficiary_account, '4418100000');
     assert.equal(
       formatTresorProgramCodes(m),
-      '019/02/2013/000',
+      '05/19/02/2013/00',
     );
+    assert.equal(m.program_portfolio, '05');
+    assert.equal(m.program_portfolio_label_ar, 'وزارة الداخلية و الجماعات المحلية');
+    assert.equal(m.activity_label_ar.includes('تلمسان'), true);
   });
 
   it('pay articles: titulaires 11110/12110, contractuels 11210/12210', () => {
@@ -133,7 +136,7 @@ describe('tresorSettings', () => {
     assert.equal(i.chapitre, '31');
     assert.equal(i.article, m.article_salary);
     assert.equal(i.articleCosCode, '13100/13000');
-    assert.equal(i.programCodes, '019/02/2013/000');
+    assert.equal(i.programCodes, '05/19/02/2013/00');
   });
 
   it('resolveTresorHawala continues within year and resets on year change', () => {
@@ -546,7 +549,7 @@ describe('TD print geometry & 15 workers per page (fidelity)', () => {
     assert.match(html, /12000\/12100/);
     assert.match(html, /12110/);
     assert.match(html, /13000\/13100/);
-    assert.match(html, /13110/);
+    assert.doesNotMatch(html, /13110/);
     assert.doesNotMatch(html, /13100\/13000/);
     assert.match(html, /15130\/15000/);
     // R1 column accounts (SS / monthly / IRG) default to 0000000000
@@ -690,7 +693,8 @@ describe('TD print geometry & 15 workers per page (fidelity)', () => {
     assert.match(html, /القيد الميزانياتي/);
     assert.match(html, /11210\/11200/);
     assert.match(html, /12210\/12200/);
-    assert.match(html, /13110\/13100/);
+    assert.match(html, /13000\/13100/);
+    assert.doesNotMatch(html, /13110/);
     assert.match(html, /15110\/15000/);
     assert.match(html, /15130\/15000/);
     assert.match(html, /class="hdr-row"/);
@@ -837,10 +841,19 @@ describe('R4 بيان بالتحويل + R5 إشعار COS (dossier)', () => {
     assert.equal(docs[0]!.total, page1Only);
     assert.equal(docs[1]!.total, page2Only);
     assert.notEqual(docs[1]!.total, grandTotal);
+    // Global total only on the last page of a multi-page slice (Arabic + French).
+    assert.equal(docs[0]!.grandTotal, undefined);
+    assert.equal(docs[1]!.grandTotal, grandTotal);
+    assert.equal(docs[1]!.grandTotalWords_ar, amountInWords(grandTotal, 'ar'));
+    const htmlGrand = buildTresorAvisHtml(docs, 'ar');
+    assert.equal((htmlGrand.match(/المجموع العام/g) ?? []).length, 2); // row + words line
+    assert.ok(htmlGrand.includes(amountInWords(grandTotal, 'ar')));
+    assert.ok(buildTresorAvisHtml(docs, 'fr').includes('المجموع العام'));
     assert.equal(docs[0]!.amountInWords_ar, amountInWords(page1Only, 'ar'));
     assert.equal(docs[1]!.amountInWords_ar, amountInWords(page2Only, 'ar'));
-    // R4/R5 cell uses activity code (+ optional activity_label)
-    assert.equal(docs[0]!.subProgram_ar, '2013');
+    // R4/R5 worker cell = البرنامج الفرعي (sub_program + label), not النشاط
+    assert.match(docs[0]!.subProgram_ar, /^02\b/);
+    assert.match(docs[0]!.subProgram_ar, /الدعم الاداري/);
     const html = buildTresorAvisHtml(docs, 'ar');
     assert.match(html, /class="words-amt"/);
     assert.match(html, /اوقف هذا الاشعار بالتحويل بمبلغ صافي قدره/);
@@ -902,9 +915,13 @@ describe('R4 بيان بالتحويل + R5 إشعار COS (dossier)', () => {
     assert.match(html, /00813001113000024138/);
     assert.match(html, /لجنة الخدمات الاجتماعية/);
     assert.match(html, /class="hdr-compact"/);
+    assert.match(html, /class="page fill"/);
+    assert.match(html, /class="body-grow"/);
     assert.match(html, /table class="body single-row"/);
     assert.match(html, /companion-page/);
-    assert.match(html, /المجموع/);
+    assert.match(html, /المبلغ/);
+    assert.match(html, /عدد المقتطعين/);
+    assert.equal(doc!.debtorCount, 2);
     assert.match(html, /class="foot"/);
     assert.equal((html.match(/<section class="page/g) ?? []).length, 2);
     assert.equal((html.match(/table class="body/g) ?? []).length, 1);
@@ -915,13 +932,13 @@ describe('R4 بيان بالتحويل + R5 إشعار COS (dossier)', () => {
 });
 
 describe('R6 شهادة أداء الخدمة', () => {
-  it('compact imputation + article list from defaults (R1 chain incl. 13110)', () => {
-    assert.equal(formatTresorImputationCompact(DEFAULT_TRESOR_META), '000019130002000000');
+  it('compact imputation + article list from defaults (R1 chain incl. 13100)', () => {
+    assert.equal(formatTresorImputationCompact(DEFAULT_TRESOR_META), '005019022013000000');
     const arts = formatTresorArticleCodesList(DEFAULT_TRESOR_META);
     assert.match(arts, /11110/);
     assert.match(arts, /12110/);
-    assert.match(arts, /13110/);
-    assert.doesNotMatch(arts, /13100/);
+    assert.match(arts, /13100/);
+    assert.doesNotMatch(arts, /13110/);
     assert.match(arts, /15110/);
     assert.match(
       formatTresorArticleCodesList(tresorMetaForWorkerKind(DEFAULT_TRESOR_META, 'contractuel')),
@@ -1024,7 +1041,7 @@ describe('R6 شهادة أداء الخدمة', () => {
 });
 
 describe('جدول الحوالات (7th group)', () => {
-  it('one block per selected slice; R1 articles 11110/12110/13110/15110/15130', () => {
+  it('one block per selected slice; R1 articles 11110/12110/13100/15110/15130', () => {
     const tit = fakeCalc({
       salairePrincipal: 8000,
       totalPrimes: 2400,
@@ -1068,21 +1085,21 @@ describe('جدول الحوالات (7th group)', () => {
     assert.equal(doc!.rows[0]!.mandatNo, '082');
     assert.equal(doc!.rows[0]!.accountLabel_ar, 'الحساب الجاري البريدي');
     const titArts = doc!.rows[0]!.lines.map((l) => l.articleCode);
-    assert.deepEqual(titArts, ['11110', '12110', '13110', '15110', '15130']);
+    assert.deepEqual(titArts, ['11110', '12110', '13100', '15110', '15130']);
     const contArts = doc!.rows[1]!.lines.map((l) => l.articleCode);
     assert.ok(contArts.includes('11210'));
     assert.ok(contArts.includes('12210'));
-    assert.ok(contArts.includes('13110'));
+    assert.ok(contArts.includes('13100'));
     const salaryLine = doc!.rows[0]!.lines.find((l) => l.articleCode === '11110')!;
     assert.equal(salaryLine.amount, 16000);
     assert.equal(salaryLine.classCode, '11000');
     // العلاوات = (2400−900)×2 ; الزيادات = 900×2 ; عائلية = (300+20)×2
     assert.equal(doc!.rows[0]!.lines.find((l) => l.articleCode === '12110')!.amount, 3000);
-    assert.equal(doc!.rows[0]!.lines.find((l) => l.articleCode === '13110')!.amount, 1800);
+    assert.equal(doc!.rows[0]!.lines.find((l) => l.articleCode === '13100')!.amount, 1800);
     assert.equal(doc!.rows[0]!.lines.find((l) => l.articleCode === '15110')!.amount, 640);
     assert.equal(doc!.rows[0]!.lines.find((l) => l.articleCode === '15130')!.amount, 100);
     assert.equal(articleClassCode('15130'), '15000');
-    assert.equal(articleClassCode('13110'), '13000');
+    assert.equal(articleClassCode('13100'), '13000');
     assert.match(formatHawalaTableNo(DEFAULT_TRESOR_META), /^\d{18}$/);
     const html = buildTresorHawalaTableHtml(doc!, 'ar');
     assert.match(html, /جدول الحوالات/);
@@ -1097,6 +1114,53 @@ describe('جدول الحوالات (7th group)', () => {
     );
     assert.match(html, /محفظة البرامج/);
     assert.doesNotMatch(html, /class="print-hint"/);
+  });
+
+  it('hawala table: closed table per page, page header only on page 1', () => {
+    const blocks = Array.from({ length: 8 }, (_, i) => ({ lines: 5, id: i }));
+    const pages = paginateHawalaBlocks(blocks);
+    assert.ok(pages.length >= 2);
+    assert.equal(pages.flat().length, 8);
+    for (const p of pages.slice(0, -1)) assert.ok(p.length > 0);
+    // No hawala is ever split (blocks stay whole).
+    assert.deepEqual(
+      pages.flat().map((b) => b.id),
+      blocks.map((b) => b.id),
+    );
+
+    const mk = (mandatNo: string) => ({
+      workerKind: 'titulaire' as const,
+      channel: 'CCP' as const,
+      mandatNo,
+      slips: [
+        {
+          calc: fakeCalc({
+            salairePrincipal: 8000,
+            totalPrimes: 2400,
+            primePoste: 900,
+            af: 300,
+            salaireUnique: 50,
+            majoration: 20,
+          }),
+          paymentMethodCode: 'CCP',
+          isContractuel: false,
+        },
+      ],
+    });
+    const doc = buildTresorHawalaTableDocument({
+      year: 2026,
+      month: 8,
+      tableDate: '02/08/2026',
+      slices: Array.from({ length: 8 }, (_, i) => mk(String(80 + i))),
+    });
+    assert.ok(doc);
+    const html = buildTresorHawalaTableHtml(doc!, 'ar');
+    const sections = html.match(/<section class="page/g) ?? [];
+    assert.ok(sections.length >= 2);
+    assert.equal((html.match(/<header class="top">/g) ?? []).length, 1);
+    assert.equal((html.match(/<footer class="foot">/g) ?? []).length, 1);
+    assert.equal((html.match(/<table class="grid">/g) ?? []).length, sections.length);
+    assert.equal((html.match(/<tr class="grand">/g) ?? []).length, 1);
   });
 
   it('omits empty slices so the table follows the checked groups only', () => {
@@ -1154,7 +1218,7 @@ describe('حوالة 14100 (group 7 CNAS)', () => {
     assert.match(html, /14100/);
     assert.match(html, /هيئة الضمان الاجتماعي/);
     assert.match(html, /تتوقف الحوالة بمبلغ قدره/);
-    assert.match(html, /الآمر بالصرف/);
+    assert.doesNotMatch(html, />الآمر بالصرف\s*:/);
     assert.match(html, /المحاسب العمومي المختص/);
     assert.match(html, /تاريخ التسديد/);
     assert.match(html, /class="box2"/);
@@ -1166,7 +1230,7 @@ describe('حوالة 14100 (group 7 CNAS)', () => {
 });
 
 describe('سند الإيرادات 25% (group 7, all types)', () => {
-  it('one sanad for all types: headcount + 25% only (no 9%)', () => {
+  it('one sanad for all types: 25% only (no 9%)', () => {
     const tit = fakeCalc({ baseImposable: 10000 });
     const cont = fakeCalc({ baseImposable: 4000 });
     const doc = buildTresorCnas25SanadDocument({
@@ -1188,14 +1252,25 @@ describe('سند الإيرادات 25% (group 7, all types)', () => {
     assert.equal(doc!.total, expected);
     const html = buildTresorCnas25SanadHtml(doc!, 'ar');
     assert.match(html, /سند الإيرادات/);
+    assert.match(html, /دفع مساهمة لهيئة الضمان الاجتماعي/);
     assert.match(html, /عدد الموظفين/);
-    assert.match(html, /25/);
+    assert.match(html, /مساهمات صاحب العمل بنسبة 25٪/);
+    assert.match(html, /المجموع/);
+    assert.equal(doc!.total, doc!.patronal);
     assert.doesNotMatch(html, /مبلغ الضمان الاجتماعي/);
-    assert.match(html, /يحدد هذا السند في المبلغ المقدر بـ/);
-    assert.match(html, /الأمر بالصرف/);
-    // Republic stays on top — not in the same flex row as the LOLF table.
-    assert.match(html, /<header class="top">[\s\S]*republic/);
-    assert.doesNotMatch(html, /class="org">[\s\S]*republic/);
+    assert.match(html, /يحدد هذا السند بمبلغ/);
+    assert.doesNotMatch(html, /الأمر بالصرف/);
+    // Shared Trésor form header (republic + LOLF), not the old first meta-table.
+    assert.match(html, /hdr-text|hdr-compact/);
+    assert.match(html, /lolf3/);
+    assert.doesNotMatch(html, /class="meta-row"[^>]*\n[^<]*الفرع/);
+    assert.match(html, /table class="mid2"/);
+    assert.match(html, /table class="acc-meta"/);
+    assert.match(html, /رقم الحساب/);
+    assert.match(html, /رقم الورقة/);
+    assert.doesNotMatch(html, /class="meta-row"/);
+    assert.doesNotMatch(html, /الإقتطاع المبين في الحوالة رقم/);
+    assert.doesNotMatch(html, /class="ded-line"/);
   });
 });
 
@@ -1239,7 +1314,7 @@ describe('بيان مساهمة 25% (group 7, by salary hawala)', () => {
     assert.match(html, /071/);
     assert.match(html, /ح ب ج/);
     assert.doesNotMatch(html, /الأجر الخاضع/);
-    assert.match(html, /الآمر بالصرف/);
+    assert.doesNotMatch(html, />الآمر بالصرف\s*:/);
     assert.match(html, /المحاسب العمومي المختص/);
   });
 });

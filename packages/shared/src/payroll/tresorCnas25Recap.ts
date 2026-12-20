@@ -59,7 +59,7 @@ export interface TresorCnas25Document {
 
 export const TRESOR_CNAS25_AR = {
   title: 'بيان دفع مساهمة في الضمان الاجتماعي والتقاعد %25',
-  titleSub: 'النفقات المفيدة على الميزانية العامة للدولة',
+  titleSub: 'النفقات المقيدة على الميزانية العامة للدولة',
   parentHawala: 'رقم الحوالة',
   mandatDate: 'تاريخ الحوالة',
   ordonnateur: 'رمز الآمر بصرف',

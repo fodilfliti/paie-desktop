@@ -20,3 +20,4 @@ export { TabStrip, type TabItem } from './TabStrip';
 export { ToolbarMenu, type ToolbarMenuItem } from './ToolbarMenu';
 export { FlashProvider, Snackbar, useFlash, type FlashTone } from './Snackbar';
 export { PageErrorBoundary } from './PageErrorBoundary';
+export { Icons, ICON_SIZE, type IconName, type LucideIcon } from './icons';

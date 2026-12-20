@@ -47,6 +47,7 @@ npm-debug.log*
 
 # Build
 coverage/
+release/
 .turbo/
 
 # Codebase-memory graph artifact (local index; optional commit)

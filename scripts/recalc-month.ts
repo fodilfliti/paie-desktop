@@ -15,6 +15,9 @@ import {
   CONTRACTUEL_IEP_POINT_VALUE_DA,
   isMarriedForAllowances,
   isSingleForAllowances,
+  liveCareerJoinSql,
+  payFieldSql,
+  payrollSnapshotJoinSql,
   resolvePayIndices,
   type CategoryScaleRow,
   type Filiere,
@@ -60,19 +63,25 @@ function main() {
     .prepare(
       `SELECT p.id AS slip_id, p.employee_id, p.absence_days, p.mutuelle_da,
               p.oeuvre_social_da, p.other_deduction_da,
-              e.matricule, e.filiere_code, e.marital_status, e.children_count,
-              e.children_over_10, e.spouse_unemployed, e.is_handicapped, e.status_code,
-              c.category_no, c.echelon, c.base_index, c.echelon_index, c.poste_superieur_index,
+              e.matricule, ${payFieldSql('filiere_code')} AS filiere_code,
+              ${payFieldSql('marital_status')} AS marital_status,
+              ${payFieldSql('children_count')} AS children_count,
+              ${payFieldSql('children_over_10')} AS children_over_10,
+              ${payFieldSql('spouse_unemployed')} AS spouse_unemployed,
+              ${payFieldSql('is_handicapped')} AS is_handicapped, e.status_code,
+              ${payFieldSql('category_no')} AS category_no,
+              ${payFieldSql('echelon')} AS echelon,
+              ${payFieldSql('base_index')} AS base_index,
+              ${payFieldSql('echelon_index')} AS echelon_index,
+              ${payFieldSql('poste_superieur_index')} AS poste_superieur_index,
               g.name_ar AS grade_ar,
               s.base_index AS scale_base, s.e1,s.e2,s.e3,s.e4,s.e5,s.e6,s.e7,s.e8,s.e9,s.e10,s.e11,s.e12
        FROM payslips p
        JOIN employees e ON e.id=p.employee_id AND e.is_deleted=0
-       LEFT JOIN employee_career c ON c.id=(
-         SELECT c2.id FROM employee_career c2
-         WHERE c2.employee_id=e.id AND c2.is_deleted=0 AND c2.effective_to IS NULL
-         ORDER BY c2.updated_at DESC LIMIT 1)
-       LEFT JOIN ref_grade g ON g.id=c.grade_id AND g.is_deleted=0
-       LEFT JOIN ref_category_scale s ON s.category_no=c.category_no AND s.is_deleted=0
+       ${liveCareerJoinSql('e', 'c')}
+       ${payrollSnapshotJoinSql('e', 'snap')}
+       LEFT JOIN ref_grade g ON g.id=${payFieldSql('grade_id')} AND g.is_deleted=0
+       LEFT JOIN ref_category_scale s ON s.category_no=${payFieldSql('category_no')} AND s.is_deleted=0
        WHERE p.run_id=? AND p.is_deleted=0`,
     )
     .all(run.id) as Record<string, unknown>[];

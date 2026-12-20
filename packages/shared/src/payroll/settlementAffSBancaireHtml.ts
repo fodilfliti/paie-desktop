@@ -75,7 +75,9 @@ function docPageHtml(
     fr ? 'fr' : 'ar',
     esc,
   )}
-  <footer>${esc(L.ordonnateurSign)}</footer>
+  <footer class="foot">
+    <div class="stamp" aria-hidden="true"></div>
+  </footer>
 </section>`;
 }
 
@@ -120,7 +122,8 @@ table.slip th { width: 38%; background: #f3f3f3; font-weight: 700; }
 .mono { font-family: "Courier New", monospace; }
 .strong { font-weight: 700; }
 tr.net td, tr.net th { font-size: 12pt; }
-footer { margin-top: 8mm; font-size: 10pt; }
+.foot { margin-top: 8mm; }
+.foot .stamp { min-width: 45mm; min-height: 22mm; margin-inline-start: auto; }
 ${AMOUNT_WORDS_CSS}
 </style>
 </head>

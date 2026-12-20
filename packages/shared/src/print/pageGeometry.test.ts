@@ -3,10 +3,12 @@ import { describe, it } from 'node:test';
 import {
   PRINT_MARGIN_MM,
   MANDAT_320_PRINTABLE,
+  fitScaleFor,
   pageAtRules,
   pageGeometryCss,
   printPaperHintHtml,
   printPaperHintText,
+  retargetPageGeometry,
   stampPrintPageNumbers,
   type PrintPageKind,
 } from './pageGeometry.ts';
@@ -43,6 +45,13 @@ describe('pageGeometry', () => {
     assert.ok(css.includes('.print-hint'));
   });
 
+  it('keeps print .page min-height so page numbers stay at sheet bottom', () => {
+    const css = pageGeometryCss('a4-landscape');
+    assert.ok(css.includes('@media print'));
+    assert.ok(css.includes('min-height: 189mm !important'));
+    assert.ok(!/@media print[\s\S]*min-height:\s*auto\s*!important/.test(css));
+  });
+
   it('uses mandat 320×320 sheet with 25mm side margins', () => {
     const at = pageAtRules('mandat-320');
     assert.ok(at.includes('320mm 320mm'));
@@ -56,6 +65,58 @@ describe('pageGeometry', () => {
     assert.ok(printPaperHintText('ar', 'a3-landscape').includes('A3'));
     assert.ok(printPaperHintText('fr', 'a3-landscape').includes('A3'));
     assert.ok(printPaperHintHtml('ar', 'a3-landscape').includes('class="print-hint"'));
+  });
+
+  it('continuous US Std Fanfold: 377.8×279.4 sheet, 337.8×259.4 printable (LQ-2080 345.3 mm hardware width)', () => {
+    const at = pageAtRules('continuous-15x11');
+    assert.ok(at.includes('size: 377.8mm 279.4mm'));
+    // margins T R B L — right 32 mm keeps content inside the driver's printable area
+    assert.ok(at.includes('margin: 10mm 32mm 10mm 8mm'));
+    const css = pageGeometryCss('continuous-15x11');
+    assert.ok(css.includes('width: 337.8mm'));
+    assert.ok(css.includes('min-height: 259.4mm'));
+    assert.ok(printPaperHintText('fr', 'continuous-15x11').includes('US Std Fanfold'));
+  });
+
+  it('retargetPageGeometry swaps paper form of a built report', () => {
+    const html = `<html><head><style>${pageGeometryCss('a3-landscape')}</style></head><body><section class="page">x</section></body></html>`;
+    const out = retargetPageGeometry(html, 'continuous-15x11');
+    assert.ok(out.includes('size: 377.8mm 279.4mm'));
+    assert.ok(!out.includes('size: A3 landscape'));
+    assert.equal(retargetPageGeometry('<p>no geo</p>', 'a4-portrait'), '<p>no geo</p>');
+  });
+
+  it('scales the A3 design box down on smaller sheets (no cut-off columns/header)', () => {
+    assert.equal(fitScaleFor('a3-landscape'), 1);
+    const a4 = fitScaleFor('a4-landscape');
+    const cont = fitScaleFor('continuous-15x11');
+    assert.ok(a4 > 0.65 && a4 < 0.7, `a4 ${a4}`);
+    assert.ok(cont > 0.82 && cont < 0.86, `cont ${cont}`);
+    const html = `<html><head><style>${pageGeometryCss('a3-landscape')}</style></head><body><section class="page">x</section></body></html>`;
+    assert.ok(!retargetPageGeometry(html, 'a3-landscape').includes('zoom:'));
+    const out = retargetPageGeometry(html, 'a4-landscape');
+    assert.ok(/width: 40\d(\.\d+)?mm !important/.test(out));
+    assert.ok(out.includes(`zoom: ${a4}`));
+    // retarget twice must not stack scales
+    assert.equal(
+      (retargetPageGeometry(out, 'a4-landscape').match(/fit design box/g) ?? []).length,
+      1,
+    );
+  });
+
+  it('custom design box (large print 400×300) keeps its box on every paper form', () => {
+    const design = { widthMm: 400, heightMm: 300 };
+    // fixed-geometry call without a design box is never zoomed
+    assert.ok(!pageGeometryCss('a4-portrait').includes('zoom:'));
+    // A3 is only 277 tall → the taller design box is zoomed even on A3
+    const a3 = pageGeometryCss('a3-landscape', design);
+    assert.ok(a3.includes('OJOR-DESIGN:400x300'));
+    assert.ok(a3.includes('zoom: 0.9233'));
+    // retarget keeps the declared design box
+    const cont = retargetPageGeometry(`<style>${a3}</style>`, 'continuous-15x11');
+    assert.ok(cont.includes('OJOR-DESIGN:400x300'));
+    assert.equal(fitScaleFor('continuous-15x11', design), 0.8445);
+    assert.ok(cont.includes('zoom: 0.8445'));
   });
 
   it('stamps n / total on each .page once', () => {

@@ -19,7 +19,7 @@ export function PageFrame({
       <header className="shrink-0 border-b border-desk bg-desk-header px-3 py-1.5">
         <h1 className="text-sm font-semibold leading-tight text-navy">{title}</h1>
         {subtitle != null && (
-          <p className="text-[11px] leading-snug text-ink-secondary">{subtitle}</p>
+          <p className="text-[13px] leading-snug text-ink-secondary">{subtitle}</p>
         )}
       </header>
       {tabs}

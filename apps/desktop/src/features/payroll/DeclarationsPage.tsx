@@ -10,6 +10,7 @@ import {
   PageFrame,
   StatusMsg,
   ToolbarSelect,
+  Icons,
 } from '../../components/ui';
 import { useAuth } from '../auth/types';
 import { loadPrintLocale, savePrintLocale } from '../print/openDecomptePrint';
@@ -89,18 +90,18 @@ export function DeclarationsPage() {
       subtitle={t('decl.pageSubtitle')}
       command={
         <CommandBar>
-          <Button variant="ghost" onClick={() => go({ page: 'payroll' })}>
-            ← {t('menu.openPayroll')}
+          <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'payroll' })}>
+            {t('menu.openPayroll')}
           </Button>
           <CommandSep />
-          <Button
+          <Button icon={Icons.print}
             variant="primary"
             disabled={busy || (kind !== 'das' && !selectedRun)}
             onClick={() => void run('print')}
           >
             {t('decl.print')}
           </Button>
-          <Button
+          <Button icon={Icons.excel}
             variant="secondary"
             disabled={busy || (kind !== 'das' && !selectedRun)}
             onClick={() => void run('excel')}
@@ -170,7 +171,7 @@ export function DeclarationsPage() {
               </label>
             )}
           </div>
-          <p className="mt-3 text-[11px] text-ink-muted">{t('decl.hint')}</p>
+          <p className="mt-3 text-[13px] text-ink-muted">{t('decl.hint')}</p>
         </section>
       </div>
     </PageFrame>

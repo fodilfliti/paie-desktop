@@ -25,6 +25,8 @@ import {
   calcForWorker,
   loadRendementMensuel,
   loadWorkerForCalc,
+  PAY_EMP_COLS_SQL,
+  PAY_SNAP_JOIN_SQL,
   parseDa,
   slipAdjFromRow,
   type SlipAdj,
@@ -101,9 +103,10 @@ async function loadSlipsForMonth(year: number, month: number): Promise<SlipRow[]
   return queryAll<SlipRow & Record<string, unknown>>(
     `SELECT p.id, p.employee_id,
             e.matricule, e.last_name_ar, e.first_name_ar,
-            e.employment_type, e.filiere_code
+            ${PAY_EMP_COLS_SQL}
      FROM payslips p
      JOIN employees e ON e.id = p.employee_id
+     ${PAY_SNAP_JOIN_SQL}
      WHERE p.run_id=? AND p.is_deleted=0
      ORDER BY e.last_name_ar`,
     [runId],
@@ -122,9 +125,10 @@ async function loadSlipsForYear(year: number): Promise<(SlipRow & { month: numbe
     const slips = await queryAll<SlipRow & Record<string, unknown>>(
       `SELECT p.id, p.employee_id,
               e.matricule, e.last_name_ar, e.first_name_ar,
-              e.employment_type, e.filiere_code
+              ${PAY_EMP_COLS_SQL}
        FROM payslips p
        JOIN employees e ON e.id = p.employee_id
+       ${PAY_SNAP_JOIN_SQL}
        WHERE p.run_id=? AND p.is_deleted=0`,
       [run.id],
     );

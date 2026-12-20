@@ -63,8 +63,9 @@ function docPageHtml(
     <div class="row tot"><span>${esc(L.total)}</span><strong>${esc(fmtDa(doc.total))}</strong></div>
     ${amountWordsLineHtml(L.amountInWordsPrefix, words, fr ? 'fr' : 'ar', esc)}
   </div>
-  <footer>${esc(L.ordonnateurSign)}</footer>
-  <div class="ch">${esc(doc.channel)}</div>
+  <footer class="foot">
+    <div class="stamp" aria-hidden="true"></div>
+  </footer>
 </section>`;
 }
 
@@ -98,8 +99,8 @@ h1 { margin: 0; font-size: 16pt; text-align: center; }
 .amounts { border: 1px solid #222; padding: 4mm; }
 .row { display: flex; justify-content: space-between; margin: 2mm 0; }
 .row.tot { font-size: 12pt; font-weight: 700; border-top: 1px solid #222; padding-top: 2mm; margin-top: 3mm; }
-footer { margin-top: 12mm; text-align: end; }
-.ch { margin-top: 8mm; font-size: 9pt; color: #666; }
+.foot { margin-top: 12mm; }
+.foot .stamp { min-width: 45mm; min-height: 22mm; margin-inline-start: auto; }
 ${AMOUNT_WORDS_CSS}
 </style>
 </head>

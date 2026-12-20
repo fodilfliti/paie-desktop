@@ -1,7 +1,4 @@
 import { useTranslation } from 'react-i18next';
-import { Button } from '../../components/ui';
-import { useAuth } from '../auth/types';
-import { usePayrollReport } from '../payroll/PayrollReportProvider';
 import type { PersonnelHomeStats } from './homeStats';
 
 function KpiRow({ label, value }: { label: string; value: string | number }) {
@@ -15,8 +12,6 @@ function KpiRow({ label, value }: { label: string; value: string | number }) {
 
 export function PersonnelHomePanel({ stats }: { stats: PersonnelHomeStats }) {
   const { t } = useTranslation();
-  const { go } = useAuth();
-  const { openPersonnelReport } = usePayrollReport();
 
   return (
     <section className="space-y-2">
@@ -30,17 +25,6 @@ export function PersonnelHomePanel({ stats }: { stats: PersonnelHomeStats }) {
           <KpiRow label={t('home.openSick')} value={stats.openSickLeaves} />
         </tbody>
       </table>
-      <div className="flex flex-wrap gap-1.5">
-        <Button variant="secondary" onClick={() => go({ page: 'personnel' })}>
-          {t('home.workers')}
-        </Button>
-        <Button
-          variant="ghost"
-          onClick={() => openPersonnelReport('print-list-tit')}
-        >
-          {t('home.hrPrints')}
-        </Button>
-      </div>
     </section>
   );
 }

@@ -3,7 +3,6 @@
  */
 import { amountInWords } from './amountWords';
 import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
-import { chahadatCertifierAr } from './tresorChahadatAdaa';
 import { payrollMonthNameFr } from './payrollMonthNames';
 
 /**
@@ -63,6 +62,11 @@ export interface DeclarationG50Document {
   article: string;
   codeActivity: string;
   quittanceNo: string;
+  /**
+   * Trésor dossier hawala / رقم الحوالة (same value as quittance when printed from dossier).
+   * Shown prominently on G50A print.
+   */
+  mandatNo: string;
   paymentMode: string;
   workerType: string;
   /** Injected at print time (base64 data URL of g50-impots.jpg). */
@@ -97,6 +101,8 @@ export function buildDeclarationG50Document(opts: {
   recette_fr?: string;
   commune_fr?: string;
   quittanceNo?: string;
+  /** رقم الحوالة — dossier hawala (preferred over quittance for display). */
+  mandatNo?: string;
   paymentMode?: string;
   workerType?: string;
   templateDataUrl?: string;
@@ -106,6 +112,7 @@ export function buildDeclarationG50Document(opts: {
   const totalBase = round2(opts.totalBase);
   const totalSs = round2(opts.totalSs ?? 0);
   const org = { ...DEFAULT_ORG_HEADER, ...opts.org } as OrgHeader;
+  const mandatNo = String(opts.mandatNo ?? opts.quittanceNo ?? '').trim();
 
   return {
     year: opts.year,
@@ -119,7 +126,8 @@ export function buildDeclarationG50Document(opts: {
     totalIrg,
     totalSs,
     nif: (opts.nif ?? org.g50_nif ?? '').trim(),
-    taxpayer_ar: opts.taxpayer_ar ?? chahadatCertifierAr(org.office_ar),
+    // Taxpayer = the office itself («مديرية …»), not its director («مدير …»).
+    taxpayer_ar: opts.taxpayer_ar ?? (org.office_ar ?? '').trim(),
     activity_ar: opts.activity_ar ?? org.g50_activity_ar,
     address_ar: opts.address_ar ?? org.g50_address_ar,
     wilaya_fr: opts.wilaya_fr ?? org.place_fr,
@@ -128,7 +136,8 @@ export function buildDeclarationG50Document(opts: {
     commune_fr: opts.commune_fr ?? org.place_fr,
     article: org.g50_article,
     codeActivity: org.g50_code_activity,
-    quittanceNo: opts.quittanceNo ?? '',
+    quittanceNo: opts.quittanceNo ?? mandatNo,
+    mandatNo,
     paymentMode: opts.paymentMode ?? '',
     workerType: opts.workerType ?? '',
     amountInWords_ar: amountInWords(totalIrg, 'ar'),

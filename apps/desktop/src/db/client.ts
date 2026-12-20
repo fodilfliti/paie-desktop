@@ -23,6 +23,7 @@ import migration022 from '../../../../packages/shared/db/migrations/022_tresor_c
 import migration023 from '../../../../packages/shared/db/migrations/023_tresor_article_ss.sql?raw';
 import migration024 from '../../../../packages/shared/db/migrations/024_paradox_personnel_fields.sql?raw';
 import migration025 from '../../../../packages/shared/db/migrations/025_tresor_portfolio_empty.sql?raw';
+import migration026 from '../../../../packages/shared/db/migrations/026_payroll_snapshot.sql?raw';
 import { runMigrations, type MigrationFile, type SqlExecutor } from '@paie/shared';
 import initSqlJs, { type Database as SqlJsDatabase, type SqlJsStatic } from 'sql.js';
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
@@ -53,6 +54,7 @@ export const BUNDLED_MIGRATIONS: MigrationFile[] = [
   { version: 23, name: '023_tresor_article_ss', sql: migration023 },
   { version: 24, name: '024_paradox_personnel_fields', sql: migration024 },
   { version: 25, name: '025_tresor_portfolio_empty', sql: migration025 },
+  { version: 26, name: '026_payroll_snapshot', sql: migration026 },
 ];
 
 export type DbBackend = 'tauri-sqlite' | 'sqljs';

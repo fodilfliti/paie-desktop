@@ -70,11 +70,7 @@ function docPageHtml(doc: TresorChahadatAdaaDocument, locale: DocumentLocale): s
     <p class="close">${esc(L.closing)}</p>
   </div>
   <footer class="foot">
-    <div class="place">${esc(place)} ${esc(L.placeOn)}: ${esc(doc.mandatDate)}</div>
-    <div class="sign">
-      <div>${esc(L.ordonnateurSign)}</div>
-      <div class="code">${esc(doc.ordonnateurCode)}</div>
-    </div>
+    <div class="place">${esc(place)} ${esc(L.placeOn)} : ${esc(doc.mandatDate)}</div>
   </footer>
 </section>`;
 }
@@ -108,16 +104,14 @@ ${TRESOR_FORM_HEADER_CSS}
 .body-text p { margin: 0 0 5mm; }
 .body-text .close { font-weight: 700; text-align: center; margin-top: 4mm; }
 .foot {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
   margin-top: 14mm;
-  font-size: 10pt;
+  font-size: 11pt;
   font-weight: 700;
 }
-.lang-fr .foot { flex-direction: row-reverse; }
-.sign { text-align: center; min-width: 45mm; }
-.sign .code { margin-top: 8mm; }
+.foot .place {
+  text-align: center;
+  width: 100%;
+}
 `;
 
 export function buildTresorChahadatAdaaHtml(

@@ -23,12 +23,15 @@ import {
   tresorPayArticlesForKind,
   decompteVariantForFiliere,
   filterByPayrollScope,
+  liveCareerJoinSql,
   matchesBankAsciiChannel,
   matchesWorkerScope,
+  payFieldSql,
   type BankExportFormat,
   type PaymentChannelFilter,
   type WorkerScope,
 } from '@paie/shared';
+import { showCnasDetailReport } from '../../config/env';
 import { queryAll } from '../../db/client';
 import type { DocumentLocale } from '../../types/printTemplate';
 import { loadBankAsciiConfig } from '../export/loadBankAsciiConfig';
@@ -40,8 +43,7 @@ import {
   openCnasPrint,
   openCnasDetailPrint,
   openCompteEmpPrint,
-  openCosPrint,
-  openCosGlobalPrint,
+  openCosBundlePrint,
   openDecomptePrint,
   openMandatPrint,
   openPaieListPrint,
@@ -62,6 +64,9 @@ import {
   decodeFieldValue,
   loadRendementMensuel,
   loadWorkerForCalc,
+  PAY_EMP_COLS_SQL,
+  PAY_METHOD_JOIN_SQL,
+  PAY_SNAP_JOIN_SQL,
   parseDa,
   slipAdjFromRow,
   type SlipAdj,
@@ -125,13 +130,14 @@ async function loadSlipsForRun(runId: string): Promise<SlipRow[]> {
     `SELECT p.id, p.employee_id, p.net_enc,
             e.matricule, e.last_name_ar, e.first_name_ar,
             e.last_name_fr, e.first_name_fr,
-            e.employment_type, e.filiere_code,
+            ${PAY_EMP_COLS_SQL},
             pm.code AS payment_method_code,
             pm.name_ar AS payment_name_ar,
             pm.name_fr AS payment_name_fr
      FROM payslips p
      JOIN employees e ON e.id = p.employee_id
-     LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
+     ${PAY_SNAP_JOIN_SQL}
+     ${PAY_METHOD_JOIN_SQL}
      WHERE p.run_id=? AND p.is_deleted=0
      ORDER BY e.last_name_ar`,
     [runId],
@@ -184,17 +190,14 @@ export async function runPayrollReport(
       payment_method_code: string | null;
     }>(
       `SELECT e.id, e.matricule, e.last_name_ar, e.first_name_ar,
-              e.employment_type, e.filiere_code, e.bank_account_enc,
+              ${PAY_EMP_COLS_SQL}, ${payFieldSql('bank_account_enc')} AS bank_account_enc,
               pm.code AS payment_method_code,
               g.name_ar AS grade_name_ar
        FROM employees e
-       LEFT JOIN employee_career c ON c.id = (
-         SELECT c2.id FROM employee_career c2
-         WHERE c2.employee_id = e.id AND c2.is_deleted=0 AND c2.effective_to IS NULL
-         ORDER BY c2.updated_at DESC LIMIT 1
-       )
-       LEFT JOIN ref_grade g ON g.id = c.grade_id AND g.is_deleted=0
-       LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
+       ${liveCareerJoinSql('e', 'c')}
+       ${PAY_SNAP_JOIN_SQL}
+       LEFT JOIN ref_grade g ON g.id = ${payFieldSql('grade_id')} AND g.is_deleted=0
+       ${PAY_METHOD_JOIN_SQL}
        WHERE e.is_deleted=0
        ORDER BY g.name_ar, e.last_name_ar`,
     );
@@ -395,6 +398,9 @@ export async function runPayrollReport(
   }
 
   if (kind === 'print-cnas' || kind === 'print-cnas-detail') {
+    if (kind === 'print-cnas-detail' && !showCnasDetailReport()) {
+      return fail('payroll.printScopeEmpty');
+    }
     const slipInputs = [];
     for (const slip of scopedSlips) {
       const worker = await loadWorkerForCalc(slip.employee_id);
@@ -454,11 +460,9 @@ export async function runPayrollReport(
     });
     const docs = buildCosDocuments({ slips: slipInputs, year, month, org });
     if (globalDocs.length === 0 && docs.length === 0) return fail('payroll.printCosEmpty');
-    if (globalDocs.length > 0) {
-      if (!(await openCosGlobalPrint(globalDocs, locale))) return fail('payroll.printBlocked');
-    }
-    if (docs.length > 0) {
-      if (!(await openCosPrint(docs, locale))) return fail('payroll.printBlocked');
+    // شامل + تفصيل in one preview when both exist.
+    if (!(await openCosBundlePrint(globalDocs, docs, locale))) {
+      return fail('payroll.printBlocked');
     }
     return ok('payroll.printCosOpened', { count: globalDocs.length + docs.length });
   }
@@ -526,6 +530,16 @@ export async function runPayrollReport(
         sub_program: meta.sub_program,
         activity: meta.activity,
         sub_activity: meta.sub_activity,
+        program_portfolio_label_ar: meta.program_portfolio_label_ar,
+        program_portfolio_label_fr: meta.program_portfolio_label_fr,
+        program_label_ar: meta.program_label_ar,
+        program_label_fr: meta.program_label_fr,
+        sub_program_label_ar: meta.sub_program_label_ar,
+        sub_program_label_fr: meta.sub_program_label_fr,
+        activity_label_ar: meta.activity_label_ar,
+        activity_label_fr: meta.activity_label_fr,
+        sub_activity_label_ar: meta.sub_activity_label_ar,
+        sub_activity_label_fr: meta.sub_activity_label_fr,
         compte_tresor: meta.compte_tresor,
         rit: meta.rit,
         nif: meta.nif,

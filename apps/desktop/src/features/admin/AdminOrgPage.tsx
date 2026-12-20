@@ -1,5 +1,6 @@
 /**
  * Admin — print header institution texts + Trésor dossier meta.
+ * JSON export/import moves the same strings to another PC.
  */
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
@@ -13,13 +14,21 @@ import {
   TRESOR_SETTING_KEY_LIST,
   tresorMetaDefaultsAsMap,
   resolveTresorMeta,
+  buildReportDefaultsPack,
+  parseReportDefaultsPack,
+  splitReportDefaultsApplied,
+  stringifyReportDefaultsPack,
+  DEFAULT_BANK_ASCII_CONFIG,
+  EXPORT_SETTING_KEYS,
   type OrgSettingKey,
   type TresorSettingKey,
 } from '@paie/shared';
-import { Button, CommandBar, CommandSep, PageFrame, StatusMsg } from '../../components/ui';
+import { Button, CommandBar, CommandSep, PageFrame, StatusMsg, Icons } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { useAuth } from '../auth/types';
 import { scheduleAfterMutation } from '../sync';
+import { saveTextFile } from '../export/saveTextFile';
+import { openTextFile } from '../export/openTextFile';
 
 const ORG_FIELD_PAIRS: {
   ar: OrgSettingKey;
@@ -68,18 +77,38 @@ const LOLF_FIELDS: {
   dir?: 'rtl' | 'ltr';
 }[] = [
   { key: TRESOR_SETTING_KEYS.programPortfolio, label: 'رمز محفظة البرامج / Code portefeuille', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.programPortfolioLabelAr, label: 'تسمية محفظة البرامج AR', dir: 'rtl' },
+  { key: TRESOR_SETTING_KEYS.programPortfolioLabelFr, label: 'Libellé portefeuille FR', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.program, label: 'رمز البرنامج / Code programme', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.programLabelAr, label: 'تسمية البرنامج AR', dir: 'rtl' },
+  { key: TRESOR_SETTING_KEYS.programLabelFr, label: 'Libellé programme FR', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.subProgram, label: 'رمز البرنامج الفرعي / Code sous-programme', dir: 'ltr' },
-  { key: TRESOR_SETTING_KEYS.subProgramLabelAr, label: 'تسمية البرنامج الفرعي / Libellé sous-programme AR', dir: 'rtl' },
+  { key: TRESOR_SETTING_KEYS.subProgramLabelAr, label: 'تسمية البرنامج الفرعي AR', dir: 'rtl' },
   { key: TRESOR_SETTING_KEYS.subProgramLabelFr, label: 'Libellé sous-programme FR', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.activity, label: 'رمز النشاط / Code activité', dir: 'ltr' },
-  { key: TRESOR_SETTING_KEYS.activityLabelAr, label: 'تسمية النشاط / Libellé activité AR', dir: 'rtl' },
+  { key: TRESOR_SETTING_KEYS.activityLabelAr, label: 'تسمية النشاط AR', dir: 'rtl' },
   { key: TRESOR_SETTING_KEYS.activityLabelFr, label: 'Libellé activité FR', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.subActivity, label: 'رمز النشاط الفرعي / Code sous-activité', dir: 'ltr' },
+  { key: TRESOR_SETTING_KEYS.subActivityLabelAr, label: 'تسمية النشاط الفرعي AR', dir: 'rtl' },
+  { key: TRESOR_SETTING_KEYS.subActivityLabelFr, label: 'Libellé sous-activité FR', dir: 'ltr' },
 ];
 
+const EXPORT_KEYS = [
+  EXPORT_SETTING_KEYS.ordonnateurCode,
+  EXPORT_SETTING_KEYS.ccpDebit,
+  EXPORT_SETTING_KEYS.tresorDebit,
+] as const;
+
+function exportDefaultsAsMap(): Record<string, string> {
+  return {
+    [EXPORT_SETTING_KEYS.ordonnateurCode]: DEFAULT_BANK_ASCII_CONFIG.ordonnateurCode,
+    [EXPORT_SETTING_KEYS.ccpDebit]: DEFAULT_BANK_ASCII_CONFIG.ccpDebit,
+    [EXPORT_SETTING_KEYS.tresorDebit]: DEFAULT_BANK_ASCII_CONFIG.tresorDebit,
+  };
+}
+
 const TRESOR_FIELDS: {
-  key: TresorSettingKey | 'export.ordonnateur_code';
+  key: TresorSettingKey | (typeof EXPORT_KEYS)[number];
   labelKey: string;
   dir?: 'rtl' | 'ltr';
 }[] = [
@@ -88,7 +117,9 @@ const TRESOR_FIELDS: {
   { key: TRESOR_SETTING_KEYS.compteTresor, labelKey: 'admin.tresorCompte', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.rit, labelKey: 'admin.tresorRit', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.nif, labelKey: 'admin.tresorNif', dir: 'ltr' },
-  { key: 'export.ordonnateur_code', labelKey: 'admin.tresorOrdonnateur', dir: 'ltr' },
+  { key: EXPORT_SETTING_KEYS.ordonnateurCode, labelKey: 'admin.tresorOrdonnateur', dir: 'ltr' },
+  { key: EXPORT_SETTING_KEYS.ccpDebit, labelKey: 'admin.exportCcpDebit', dir: 'ltr' },
+  { key: EXPORT_SETTING_KEYS.tresorDebit, labelKey: 'admin.exportTresorDebit', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.cosAccount, labelKey: 'admin.tresorCosAccount', dir: 'ltr' },
   { key: TRESOR_SETTING_KEYS.cosCommitteeAr, labelKey: 'admin.tresorCosCommitteeAr', dir: 'rtl' },
   { key: TRESOR_SETTING_KEYS.cosCommitteeFr, labelKey: 'admin.tresorCosCommitteeFr', dir: 'ltr' },
@@ -147,8 +178,14 @@ export function AdminOrgPage() {
   const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
   const [orgDraft, setOrgDraft] = useState<Record<OrgSettingKey, string>>(orgHeaderDefaultsAsMap);
   const [loadedOrg, setLoadedOrg] = useState<Record<OrgSettingKey, string>>(orgHeaderDefaultsAsMap);
-  const [tresorDraft, setTresorDraft] = useState<TresorDraft>(tresorMetaDefaultsAsMap);
-  const [loadedTresor, setLoadedTresor] = useState<TresorDraft>(tresorMetaDefaultsAsMap);
+  const [tresorDraft, setTresorDraft] = useState<TresorDraft>(() => ({
+    ...tresorMetaDefaultsAsMap(),
+    ...exportDefaultsAsMap(),
+  }));
+  const [loadedTresor, setLoadedTresor] = useState<TresorDraft>(() => ({
+    ...tresorMetaDefaultsAsMap(),
+    ...exportDefaultsAsMap(),
+  }));
 
   useEffect(() => {
     void (async () => {
@@ -170,12 +207,15 @@ export function AdminOrgPage() {
       setLoadedOrg(orgMap);
 
       const tresorResolved = resolveTresorMeta(map);
-      const defaults = tresorMetaDefaultsAsMap();
+      const defaults = { ...tresorMetaDefaultsAsMap(), ...exportDefaultsAsMap() };
       const td: TresorDraft = { ...defaults };
       for (const key of TRESOR_SETTING_KEY_LIST) {
         if (map[key] != null) td[key] = String(map[key]);
       }
-      td['export.ordonnateur_code'] = tresorResolved.ordonnateur_code;
+      td[EXPORT_SETTING_KEYS.ordonnateurCode] = tresorResolved.ordonnateur_code;
+      for (const key of EXPORT_KEYS) {
+        if (map[key] != null && String(map[key]).trim()) td[key] = String(map[key]);
+      }
       setTresorDraft(td);
       setLoadedTresor({ ...td });
     })();
@@ -206,6 +246,61 @@ export function AdminOrgPage() {
     setMsgTone('ok');
   }
 
+  async function exportJson() {
+    try {
+      const pack = buildReportDefaultsPack({ ...orgDraft, ...tresorDraft });
+      const ok = await saveTextFile(
+        `ojordesk-report-defaults-${new Date().toISOString().slice(0, 10)}.json`,
+        stringifyReportDefaultsPack(pack),
+        {
+          filters: [{ name: 'JSON', extensions: ['json'] }],
+          mime: 'application/json;charset=utf-8',
+        },
+      );
+      if (!ok) {
+        setMsg(t('admin.reportDefaultsCancelled'));
+        setMsgTone('ok');
+        return;
+      }
+      setMsg(t('admin.reportDefaultsExported'));
+      setMsgTone('ok');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    }
+  }
+
+  async function importJson() {
+    try {
+      const picked = await openTextFile({
+        filters: [{ name: 'JSON', extensions: ['json'] }],
+      });
+      if (!picked) {
+        setMsg(t('admin.reportDefaultsCancelled'));
+        setMsgTone('ok');
+        return;
+      }
+      const parsed = parseReportDefaultsPack(picked.text);
+      if (!parsed.ok) {
+        setMsg(t('admin.reportDefaultsImportFail'));
+        setMsgTone('error');
+        return;
+      }
+      const { org, tresor } = splitReportDefaultsApplied(parsed.applied);
+      setOrgDraft((prev) => ({ ...prev, ...org }));
+      setTresorDraft((prev) => ({ ...prev, ...tresor }));
+      setMsg(
+        t('admin.reportDefaultsImported', {
+          count: Object.keys(parsed.applied).length,
+        }),
+      );
+      setMsgTone('ok');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    }
+  }
+
   function setOrgField(key: OrgSettingKey, value: string) {
     setOrgDraft((prev) => ({ ...prev, [key]: value }));
   }
@@ -220,15 +315,22 @@ export function AdminOrgPage() {
       subtitle={t('admin.orgPageSubtitle')}
       command={
         <CommandBar>
-          <Button variant="ghost" onClick={() => go({ page: 'admin' })}>
-            ← {t('admin.title')}
+          <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'admin' })}>
+            {t('admin.title')}
           </Button>
           <CommandSep />
-          <Button variant="primary" onClick={() => void save()}>
+          <Button icon={Icons.save} variant="primary" onClick={() => void save()}>
             {t('common.save')}
           </Button>
-          <Button variant="secondary" onClick={discard}>
+          <Button icon={Icons.discard} variant="secondary" onClick={discard}>
             {t('common.discard')}
+          </Button>
+          <CommandSep />
+          <Button icon={Icons.export} variant="secondary" onClick={() => void exportJson()}>
+            {t('admin.reportDefaultsExport')}
+          </Button>
+          <Button icon={Icons.import} variant="secondary" onClick={() => void importJson()}>
+            {t('admin.reportDefaultsImport')}
           </Button>
           <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
@@ -237,7 +339,7 @@ export function AdminOrgPage() {
       <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
         <section className="mb-3 max-w-3xl border border-desk p-3">
           <h2 className="mb-0.5 text-sm font-semibold text-ink">{t('admin.orgHeaderTitle')}</h2>
-          <p className="mb-3 text-[11px] text-ink-muted">{t('admin.orgHeaderHint')}</p>
+          <p className="mb-3 text-[13px] text-ink-muted">{t('admin.orgHeaderHint')}</p>
           <div className="space-y-3">
             {ORG_FIELD_PAIRS.map((pair) => (
               <div key={pair.ar} className="grid gap-2 sm:grid-cols-2">
@@ -272,7 +374,7 @@ export function AdminOrgPage() {
 
         <section className="mb-3 max-w-3xl border border-desk p-3">
           <h2 className="mb-0.5 text-sm font-semibold text-ink">G50 — Données d'inspection</h2>
-          <p className="mb-3 text-[11px] text-ink-muted">Inspection, recette, NIF et activité utilisés dans la déclaration G50.</p>
+          <p className="mb-3 text-[13px] text-ink-muted">Inspection, recette, NIF et activité utilisés dans la déclaration G50.</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {G50_FIELDS.map((field) => (
               <label
@@ -293,7 +395,7 @@ export function AdminOrgPage() {
 
         <section className="mb-3 max-w-3xl border border-desk p-3">
           <h2 className="mb-0.5 text-sm font-semibold text-ink">التصنيف حسب النشاط — Classification budgétaire (LOLF)</h2>
-          <p className="mb-3 text-[11px] text-ink-muted">محفظة البرامج، البرنامج، البرنامج الفرعي، النشاط، النشاط الفرعي — تظهر في كل التقارير</p>
+          <p className="mb-3 text-[13px] text-ink-muted">محفظة البرامج، البرنامج، البرنامج الفرعي، النشاط، النشاط الفرعي — تظهر في كل التقارير</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {LOLF_FIELDS.map((field) => (
               <label
@@ -314,7 +416,7 @@ export function AdminOrgPage() {
 
         <section className="max-w-3xl border border-desk p-3">
           <h2 className="mb-0.5 text-sm font-semibold text-ink">{t('admin.tresorTitle')}</h2>
-          <p className="mb-3 text-[11px] text-ink-muted">{t('admin.tresorHint')}</p>
+          <p className="mb-3 text-[13px] text-ink-muted">{t('admin.tresorHint')}</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {TRESOR_FIELDS.map((field) => (
               <label

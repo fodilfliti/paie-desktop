@@ -159,6 +159,17 @@ export interface PaieListPackMeta {
   sub_program?: string;
   activity?: string;
   sub_activity?: string;
+  /** LOLF تسمية (optional — defaults applied in HTML). */
+  program_portfolio_label_ar?: string;
+  program_portfolio_label_fr?: string;
+  program_label_ar?: string;
+  program_label_fr?: string;
+  sub_program_label_ar?: string;
+  sub_program_label_fr?: string;
+  activity_label_ar?: string;
+  activity_label_fr?: string;
+  sub_activity_label_ar?: string;
+  sub_activity_label_fr?: string;
   compte_tresor?: string;
   rit?: string;
   nif?: string;
@@ -183,6 +194,14 @@ export interface PaieListDocument {
   amountInWords_ar: string;
   amountInWords_fr: string;
   headcount: number;
+  /** «عدد حالات الدفع»: worker-list pages of the corps + 1 global page (same on all). */
+  pageCount?: number;
+  /** 1-based page index inside the group. */
+  pageIndex?: number;
+  /** Brut of every page in the group — set on the last page of multi-page lists. */
+  groupGross?: number;
+  groupAmountInWords_ar?: string;
+  groupAmountInWords_fr?: string;
   legacyFr3: string;
   /** Filled when printing as Trésor dossier R1 */
   pack?: PaieListPackMeta;
@@ -308,7 +327,8 @@ function rowFromSlip(s: PaieListSlipInput, lineNo: number): PaieListRow {
   const allowancesFinal = round2(c.totalPrimes);
   /** Column الزيادات = علاوة المنصب (poste × 45); 0 when no poste supérieur. */
   const increases = round2(c.primePoste ?? 0);
-  const dayDed = round2(c.absenceDeduction);
+  // Amount removed by the absence (pro-rated columns); legacy slips: separate deduction.
+  const dayDed = round2(c.absenceReduction ?? c.absenceDeduction);
   const otherDed = round2(c.mutuelle);
   // درجة = نقاط (pi echelon), e.g. 274 — not ordinal 5
   const degree =
@@ -398,6 +418,14 @@ function buildPage(
     pack?: PaieListPackMeta;
     /** 0-based start for continuous line numbers across chunked pages. */
     lineNoOffset?: number;
+    /** «عدد حالات الدفع» printed in the header (default 1). */
+    pageCount?: number;
+    /** Worker-list pages of this bank group (last-page global total). */
+    groupPages?: number;
+    /** 1-based page index in the group. */
+    pageIndex?: number;
+    /** Group brut (all pages) — only used on the last page when pageCount > 1. */
+    groupGross?: number;
   },
 ): PaieListDocument | null {
   if (slips.length === 0) return null;
@@ -476,9 +504,21 @@ function buildPage(
     org: opts.org,
     rows,
     totals,
-    amountInWords_ar: amountInWords(totals.net, 'ar'),
-    amountInWords_fr: amountInWords(totals.net, 'fr'),
+    // Amount in words = brut (gross), not net.
+    amountInWords_ar: amountInWords(totals.gross, 'ar'),
+    amountInWords_fr: amountInWords(totals.gross, 'fr'),
     headcount: slips.length,
+    pageCount: opts.pageCount ?? 1,
+    pageIndex: opts.pageIndex ?? 1,
+    ...(opts.groupGross != null &&
+    (opts.groupPages ?? 1) > 1 &&
+    (opts.pageIndex ?? 1) === (opts.groupPages ?? 1)
+      ? {
+          groupGross: opts.groupGross,
+          groupAmountInWords_ar: amountInWords(opts.groupGross, 'ar'),
+          groupAmountInWords_fr: amountInWords(opts.groupGross, 'fr'),
+        }
+      : {}),
     legacyFr3: opts.variant === 'global' ? 'r_paie_global.fr3' : 'r_paie_tresor.fr3',
     pack: opts.pack,
   };
@@ -494,6 +534,8 @@ function buildRecapPage(
     printDate: string;
     ordonnateurCode: string;
     pack?: PaieListPackMeta;
+    /** «عدد حالات الدفع» — list pages + 1 global. */
+    pageCount?: number;
   },
 ): PaieListDocument | null {
   if (slips.length === 0) return null;
@@ -525,9 +567,10 @@ function buildRecapPage(
     ...shell,
     rows,
     totals,
-    amountInWords_ar: amountInWords(totals.net, 'ar'),
-    amountInWords_fr: amountInWords(totals.net, 'fr'),
+    amountInWords_ar: amountInWords(totals.gross, 'ar'),
+    amountInWords_fr: amountInWords(totals.gross, 'fr'),
     headcount: slips.length,
+    pageCount: opts.pageCount ?? 1,
     legacyFr3: 'r_paie_global.fr3',
   };
 }
@@ -573,19 +616,34 @@ function groupAndBuild(
     }
     if (kindSlips.length === 0) continue;
     const keys = [...byBank.keys()].sort((a, b) => a.localeCompare(b, 'ar'));
+    // «عدد حالات الدفع» = worker-list pages of this corps + 1 global (recap) page;
+    // the same number is printed on every page and on the global page.
+    const listPages = keys.reduce(
+      (n, k) =>
+        n + chunkSlips(byBank.get(k)!, PAIE_LIST_ROWS_PER_PAGE).length,
+      0,
+    );
+    const paymentCases = listPages + 1;
     if (opts.variant === 'employee') {
       for (const key of keys) {
         const group = sortPaymentWorkers(byBank.get(key)!);
         const labels = bankLabels(group[0]!);
         const chunks = chunkSlips(group, PAIE_LIST_ROWS_PER_PAGE);
+        const groupGross = sumRows(
+          group.map((s, i) => rowFromSlip(s, i + 1)),
+        ).gross;
         let lineNoOffset = 0;
-        for (const chunk of chunks) {
+        for (const [ci, chunk] of chunks.entries()) {
           const doc = buildPage(chunk, {
             ...opts,
             workerKind: kind,
             bankLabel_ar: labels.ar,
             bankLabel_fr: labels.fr,
             lineNoOffset,
+            pageCount: paymentCases,
+            groupPages: chunks.length,
+            pageIndex: ci + 1,
+            groupGross,
           });
           if (doc) out.push(doc);
           lineNoOffset += chunk.length;
@@ -595,6 +653,7 @@ function groupAndBuild(
     const recap = buildRecapPage(kindSlips, {
       ...opts,
       workerKind: kind,
+      pageCount: paymentCases,
     });
     if (recap) out.push(recap);
   }

@@ -95,6 +95,17 @@ export default {
       borderRadius: {
         sm: 'var(--radius-sm)',
       },
+      // App-wide readability: every step is the Tailwind default + 2px.
+      fontSize: {
+        xs: ['14px', '18px'],
+        sm: ['16px', '22px'],
+        base: ['18px', '26px'],
+        lg: ['20px', '28px'],
+        xl: ['22px', '30px'],
+        '2xl': ['26px', '34px'],
+        '3xl': ['32px', '38px'],
+        '4xl': ['38px', '42px'],
+      },
       fontFamily: {
         arabic: ['Tajawal', 'Cairo', 'Segoe UI', 'Tahoma', 'sans-serif'],
         latin: ['Segoe UI', 'system-ui', 'Tahoma', 'sans-serif'],

@@ -14,6 +14,7 @@ export type AppPage =
   | 'payroll-declarations'
   | 'payroll-matrices'
   | 'payroll-rappels'
+  | 'payroll-pending'
   | 'references'
   | 'reports'
   | 'admin'
@@ -29,6 +30,8 @@ export interface AuthUser {
   roles: RoleCode[];
 }
 
+export type RefTab = 'categories' | 'grades' | 'banks' | 'services' | 'ps' | 'posts' | 'point';
+
 export interface NavState {
   page: AppPage;
   /** Focused worker (personnel / payroll). `null` clears sticky focus. */
@@ -36,6 +39,12 @@ export interface NavState {
   runId?: string | null;
   /** Payslip under view. `null` clears (month opened with no slip yet). */
   payslipId?: string | null;
+  /** Target tab when opening References page from menu shortcuts. */
+  refTab?: RefTab;
+  /** Optional immediate action on References page (e.g. open "new" dialog). */
+  refAction?: 'new';
+  /** Monotonic token so repeated menu clicks re-trigger `refAction`. */
+  refNonce?: number;
 }
 
 export interface AuthContextValue {

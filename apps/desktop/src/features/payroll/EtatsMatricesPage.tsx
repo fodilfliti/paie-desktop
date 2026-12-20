@@ -11,6 +11,7 @@ import {
   StatusMsg,
   TextField,
   ToolbarSelect,
+  Icons,
 } from '../../components/ui';
 import { useAuth } from '../auth/types';
 import { loadPrintLocale, savePrintLocale } from '../print/openDecomptePrint';
@@ -86,11 +87,11 @@ export function EtatsMatricesPage() {
       subtitle={t('em.pageSubtitle')}
       command={
         <CommandBar>
-          <Button variant="ghost" onClick={() => go({ page: 'payroll' })}>
-            ← {t('menu.openPayroll')}
+          <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'payroll' })}>
+            {t('menu.openPayroll')}
           </Button>
           <CommandSep />
-          <Button
+          <Button icon={Icons.print}
             variant="primary"
             disabled={busy || !selectedRun}
             onClick={() => void print()}
@@ -164,7 +165,7 @@ export function EtatsMatricesPage() {
               </>
             ) : null}
           </div>
-          <p className="mt-3 text-[11px] text-ink-muted">{t('em.hint')}</p>
+          <p className="mt-3 text-[13px] text-ink-muted">{t('em.hint')}</p>
         </section>
       </div>
     </PageFrame>

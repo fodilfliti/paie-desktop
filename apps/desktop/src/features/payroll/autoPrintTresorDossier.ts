@@ -4,6 +4,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { preparePrintHtml, savePrintLocale } from '../print/openDecomptePrint';
+import { applyPaperForm, kindForTresorFileName } from '../print/printPaperPrefs';
 import {
   collectTresorDossierFiles,
   type TresorDossierExportFile,
@@ -69,8 +70,10 @@ async function printOne(
   printer: string | null,
 ): Promise<{ ok: boolean; error?: string }> {
   const name = file.relativePath.split('/').pop() ?? file.relativePath;
+  // Same paper form as manual print (per-report prefs, e.g. continuous 15×11).
+  const kind = kindForTresorFileName(name);
   const res = await invoke<SilentPrintResult>('silent_print_html', {
-    html: preparePrintHtml(file.html),
+    html: preparePrintHtml(applyPaperForm(file.html, kind)),
     printer: printer && printer.trim() ? printer.trim() : null,
     jobLabel: name,
   });

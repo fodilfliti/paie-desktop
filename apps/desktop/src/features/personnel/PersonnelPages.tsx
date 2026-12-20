@@ -19,6 +19,7 @@ import {
   ToolbarField,
   ToolbarMenu,
   ToolbarSelect,
+  Icons,
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import {
@@ -28,6 +29,11 @@ import {
   pickArFr,
 } from '../../lib/labels';
 import { useAuth } from '../auth/types';
+import {
+  WorkerAttendanceDialog,
+  type AttendanceDialogMode,
+  type AttendanceTabKind,
+} from './WorkerAttendanceDialog';
 import { useCanEditPersonnel } from '../auth/personnelEditAccess';
 import { scheduleAfterMutation } from '../sync';
 import {
@@ -44,6 +50,13 @@ import {
 } from '@paie/shared';
 import { encodeFieldValue, toPlainFieldValue } from '../../crypto/fieldCrypto';
 import { usePayrollReport } from '../payroll/PayrollReportProvider';
+import {
+  confirmPayChanges,
+  formatPlainPayValue,
+  loadPendingPayChanges,
+  type PendingPayChange,
+} from '../payroll/payChanges';
+import { WorkerPendingNotice } from '../payroll/WorkerPendingNotice';
 import type { PersonnelReportKind } from './personnelReports';
 import {
   personnelReportsForListPage,
@@ -59,7 +72,7 @@ function isMeaningfulField(value: string | null | undefined): boolean {
 function IdentitySection({ title, children }: { title: string; children: ReactNode }) {
   return (
     <section className="rounded-sm border border-desk bg-desk-raised p-2">
-      <h3 className="mb-2 border-b border-desk pb-1 text-[11px] font-semibold text-navy">{title}</h3>
+      <h3 className="mb-2 border-b border-desk pb-1 text-[13px] font-semibold text-navy">{title}</h3>
       <div className="grid gap-2 sm:grid-cols-2">{children}</div>
     </section>
   );
@@ -131,6 +144,7 @@ interface CareerRow {
   poste_superieur_index: number | null;
   effective_from: string;
   effective_to: string | null;
+  _isNew?: boolean;
 }
 
 interface CategoryScaleUi {
@@ -172,6 +186,7 @@ interface DepRow {
   in_school: number | null;
   relation_type: string | null;
   is_unemployed: number | null;
+  _isNew?: boolean;
 }
 
 interface AbsenceRow {
@@ -183,6 +198,7 @@ interface AbsenceRow {
   reason: string | null;
   year: number | null;
   month: number | null;
+  _isNew?: boolean;
 }
 
 interface SickRow {
@@ -195,6 +211,7 @@ interface SickRow {
   details: string | null;
   year: number | null;
   month: number | null;
+  _isNew?: boolean;
 }
 
 interface LeaveRow {
@@ -210,6 +227,7 @@ interface LeaveRow {
   debt_years: number | null;
   address_abroad: string | null;
   leave_year: number | null;
+  _isNew?: boolean;
 }
 
 export function PersonnelListPage() {
@@ -228,6 +246,15 @@ export function PersonnelListPage() {
   /** Default Active — '' = All, '1' = Active, '0' = Archived */
   const [statusFilter, setStatusFilter] = useState('1');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [attendancePopup, setAttendancePopup] = useState<{
+    kind: AttendanceTabKind;
+    mode: AttendanceDialogMode;
+  } | null>(null);
+  const [attendanceCounts, setAttendanceCounts] = useState<Record<AttendanceTabKind, number>>({
+    absences: 0,
+    leaves: 0,
+    sick: 0,
+  });
   const [archiveTarget, setArchiveTarget] = useState<WorkerRow | null>(null);
   const [archiveCareer, setArchiveCareer] = useState('démissioné');
   const [archiveSepDate, setArchiveSepDate] = useState('');
@@ -238,6 +265,29 @@ export function PersonnelListPage() {
   const [createFirstAr, setCreateFirstAr] = useState('');
   const [createEmpType, setCreateEmpType] = useState('titulaire');
   const [createError, setCreateError] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedId || attendancePopup) return;
+    let cancelled = false;
+    void (async () => {
+      const r = await queryAll<{ a: number; l: number; s: number }>(
+        `SELECT
+           (SELECT COUNT(*) FROM employee_absences WHERE employee_id=? AND is_deleted=0) AS a,
+           (SELECT COUNT(*) FROM employee_leaves WHERE employee_id=? AND is_deleted=0) AS l,
+           (SELECT COUNT(*) FROM employee_sick_leaves WHERE employee_id=? AND is_deleted=0) AS s`,
+        [selectedId, selectedId, selectedId],
+      );
+      if (cancelled) return;
+      setAttendanceCounts({
+        absences: Number(r[0]?.a ?? 0),
+        leaves: Number(r[0]?.l ?? 0),
+        sick: Number(r[0]?.s ?? 0),
+      });
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, attendancePopup]);
 
   // Restore list selection when returning from detail / payroll
   useEffect(() => {
@@ -416,19 +466,7 @@ export function PersonnelListPage() {
             <option value="">{t('personnel.allStatuses')}</option>
           </ToolbarSelect>
           <CommandSep />
-          {canEdit && (
-            <Button variant="primary" onClick={openCreateDialog}>
-              {t('personnel.newWorker')}
-            </Button>
-          )}
-          <Button
-            variant="secondary"
-            disabled={!selectedId}
-            onClick={() => selectedId && go({ page: 'personnel-detail', workerId: selectedId })}
-          >
-            {t('personnel.openFile')}
-          </Button>
-          <ToolbarMenu
+          <ToolbarMenu icon={Icons.print}
             label={t('personnel.printMenu')}
             items={personnelReportsForListPage().map((r) => ({
               id: r.kind,
@@ -436,6 +474,11 @@ export function PersonnelListPage() {
               onClick: () => openPersonnelReport(r.kind),
             }))}
           />
+          {canEdit && (
+            <Button icon={Icons.addWorker} variant="primary" onClick={openCreateDialog}>
+              {t('personnel.newWorker')}
+            </Button>
+          )}
         </CommandBar>
       }
     >
@@ -463,7 +506,7 @@ export function PersonnelListPage() {
                 key: 'name',
                 header: t('personnel.colName'),
                 cell: (r) => (
-                  <span>
+                  <span className="font-semibold">
                     {lang === 'ar'
                       ? `${r.last_name_ar ?? ''} ${r.first_name_ar ?? ''}`
                       : `${r.last_name_fr ?? r.last_name_ar ?? ''} ${r.first_name_fr ?? r.first_name_ar ?? ''}`}
@@ -488,7 +531,7 @@ export function PersonnelListPage() {
                 width: '72px',
                 stopRowClick: true,
                 cell: (r) => (
-                  <Button
+                  <Button icon={Icons.open}
                     variant="link"
                     onClick={() => go({ page: 'personnel-detail', workerId: r.id })}
                   >
@@ -505,10 +548,38 @@ export function PersonnelListPage() {
               <p className="text-admin-400">{t('personnel.selectHint')}</p>
             ) : (
               <>
-                <div className="mb-2 border-b border-desk pb-2 font-semibold text-navy">
-                  {selected.last_name_ar} {selected.first_name_ar}
-                  <div className="font-normal text-admin-500">
-                    {selected.last_name_fr} {selected.first_name_fr} · {selected.matricule}
+                <div className="mb-2 flex items-start justify-between gap-2 border-b border-desk pb-2">
+                  <div className="min-w-0 font-semibold text-navy">
+                    {selected.last_name_ar} {selected.first_name_ar}
+                    <div className="font-normal text-admin-500">
+                      {selected.last_name_fr} {selected.first_name_fr} · {selected.matricule}
+                    </div>
+                  </div>
+                  <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                    <Button icon={Icons.edit}
+                      variant="primary"
+                      onClick={() => go({ page: 'personnel-detail', workerId: selected.id })}
+                    >
+                      {t('personnel.editFile')}
+                    </Button>
+                    {hasRole('accountant', 'admin') && (
+                      <Button icon={Icons.payroll}
+                        variant="secondary"
+                        onClick={() => go({ page: 'payroll', workerId: selected.id })}
+                      >
+                        {t('personnel.goPayroll')}
+                      </Button>
+                    )}
+                    {canEdit && isWorkforceActive(selected.status_code) && (
+                      <Button icon={Icons.archive} variant="warning" onClick={() => openArchiveDialog(selected)}>
+                        {t('personnel.archive')}
+                      </Button>
+                    )}
+                    {canEdit && !isWorkforceActive(selected.status_code) && (
+                      <Button icon={Icons.restore} variant="successOutline" onClick={() => setRestoreId(selected.id)}>
+                        {t('personnel.restore')}
+                      </Button>
+                    )}
                   </div>
                 </div>
                 <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
@@ -537,36 +608,85 @@ export function PersonnelListPage() {
                       : t('personnel.paymentChannelNone')}
                   </dd>
                 </dl>
-                <div className="mt-auto flex flex-wrap gap-1.5 pt-3">
-                  <Button
-                    variant="primary"
-                    onClick={() => go({ page: 'personnel-detail', workerId: selected.id })}
-                  >
-                    {t('personnel.editFile')}
-                  </Button>
-                  {hasRole('accountant', 'admin') && (
-                    <Button
-                      variant="secondary"
-                      onClick={() => go({ page: 'payroll', workerId: selected.id })}
-                    >
-                      {t('personnel.goPayroll')}
-                    </Button>
-                  )}
-                  {canEdit && isWorkforceActive(selected.status_code) && (
-                    <Button variant="warning" onClick={() => openArchiveDialog(selected)}>
-                      {t('personnel.archive')}
-                    </Button>
-                  )}
-                  {canEdit && !isWorkforceActive(selected.status_code) && (
-                    <Button variant="successOutline" onClick={() => setRestoreId(selected.id)}>
-                      {t('personnel.restore')}
-                    </Button>
-                  )}
+                <div className="mt-3 divide-y divide-desk border-y border-desk">
+                  {(
+                    [
+                      { kind: 'absences', icon: Icons.absences, label: t('personnel.tabAbsences') },
+                      { kind: 'leaves', icon: Icons.leaves, label: t('personnel.tabLeaves') },
+                      { kind: 'sick', icon: Icons.sick, label: t('personnel.tabSick') },
+                    ] as const
+                  ).map((item) => {
+                    const ItemIcon = item.icon;
+                    return (
+                      <div key={item.kind} className="flex items-center gap-2 py-1.5">
+                        <ItemIcon className="h-4 w-4 shrink-0 text-navy" aria-hidden />
+                        <span className="font-semibold text-ink">{item.label}</span>
+                        <span className="rounded-sm border border-desk bg-desk-chrome px-1.5 font-mono text-ink-secondary">
+                          {attendanceCounts[item.kind]}
+                        </span>
+                        <div className="ms-auto flex gap-1">
+                          <Button
+                            icon={Icons.list}
+                            variant="ghost"
+                            title={t('personnel.viewList')}
+                            onClick={() => setAttendancePopup({ kind: item.kind, mode: 'list' })}
+                          >
+                            {t('personnel.viewList')}
+                          </Button>
+                          {canEdit && (
+                            <Button
+                              icon={Icons.add}
+                              variant="secondary"
+                              title={
+                                item.kind === 'absences'
+                                  ? t('personnel.quickAddAbsence')
+                                  : item.kind === 'leaves'
+                                    ? t('personnel.quickAddLeave')
+                                    : t('personnel.quickAddSick')
+                              }
+                              onClick={() => setAttendancePopup({ kind: item.kind, mode: 'add' })}
+                            >
+                              {t('common.add')}
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    );
+                  })}
+                </div>
+                <div className="mt-2.5 border-t border-desk pt-2.5">
+                  <div className="mb-1.5 text-[13px] font-medium text-admin-500">
+                    {t('personnel.printMenu')}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {personnelReportsForWorkerPage().map((r) => (
+                      <Button icon={Icons.print}
+                        key={r.kind}
+                        variant="secondary"
+                        onClick={() =>
+                          openPersonnelReport(r.kind, {
+                            initial: { workerId: selected.id },
+                            lockWorker: true,
+                          })
+                        }
+                      >
+                        {t(r.labelKey)}
+                      </Button>
+                    ))}
+                  </div>
                 </div>
               </>
             )}
           </div>
         }
+      />
+      <WorkerAttendanceDialog
+        open={attendancePopup !== null}
+        initialKind={attendancePopup?.kind ?? 'absences'}
+        initialMode={attendancePopup?.mode ?? 'add'}
+        worker={selected}
+        canEdit={canEdit}
+        onClose={() => setAttendancePopup(null)}
       />
       <Dialog
         open={createOpen}
@@ -574,16 +694,16 @@ export function PersonnelListPage() {
         onClose={() => setCreateOpen(false)}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setCreateOpen(false)}>
+            <Button icon={Icons.cancel} variant="secondary" onClick={() => setCreateOpen(false)}>
               {t('common.cancel')}
             </Button>
-            <Button variant="primary" onClick={() => void createWorker()}>
+            <Button icon={Icons.addWorker} variant="primary" onClick={() => void createWorker()}>
               {t('personnel.createWorker')}
             </Button>
           </>
         }
       >
-        <p className="mb-2 text-[11px] text-ink-muted">{t('personnel.createHelp')}</p>
+        <p className="mb-2 text-[13px] text-ink-muted">{t('personnel.createHelp')}</p>
         <div className="grid gap-2">
           <TextField
             label={t('personnel.matricule')}
@@ -629,10 +749,10 @@ export function PersonnelListPage() {
         onClose={() => setArchiveTarget(null)}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setArchiveTarget(null)}>
+            <Button icon={Icons.cancel} variant="secondary" onClick={() => setArchiveTarget(null)}>
               {t('common.cancel')}
             </Button>
-            <Button
+            <Button icon={Icons.archive}
               variant="danger"
               disabled={!archiveSepDate}
               onClick={() => void confirmArchive()}
@@ -642,7 +762,7 @@ export function PersonnelListPage() {
           </>
         }
       >
-        <p className="mb-2 text-[11px] text-ink-muted">{t('personnel.archiveHelp')}</p>
+        <p className="mb-2 text-[13px] text-ink-muted">{t('personnel.archiveHelp')}</p>
         <Select
           label={t('personnel.careerState')}
           value={archiveCareer}
@@ -676,8 +796,9 @@ export function PersonnelListPage() {
 
 export function PersonnelDetailPage() {
   const { t, i18n } = useTranslation();
-  const { nav, go, hasRole } = useAuth();
+  const { user, nav, go, hasRole } = useAuth();
   const canEdit = useCanEditPersonnel();
+  const canConfirmPay = hasRole('admin', 'accountant');
   const { openPersonnelReport, setPersonnelPagePrefill, personnelReports } =
     usePayrollReport();
   const workerPrintReports = useMemo(
@@ -705,6 +826,9 @@ export function PersonnelDetailPage() {
   const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
   const [confirmDep, setConfirmDep] = useState<string | null>(null);
   const [confirmCareer, setConfirmCareer] = useState<string | null>(null);
+  const [payApplyDialog, setPayApplyDialog] = useState<PendingPayChange | null>(null);
+  const [payApplyBusy, setPayApplyBusy] = useState(false);
+  const [pendingTick, setPendingTick] = useState(0);
   const [phoneError, setPhoneError] = useState<string | null>(null);
   const [archiveOpen, setArchiveOpen] = useState(false);
   const [archiveCareer, setArchiveCareer] = useState('démissioné');
@@ -739,6 +863,7 @@ export function PersonnelDetailPage() {
   function openReport(kind: PersonnelReportKind) {
     openPersonnelReport(kind, {
       initial: id ? { workerId: id } : undefined,
+      lockWorker: !!id,
     });
   }
 
@@ -791,7 +916,7 @@ export function PersonnelDetailPage() {
       await queryAll<AbsenceRow>(
         `SELECT id, type_code, date_from, date_to, days, reason, year, month
          FROM employee_absences WHERE employee_id=? AND is_deleted=0
-         ORDER BY date_from DESC`,
+         ORDER BY year DESC, month DESC, date_from DESC, created_at DESC`,
         [id],
       ),
     );
@@ -800,7 +925,7 @@ export function PersonnelDetailPage() {
         `SELECT id, leave_type, nature, interim, date_from, date_to,
                 days_taken, days_remaining, total_days, debt_years, address_abroad, leave_year
          FROM employee_leaves WHERE employee_id=? AND is_deleted=0
-         ORDER BY date_from DESC`,
+         ORDER BY leave_year DESC, date_from DESC, created_at DESC`,
         [id],
       ),
     );
@@ -808,7 +933,7 @@ export function PersonnelDetailPage() {
       await queryAll<SickRow>(
         `SELECT id, date_from, date_to, days, nature, code, details, year, month
          FROM employee_sick_leaves WHERE employee_id=? AND is_deleted=0
-         ORDER BY date_from DESC`,
+         ORDER BY year DESC, month DESC, date_from DESC, created_at DESC`,
         [id],
       ),
     );
@@ -970,6 +1095,31 @@ export function PersonnelDetailPage() {
           : t('personnel.saved'),
       warnSpouse || warnPay ? 'error' : 'ok',
     );
+    await promptPayApplyIfNeeded();
+  }
+
+  /** Admin / accountant: ask whether to apply pay-affecting edits now or keep pending. RH never sees this. */
+  async function promptPayApplyIfNeeded() {
+    setPendingTick((n) => n + 1);
+    if (!canConfirmPay || !id) return;
+    const lang: 'ar' | 'fr' = i18n.language?.startsWith('fr') ? 'fr' : 'ar';
+    const list = await loadPendingPayChanges(lang, [id]);
+    if (list[0]) setPayApplyDialog(list[0]);
+  }
+
+  async function confirmPayApplyNow() {
+    if (!payApplyDialog || !user) return;
+    setPayApplyBusy(true);
+    try {
+      await confirmPayChanges([payApplyDialog.employeeId], user.username);
+      setPayApplyDialog(null);
+      setPendingTick((n) => n + 1);
+      flash(t('payPending.appliedNow'));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setPayApplyBusy(false);
+    }
   }
 
   function openArchiveFromDetail() {
@@ -1011,20 +1161,31 @@ export function PersonnelDetailPage() {
     flash(t('personnel.restoreDone'));
   }
 
-  async function addCareer() {
+  function addCareer() {
     if (!id || !canEdit) return;
-    const now = new Date().toISOString();
-    await runSql(
-      `INSERT INTO employee_career (
-        id, employee_id, category_no, echelon, effective_from, created_at, updated_at, is_deleted, is_synced
-      ) VALUES (?, ?, ?, ?, date('now'), ?, ?, 0, 0)`,
-      [crypto.randomUUID(), id, 1, 1, now, now],
-    );
-    await reloadExtras();
+    const scale = scaleFor(1);
+    const draft: CareerRow = {
+      id: crypto.randomUUID(),
+      grade_id: null,
+      category_no: 1,
+      echelon: 1,
+      section: null,
+      base_index: scale?.base_index ?? null,
+      echelon_index: echelonPointsFromScale(scale, 1),
+      poste_superieur_index: null,
+      effective_from: new Date().toISOString().slice(0, 10),
+      effective_to: null,
+      _isNew: true,
+    };
+    setCareer((prev) => [draft, ...prev]);
+  }
+
+  function discardCareer(careerId: string) {
+    setCareer((prev) => prev.filter((c) => c.id !== careerId));
   }
 
   async function saveCareer(row: CareerRow) {
-    if (!canEdit) return;
+    if (!canEdit || !id) return;
     if (row.category_no == null || row.echelon == null || !isNonEmpty(row.effective_from)) {
       flash(t('personnel.validationCareer'), 'error');
       return;
@@ -1037,25 +1198,52 @@ export function PersonnelDetailPage() {
       flash(t('personnel.validationCareerDates'), 'error');
       return;
     }
-    await runSql(
-      `UPDATE employee_career SET grade_id=?, category_no=?, echelon=?, section=?, base_index=?, echelon_index=?,
-        poste_superieur_index=?, effective_from=?, effective_to=?, updated_at=?, is_synced=0 WHERE id=?`,
-      [
-        row.grade_id,
-        row.category_no,
-        row.echelon,
-        row.section,
-        row.base_index,
-        row.echelon_index,
-        row.poste_superieur_index,
-        row.effective_from,
-        row.effective_to,
-        new Date().toISOString(),
-        row.id,
-      ],
-    );
+    const now = new Date().toISOString();
+    if (row._isNew) {
+      await runSql(
+        `INSERT INTO employee_career (
+          id, employee_id, grade_id, category_no, echelon, section, base_index, echelon_index,
+          poste_superieur_index, effective_from, effective_to, created_at, updated_at, is_deleted, is_synced
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+        [
+          row.id,
+          id,
+          row.grade_id,
+          row.category_no,
+          row.echelon,
+          row.section,
+          row.base_index,
+          row.echelon_index,
+          row.poste_superieur_index,
+          row.effective_from,
+          row.effective_to,
+          now,
+          now,
+        ],
+      );
+      patchCareer(row.id, { _isNew: false });
+    } else {
+      await runSql(
+        `UPDATE employee_career SET grade_id=?, category_no=?, echelon=?, section=?, base_index=?, echelon_index=?,
+          poste_superieur_index=?, effective_from=?, effective_to=?, updated_at=?, is_synced=0 WHERE id=?`,
+        [
+          row.grade_id,
+          row.category_no,
+          row.echelon,
+          row.section,
+          row.base_index,
+          row.echelon_index,
+          row.poste_superieur_index,
+          row.effective_from,
+          row.effective_to,
+          now,
+          row.id,
+        ],
+      );
+    }
     scheduleAfterMutation('employee_career', row.id);
     flash(t('personnel.careerSaved'));
+    await promptPayApplyIfNeeded();
   }
 
   async function softDeleteCareer(careerId: string) {
@@ -1074,6 +1262,7 @@ export function PersonnelDetailPage() {
   async function clearCareerPoste(row: CareerRow) {
     if (!canEdit) return;
     patchCareer(row.id, { poste_superieur_index: null });
+    if (row._isNew) return;
     const now = new Date().toISOString();
     await runSql(
       `UPDATE employee_career SET poste_superieur_index=NULL, updated_at=?, is_synced=0 WHERE id=?`,
@@ -1081,6 +1270,7 @@ export function PersonnelDetailPage() {
     );
     scheduleAfterMutation('employee_career', row.id);
     flash(t('personnel.careerSaved'));
+    await promptPayApplyIfNeeded();
   }
 
   function patchCareer(id: string, patch: Partial<CareerRow>) {
@@ -1144,6 +1334,7 @@ export function PersonnelDetailPage() {
     if (!canEdit) return;
     const points = !posteId ? null : (postes.find((p) => p.id === posteId)?.points ?? null);
     patchCareer(rowId, { poste_superieur_index: points });
+    if (career.find((c) => c.id === rowId)?._isNew) return;
     const now = new Date().toISOString();
     await runSql(
       `UPDATE employee_career SET poste_superieur_index=?, updated_at=?, is_synced=0 WHERE id=?`,
@@ -1151,10 +1342,12 @@ export function PersonnelDetailPage() {
     );
     scheduleAfterMutation('employee_career', rowId);
     flash(t('personnel.careerSaved'));
+    await promptPayApplyIfNeeded();
   }
 
-  async function syncFamilyCountsFromDeps(list: DepRow[] = deps) {
+  async function syncFamilyCountsFromDeps(all: DepRow[] = deps) {
     if (!id || !worker) return;
+    const list = all.filter((d) => !d._isNew);
     const children = list.filter((d) => (d.relation_type ?? 'child') === 'child');
     const spouses = list.filter((d) => d.relation_type === 'spouse');
     const birthDates = children.map((d) => d.birth_date);
@@ -1186,9 +1379,10 @@ export function PersonnelDetailPage() {
       children_over_10: over10,
       spouse_unemployed: spouseUnemployed,
     });
+    await promptPayApplyIfNeeded();
   }
 
-  async function addDependent(kind: 'spouse' | 'child') {
+  function addDependent(kind: 'spouse' | 'child') {
     if (!id || !canEdit) return;
     if (kind === 'spouse') {
       const existing = deps.find((d) => d.relation_type === 'spouse');
@@ -1197,41 +1391,69 @@ export function PersonnelDetailPage() {
         return;
       }
     }
-    const now = new Date().toISOString();
-    await runSql(
-      `INSERT INTO employee_dependents (
-        id, employee_id, full_name, birth_date, gender, in_school, relation_type, is_unemployed,
-        created_at, updated_at, is_deleted, is_synced
-      ) VALUES (?, ?, ?, ?, ?, 0, ?, 0, ?, ?, 0, 0)`,
-      [crypto.randomUUID(), id, '', null, null, kind, now, now],
-    );
-    await reloadExtras();
+    const draft: DepRow = {
+      id: crypto.randomUUID(),
+      full_name: '',
+      birth_date: null,
+      gender: null,
+      in_school: 0,
+      relation_type: kind,
+      is_unemployed: 0,
+      _isNew: true,
+    };
+    setDeps((prev) => (kind === 'spouse' ? [draft, ...prev] : [...prev, draft]));
+  }
+
+  function discardDep(depId: string) {
+    setDeps((prev) => prev.filter((d) => d.id !== depId));
   }
 
   async function saveDep(row: DepRow) {
-    if (!canEdit) return;
+    if (!canEdit || !id) return;
     if (!isNonEmpty(row.full_name)) {
       flash(t('personnel.validationRequired'), 'error');
       return;
     }
-    await runSql(
-      `UPDATE employee_dependents SET full_name=?, birth_date=?, gender=?, in_school=?,
-        relation_type=?, is_unemployed=?, updated_at=?
-       WHERE id=?`,
-      [
-        row.full_name,
-        row.birth_date,
-        row.gender,
-        row.in_school ?? 0,
-        row.relation_type ?? 'child',
-        row.is_unemployed ?? 0,
-        new Date().toISOString(),
-        row.id,
-      ],
-    );
-    const next = deps.map((d) => (d.id === row.id ? row : d));
+    const now = new Date().toISOString();
+    if (row._isNew) {
+      await runSql(
+        `INSERT INTO employee_dependents (
+          id, employee_id, full_name, birth_date, gender, in_school, relation_type, is_unemployed,
+          created_at, updated_at, is_deleted, is_synced
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+        [
+          row.id,
+          id,
+          row.full_name,
+          row.birth_date,
+          row.gender,
+          row.in_school ?? 0,
+          row.relation_type ?? 'child',
+          row.is_unemployed ?? 0,
+          now,
+          now,
+        ],
+      );
+    } else {
+      await runSql(
+        `UPDATE employee_dependents SET full_name=?, birth_date=?, gender=?, in_school=?,
+          relation_type=?, is_unemployed=?, updated_at=?
+         WHERE id=?`,
+        [
+          row.full_name,
+          row.birth_date,
+          row.gender,
+          row.in_school ?? 0,
+          row.relation_type ?? 'child',
+          row.is_unemployed ?? 0,
+          now,
+          row.id,
+        ],
+      );
+    }
+    const next = deps.map((d) => (d.id === row.id ? { ...row, _isNew: false } : d));
     setDeps(next);
-    await syncFamilyCountsFromDeps(next);
+    await syncFamilyCountsFromDeps(next.filter((d) => !d._isNew));
     flash(t('personnel.depSaved'));
   }
 
@@ -1326,25 +1548,26 @@ export function PersonnelDetailPage() {
     return next;
   }
 
-  async function addAbsence() {
+  function addAbsence() {
     if (!canEdit || !id) return;
     const now = new Date();
-    const iso = now.toISOString();
-    const y = now.getFullYear();
-    const m = now.getMonth() + 1;
-    const rowId = crypto.randomUUID();
-    await runSql(
-      `INSERT INTO employee_absences (
-         id, employee_id, type_code, date_from, date_to, days, reason, year, month,
-         created_at, updated_at, is_deleted, is_synced
-       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,0)`,
-      [rowId, id, '', iso.slice(0, 10), iso.slice(0, 10), 1, '', y, m, iso, iso],
-    );
-    await reloadExtras();
+    const d = now.toISOString().slice(0, 10);
+    const draft: AbsenceRow = {
+      id: crypto.randomUUID(),
+      type_code: '',
+      date_from: d,
+      date_to: d,
+      days: 1,
+      reason: '',
+      year: now.getFullYear(),
+      month: now.getMonth() + 1,
+      _isNew: true,
+    };
+    setAbsences((prev) => [draft, ...prev]);
   }
 
   async function saveAbsence(row: AbsenceRow) {
-    if (!canEdit) return;
+    if (!canEdit || !id) return;
     if (!row.date_from || !row.date_to) {
       flash(t('personnel.absenceNeedDates'), 'error');
       return;
@@ -1357,27 +1580,42 @@ export function PersonnelDetailPage() {
     const ym = yearMonthFromDate(row.date_from);
     const y = row.year ?? ym.year;
     const m = row.month ?? ym.month;
-    await runSql(
-      `UPDATE employee_absences SET type_code=?, date_from=?, date_to=?, days=?, reason=?,
-        year=?, month=?, updated_at=? WHERE id=?`,
-      [
-        row.type_code,
-        row.date_from,
-        row.date_to,
-        days,
-        row.reason,
-        y,
-        m,
-        new Date().toISOString(),
-        row.id,
-      ],
-    );
+    const iso = new Date().toISOString();
+    if (row._isNew) {
+      await runSql(
+        `INSERT INTO employee_absences (
+           id, employee_id, type_code, date_from, date_to, days, reason, year, month,
+           created_at, updated_at, is_deleted, is_synced
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,0)`,
+        [row.id, id, row.type_code ?? '', row.date_from, row.date_to, days, row.reason ?? '', y, m, iso, iso],
+      );
+    } else {
+      await runSql(
+        `UPDATE employee_absences SET type_code=?, date_from=?, date_to=?, days=?, reason=?,
+          year=?, month=?, updated_at=? WHERE id=?`,
+        [
+          row.type_code,
+          row.date_from,
+          row.date_to,
+          days,
+          row.reason,
+          y,
+          m,
+          iso,
+          row.id,
+        ],
+      );
+    }
     await reloadExtras();
     flash(t('personnel.saved'));
   }
 
   async function softDeleteAbsence(absenceId: string) {
     if (!canEdit) return;
+    if (absences.find((x) => x.id === absenceId)?._isNew) {
+      setAbsences((prev) => prev.filter((x) => x.id !== absenceId));
+      return;
+    }
     await runSql(`UPDATE employee_absences SET is_deleted=1, updated_at=? WHERE id=?`, [
       new Date().toISOString(),
       absenceId,
@@ -1385,43 +1623,32 @@ export function PersonnelDetailPage() {
     await reloadExtras();
   }
 
-  async function addLeave() {
+  function addLeave() {
     if (!canEdit || !id) return;
     const now = new Date();
-    const iso = now.toISOString();
-    const y = now.getFullYear();
+    const d = now.toISOString().slice(0, 10);
     const prev = leaves[0];
     const remaining = prev?.days_remaining ?? 30;
-    const rowId = crypto.randomUUID();
-    await runSql(
-      `INSERT INTO employee_leaves (
-         id, employee_id, leave_type, nature, interim, date_from, date_to,
-         days_taken, days_remaining, total_days, debt_years, address_abroad, leave_year,
-         created_at, updated_at, is_deleted, is_synced
-       ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0)`,
-      [
-        rowId,
-        id,
-        'سنوية',
-        'داخل الوطن',
-        '',
-        iso.slice(0, 10),
-        iso.slice(0, 10),
-        0,
-        remaining,
-        remaining,
-        0,
-        '',
-        y,
-        iso,
-        iso,
-      ],
-    );
-    await reloadExtras();
+    const draft: LeaveRow = {
+      id: crypto.randomUUID(),
+      leave_type: 'سنوية',
+      nature: 'داخل الوطن',
+      interim: '',
+      date_from: d,
+      date_to: d,
+      days_taken: 0,
+      days_remaining: remaining,
+      total_days: remaining,
+      debt_years: 0,
+      address_abroad: '',
+      leave_year: now.getFullYear(),
+      _isNew: true,
+    };
+    setLeaves((prevList) => [draft, ...prevList]);
   }
 
   async function saveLeave(row: LeaveRow) {
-    if (!canEdit) return;
+    if (!canEdit || !id) return;
     if (!row.date_from || !row.date_to) {
       flash(t('personnel.leaveNeedDates'), 'error');
       return;
@@ -1442,32 +1669,64 @@ export function PersonnelDetailPage() {
     }
     const remaining =
       row.days_remaining != null ? Number(row.days_remaining) : Math.max(0, total - taken);
-    await runSql(
-      `UPDATE employee_leaves SET leave_type=?, nature=?, interim=?, date_from=?, date_to=?,
-        days_taken=?, days_remaining=?, total_days=?, debt_years=?, address_abroad=?,
-        leave_year=?, updated_at=? WHERE id=?`,
-      [
-        row.leave_type,
-        row.nature,
-        row.interim,
-        row.date_from,
-        row.date_to,
-        taken,
-        remaining,
-        total,
-        row.debt_years ?? 0,
-        row.address_abroad,
-        row.leave_year,
-        new Date().toISOString(),
-        row.id,
-      ],
-    );
+    const iso = new Date().toISOString();
+    if (row._isNew) {
+      await runSql(
+        `INSERT INTO employee_leaves (
+           id, employee_id, leave_type, nature, interim, date_from, date_to,
+           days_taken, days_remaining, total_days, debt_years, address_abroad, leave_year,
+           created_at, updated_at, is_deleted, is_synced
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0)`,
+        [
+          row.id,
+          id,
+          row.leave_type ?? 'سنوية',
+          row.nature ?? 'داخل الوطن',
+          row.interim ?? '',
+          row.date_from,
+          row.date_to,
+          taken,
+          remaining,
+          total,
+          row.debt_years ?? 0,
+          row.address_abroad ?? '',
+          row.leave_year,
+          iso,
+          iso,
+        ],
+      );
+    } else {
+      await runSql(
+        `UPDATE employee_leaves SET leave_type=?, nature=?, interim=?, date_from=?, date_to=?,
+          days_taken=?, days_remaining=?, total_days=?, debt_years=?, address_abroad=?,
+          leave_year=?, updated_at=? WHERE id=?`,
+        [
+          row.leave_type,
+          row.nature,
+          row.interim,
+          row.date_from,
+          row.date_to,
+          taken,
+          remaining,
+          total,
+          row.debt_years ?? 0,
+          row.address_abroad,
+          row.leave_year,
+          iso,
+          row.id,
+        ],
+      );
+    }
     await reloadExtras();
     flash(t('personnel.saved'));
   }
 
   async function softDeleteLeave(leaveId: string) {
     if (!canEdit) return;
+    if (leaves.find((x) => x.id === leaveId)?._isNew) {
+      setLeaves((prev) => prev.filter((x) => x.id !== leaveId));
+      return;
+    }
     await runSql(`UPDATE employee_leaves SET is_deleted=1, updated_at=? WHERE id=?`, [
       new Date().toISOString(),
       leaveId,
@@ -1475,25 +1734,27 @@ export function PersonnelDetailPage() {
     await reloadExtras();
   }
 
-  async function addSick() {
+  function addSick() {
     if (!canEdit || !id) return;
     const now = new Date();
-    const iso = now.toISOString();
-    const y = now.getFullYear();
-    const m = now.getMonth() + 1;
-    const rowId = crypto.randomUUID();
-    await runSql(
-      `INSERT INTO employee_sick_leaves (
-         id, employee_id, date_from, date_to, days, nature, code, details, year, month,
-         is_closed, created_at, updated_at, is_deleted, is_synced
-       ) VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,0,0)`,
-      [rowId, id, iso.slice(0, 10), iso.slice(0, 10), 1, '', '', '', y, m, iso, iso],
-    );
-    await reloadExtras();
+    const d = now.toISOString().slice(0, 10);
+    const draft: SickRow = {
+      id: crypto.randomUUID(),
+      date_from: d,
+      date_to: d,
+      days: 1,
+      nature: '',
+      code: '',
+      details: '',
+      year: now.getFullYear(),
+      month: now.getMonth() + 1,
+      _isNew: true,
+    };
+    setSickLeaves((prev) => [draft, ...prev]);
   }
 
   async function saveSick(row: SickRow) {
-    if (!canEdit) return;
+    if (!canEdit || !id) return;
     if (!row.date_from || !row.date_to) {
       flash(t('personnel.sickNeedDates'), 'error');
       return;
@@ -1506,28 +1767,56 @@ export function PersonnelDetailPage() {
     const ym = yearMonthFromDate(row.date_from);
     const y = row.year ?? ym.year;
     const m = row.month ?? ym.month;
-    await runSql(
-      `UPDATE employee_sick_leaves SET date_from=?, date_to=?, days=?, nature=?, code=?, details=?,
-        year=?, month=?, updated_at=? WHERE id=?`,
-      [
-        row.date_from,
-        row.date_to,
-        days,
-        row.nature,
-        row.code,
-        row.details,
-        y,
-        m,
-        new Date().toISOString(),
-        row.id,
-      ],
-    );
+    const iso = new Date().toISOString();
+    if (row._isNew) {
+      await runSql(
+        `INSERT INTO employee_sick_leaves (
+           id, employee_id, date_from, date_to, days, nature, code, details, year, month,
+           is_closed, created_at, updated_at, is_deleted, is_synced
+         ) VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,0,0)`,
+        [
+          row.id,
+          id,
+          row.date_from,
+          row.date_to,
+          days,
+          row.nature ?? '',
+          row.code ?? '',
+          row.details ?? '',
+          y,
+          m,
+          iso,
+          iso,
+        ],
+      );
+    } else {
+      await runSql(
+        `UPDATE employee_sick_leaves SET date_from=?, date_to=?, days=?, nature=?, code=?, details=?,
+          year=?, month=?, updated_at=? WHERE id=?`,
+        [
+          row.date_from,
+          row.date_to,
+          days,
+          row.nature,
+          row.code,
+          row.details,
+          y,
+          m,
+          iso,
+          row.id,
+        ],
+      );
+    }
     await reloadExtras();
     flash(t('personnel.saved'));
   }
 
   async function softDeleteSick(sickId: string) {
     if (!canEdit) return;
+    if (sickLeaves.find((x) => x.id === sickId)?._isNew) {
+      setSickLeaves((prev) => prev.filter((x) => x.id !== sickId));
+      return;
+    }
     await runSql(`UPDATE employee_sick_leaves SET is_deleted=1, updated_at=? WHERE id=?`, [
       new Date().toISOString(),
       sickId,
@@ -1543,7 +1832,7 @@ export function PersonnelDetailPage() {
     return (
       <PageFrame title={t('personnel.title')}>
         <div className="p-3">
-          <Button onClick={() => go({ page: 'personnel' })}>{t('personnel.backList')}</Button>
+          <Button icon={Icons.back} onClick={() => go({ page: 'personnel' })}>{t('personnel.backList')}</Button>
         </div>
       </PageFrame>
     );
@@ -1555,16 +1844,16 @@ export function PersonnelDetailPage() {
       subtitle={worker?.matricule ?? id}
       command={
         <CommandBar>
-          <Button variant="ghost" onClick={() => go({ page: 'personnel' })}>
+          <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'personnel' })}>
             {t('personnel.backList')}
           </Button>
           <CommandSep />
           {tab === 'identity' && canEdit && (
             <>
-              <Button variant="primary" onClick={() => void saveIdentity()}>
+              <Button icon={Icons.save} variant="primary" onClick={() => void saveIdentity()}>
                 {t('common.save')}
               </Button>
-              <Button
+              <Button icon={Icons.discard}
                 variant="secondary"
                 onClick={() => {
                   void reloadWorker();
@@ -1575,12 +1864,12 @@ export function PersonnelDetailPage() {
               </Button>
               <CommandSep />
               {worker && isWorkforceActive(worker.status_code) && (
-                <Button variant="warning" onClick={openArchiveFromDetail}>
+                <Button icon={Icons.archive} variant="warning" onClick={openArchiveFromDetail}>
                   {t('personnel.archive')}
                 </Button>
               )}
               {worker && !isWorkforceActive(worker.status_code) && (
-                <Button variant="successOutline" onClick={() => setRestoreOpen(true)}>
+                <Button icon={Icons.restore} variant="successOutline" onClick={() => setRestoreOpen(true)}>
                   {t('personnel.restore')}
                 </Button>
               )}
@@ -1588,7 +1877,7 @@ export function PersonnelDetailPage() {
             </>
           )}
           {hasRole('accountant', 'admin') && id && (
-            <Button
+            <Button icon={Icons.payroll}
               variant="secondary"
               onClick={() => go({ page: 'payroll', workerId: id })}
             >
@@ -1597,7 +1886,8 @@ export function PersonnelDetailPage() {
           )}
           {id && (
             <ToolbarMenu
-              label={`${t('common.print')} ▾`}
+              icon={Icons.print}
+              label={t('common.print')}
               items={workerPrintReports.map((r) => ({
                 id: r.kind,
                 label: t(r.labelKey),
@@ -1609,6 +1899,22 @@ export function PersonnelDetailPage() {
         </CommandBar>
       }
     >
+      <WorkerPendingNotice
+        employeeId={id}
+        refreshKey={[
+          pendingTick,
+          JSON.stringify(career),
+          deps.length,
+          worker?.children_count,
+          worker?.children_over_10,
+          worker?.spouse_unemployed,
+          worker?.marital_status,
+          worker?.filiere_code,
+          worker?.employment_type,
+          worker?.payment_method_id,
+          worker?.bank_account_enc,
+        ].join('|')}
+      />
       <TabStrip
         value={tab}
         onChange={setTab}
@@ -1687,7 +1993,7 @@ export function PersonnelDetailPage() {
                 onChange={(e) => setWorker({ ...worker, f_v_chahid: e.target.value })}
               />
               {/* Administrative dossier flag from legacy import; not used in payroll calc. */}
-              <p className="sm:col-span-2 -mt-1 text-[11px] text-ink-muted">{t('personnel.fvChahidHelp')}</p>
+              <p className="sm:col-span-2 -mt-1 text-[13px] text-ink-muted">{t('personnel.fvChahidHelp')}</p>
             </IdentitySection>
 
             <IdentitySection title={t('personnel.sectionStatus')}>
@@ -1743,8 +2049,8 @@ export function PersonnelDetailPage() {
                 <option value="Mort">{t('personnel.exitMort')}</option>
                 <option value="Revocation">{t('personnel.exitRevocation')}</option>
               </Select>
-              <p className="sm:col-span-2 text-[11px] text-ink-muted">{t('personnel.careerStateHint')}</p>
-              <div className="sm:col-span-2 rounded-sm border border-desk bg-desk-chrome px-2 py-1.5 text-[11px]">
+              <p className="sm:col-span-2 text-[13px] text-ink-muted">{t('personnel.careerStateHint')}</p>
+              <div className="sm:col-span-2 rounded-sm border border-desk bg-desk-chrome px-2 py-1.5 text-[13px]">
                 <strong>{t('personnel.workforceFilter')}: </strong>
                 {isWorkforceActive(worker.status_code)
                   ? t('personnel.active')
@@ -1811,7 +2117,7 @@ export function PersonnelDetailPage() {
                 value={bankAccount}
                 onChange={(e) => setBankAccount(e.target.value)}
               />
-              <div className="sm:col-span-2 rounded-sm border border-desk bg-desk-chrome px-2 py-1.5 text-[11px]">
+              <div className="sm:col-span-2 rounded-sm border border-desk bg-desk-chrome px-2 py-1.5 text-[13px]">
                 <strong>{t('personnel.paymentChannel')}: </strong>
                 {paymentChannelHint ?? t('personnel.paymentChannelNone')}
                 {selectedBank?.pm_code ? (
@@ -1824,7 +2130,7 @@ export function PersonnelDetailPage() {
                   </span>
                 ) : null}
               </div>
-              <p className="sm:col-span-2 -mt-1 text-[11px] text-ink-muted">{t('personnel.paymentHelp')}</p>
+              <p className="sm:col-span-2 -mt-1 text-[13px] text-ink-muted">{t('personnel.paymentHelp')}</p>
             </IdentitySection>
 
             <IdentitySection title={t('personnel.sectionFamily')}>
@@ -1877,7 +2183,7 @@ export function PersonnelDetailPage() {
                   setWorker({ ...worker, children_over_10: Number(e.target.value) })
                 }
               />
-              <p className="sm:col-span-2 rounded-sm border border-desk bg-admin-50 px-2 py-1.5 text-[11px] text-admin-600">
+              <p className="sm:col-span-2 rounded-sm border border-desk bg-admin-50 px-2 py-1.5 text-[13px] text-admin-600">
                 {t('personnel.familyPayHelp')}
               </p>
             </IdentitySection>
@@ -1909,7 +2215,7 @@ export function PersonnelDetailPage() {
                 value={worker.cnas_number ?? ''}
                 onChange={(e) => setWorker({ ...worker, cnas_number: e.target.value })}
               />
-              <p className="sm:col-span-2 -mt-1 text-[11px] text-ink-muted">{t('personnel.ninHelp')}</p>
+              <p className="sm:col-span-2 -mt-1 text-[13px] text-ink-muted">{t('personnel.ninHelp')}</p>
               <TextField
                 label={t('personnel.mutuelleNumber')}
                 disabled={!canEdit}
@@ -1954,11 +2260,11 @@ export function PersonnelDetailPage() {
         )}
         {tab === 'career' && (
           <div className="space-y-2">
-            <p className="rounded-sm border border-desk bg-admin-50 px-2 py-1.5 text-[11px] text-admin-600">
+            <p className="rounded-sm border border-desk bg-admin-50 px-2 py-1.5 text-[13px] text-admin-600">
               {t('personnel.careerHelp')}
             </p>
             {canEdit && (
-              <Button variant="primary" onClick={() => void addCareer()}>
+              <Button icon={Icons.add} variant="primary" onClick={() => void addCareer()}>
                 {t('personnel.addCareer')}
               </Button>
             )}
@@ -2084,7 +2390,7 @@ export function PersonnelDetailPage() {
                   c.poste_superieur_index != null &&
                   c.poste_superieur_index !== 0 && (
                     <div className="flex items-end">
-                      <Button variant="secondary" onClick={() => void clearCareerPoste(c)}>
+                      <Button icon={Icons.clear} variant="secondary" onClick={() => void clearCareerPoste(c)}>
                         {t('personnel.careerClearPoste')}
                       </Button>
                     </div>
@@ -2116,10 +2422,13 @@ export function PersonnelDetailPage() {
                 />
                 {canEdit && (
                   <div className="flex items-end justify-end gap-1.5 sm:col-span-3">
-                    <Button variant="secondary" onClick={() => void saveCareer(c)}>
-                      {t('personnel.saveCareer')}
+                    <Button icon={Icons.save} variant={c._isNew ? 'primary' : 'secondary'} onClick={() => void saveCareer(c)}>
+                      {c._isNew ? t('common.save') : t('common.edit')}
                     </Button>
-                    <Button variant="danger" onClick={() => setConfirmCareer(c.id)}>
+                    <Button icon={Icons.delete}
+                      variant="danger"
+                      onClick={() => (c._isNew ? discardCareer(c.id) : setConfirmCareer(c.id))}
+                    >
                       {t('personnel.deleteCareer')}
                     </Button>
                   </div>
@@ -2132,20 +2441,20 @@ export function PersonnelDetailPage() {
         )}
         {tab === 'dependents' && (
           <div className="space-y-3">
-            <p className="rounded-sm border border-desk bg-admin-50 px-2 py-1.5 text-[11px] text-admin-600">
+            <p className="rounded-sm border border-desk bg-admin-50 px-2 py-1.5 text-[13px] text-admin-600">
               {t('personnel.familyHelp')}
             </p>
 
             <section className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-[11px] font-semibold text-navy">{t('personnel.sectionSpouse')}</h3>
+                <h3 className="text-[13px] font-semibold text-navy">{t('personnel.sectionSpouse')}</h3>
                 {canEdit && isMarried && (
-                  <Button variant="secondary" onClick={() => void addDependent('spouse')}>
+                  <Button icon={Icons.add} variant="secondary" onClick={() => void addDependent('spouse')}>
                     {t('personnel.addSpouse')}
                   </Button>
                 )}
                 {!isMarried && (
-                  <span className="text-[11px] text-ink-muted">{t('personnel.spouseOnlyIfMarried')}</span>
+                  <span className="text-[13px] text-ink-muted">{t('personnel.spouseOnlyIfMarried')}</span>
                 )}
               </div>
               {spouseDeps.map((d) => (
@@ -2200,10 +2509,10 @@ export function PersonnelDetailPage() {
                   />
                   {canEdit && (
                     <div className="flex items-end justify-end gap-1.5 sm:col-span-2">
-                      <Button variant="secondary" onClick={() => void saveDep(d)}>
-                        {t('common.save')}
+                      <Button icon={Icons.save} variant={d._isNew ? 'primary' : 'secondary'} onClick={() => void saveDep(d)}>
+                        {d._isNew ? t('common.save') : t('common.edit')}
                       </Button>
-                      <Button variant="danger" onClick={() => setConfirmDep(d.id)}>
+                      <Button icon={Icons.delete} variant="danger" onClick={() => (d._isNew ? discardDep(d.id) : setConfirmDep(d.id))}>
                         {t('common.delete')}
                       </Button>
                     </div>
@@ -2217,9 +2526,9 @@ export function PersonnelDetailPage() {
 
             <section className="space-y-2">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-[11px] font-semibold text-navy">{t('personnel.sectionChildren')}</h3>
+                <h3 className="text-[13px] font-semibold text-navy">{t('personnel.sectionChildren')}</h3>
                 {canEdit && (
-                  <Button variant="primary" onClick={() => void addDependent('child')}>
+                  <Button icon={Icons.add} variant="primary" onClick={() => void addDependent('child')}>
                     {t('personnel.addChild')}
                   </Button>
                 )}
@@ -2276,10 +2585,10 @@ export function PersonnelDetailPage() {
                   />
                   {canEdit && (
                     <div className="flex items-end justify-end gap-1.5 sm:col-span-2">
-                      <Button variant="secondary" onClick={() => void saveDep(d)}>
-                        {t('common.save')}
+                      <Button icon={Icons.save} variant={d._isNew ? 'primary' : 'secondary'} onClick={() => void saveDep(d)}>
+                        {d._isNew ? t('common.save') : t('common.edit')}
                       </Button>
-                      <Button variant="danger" onClick={() => setConfirmDep(d.id)}>
+                      <Button icon={Icons.delete} variant="danger" onClick={() => (d._isNew ? discardDep(d.id) : setConfirmDep(d.id))}>
                         {t('common.delete')}
                       </Button>
                     </div>
@@ -2295,15 +2604,15 @@ export function PersonnelDetailPage() {
         {tab === 'absences' && (
           <div className="space-y-2">
             {canEdit && (
-              <Button variant="primary" onClick={() => void addAbsence()}>
+              <Button icon={Icons.add} variant="primary" onClick={() => void addAbsence()}>
                 {t('personnel.addAbsence')}
               </Button>
             )}
-            <p className="text-[11px] text-ink-muted">{t('personnel.ymFromDatesHint')}</p>
+            <p className="text-[13px] text-ink-muted">{t('personnel.ymFromDatesHint')}</p>
             {absences.length === 0 && (
               <div className="space-y-1">
                 <p className="text-xs text-admin-400">{t('personnel.noAbsences')}</p>
-                <p className="text-[11px] text-ink-muted">{t('personnel.noAbsencesHint')}</p>
+                <p className="text-[13px] text-ink-muted">{t('personnel.noAbsencesHint')}</p>
               </div>
             )}
             {absences.map((a) => (
@@ -2371,10 +2680,10 @@ export function PersonnelDetailPage() {
                 />
                 {canEdit && (
                   <div className="flex items-end justify-end gap-1.5 sm:col-span-3">
-                    <Button variant="secondary" onClick={() => void saveAbsence(a)}>
-                      {t('personnel.saveAbsence')}
+                    <Button icon={Icons.save} variant={a._isNew ? 'primary' : 'secondary'} onClick={() => void saveAbsence(a)}>
+                      {a._isNew ? t('common.save') : t('common.edit')}
                     </Button>
-                    <Button variant="danger" onClick={() => void softDeleteAbsence(a.id)}>
+                    <Button icon={Icons.delete} variant="danger" onClick={() => void softDeleteAbsence(a.id)}>
                       {t('personnel.deleteAbsence')}
                     </Button>
                   </div>
@@ -2386,15 +2695,15 @@ export function PersonnelDetailPage() {
         {tab === 'leaves' && (
           <div className="space-y-2">
             {canEdit && (
-              <Button variant="primary" onClick={() => void addLeave()}>
+              <Button icon={Icons.add} variant="primary" onClick={() => void addLeave()}>
                 {t('personnel.addLeave')}
               </Button>
             )}
-            <p className="text-[11px] text-ink-muted">{t('personnel.leaveAutoHint')}</p>
+            <p className="text-[13px] text-ink-muted">{t('personnel.leaveAutoHint')}</p>
             {leaves.length === 0 && (
               <div className="space-y-1">
                 <p className="text-xs text-admin-400">{t('personnel.noLeaves')}</p>
-                <p className="text-[11px] text-ink-muted">{t('personnel.noLeavesHint')}</p>
+                <p className="text-[13px] text-ink-muted">{t('personnel.noLeavesHint')}</p>
               </div>
             )}
             {leaves.map((lv) => (
@@ -2534,10 +2843,10 @@ export function PersonnelDetailPage() {
                 />
                 {canEdit && (
                   <div className="flex items-end justify-end gap-1.5 sm:col-span-3">
-                    <Button variant="secondary" onClick={() => void saveLeave(lv)}>
-                      {t('personnel.saveLeave')}
+                    <Button icon={Icons.save} variant={lv._isNew ? 'primary' : 'secondary'} onClick={() => void saveLeave(lv)}>
+                      {lv._isNew ? t('common.save') : t('common.edit')}
                     </Button>
-                    <Button variant="danger" onClick={() => void softDeleteLeave(lv.id)}>
+                    <Button icon={Icons.delete} variant="danger" onClick={() => void softDeleteLeave(lv.id)}>
                       {t('personnel.deleteLeave')}
                     </Button>
                   </div>
@@ -2549,15 +2858,15 @@ export function PersonnelDetailPage() {
         {tab === 'sick' && (
           <div className="space-y-2">
             {canEdit && (
-              <Button variant="primary" onClick={() => void addSick()}>
+              <Button icon={Icons.add} variant="primary" onClick={() => void addSick()}>
                 {t('personnel.addSick')}
               </Button>
             )}
-            <p className="text-[11px] text-ink-muted">{t('personnel.ymFromDatesHint')}</p>
+            <p className="text-[13px] text-ink-muted">{t('personnel.ymFromDatesHint')}</p>
             {sickLeaves.length === 0 && (
               <div className="space-y-1">
                 <p className="text-xs text-admin-400">{t('personnel.noSick')}</p>
-                <p className="text-[11px] text-ink-muted">{t('personnel.noSickHint')}</p>
+                <p className="text-[13px] text-ink-muted">{t('personnel.noSickHint')}</p>
               </div>
             )}
             {sickLeaves.map((s) => (
@@ -2645,10 +2954,10 @@ export function PersonnelDetailPage() {
                 />
                 {canEdit && (
                   <div className="flex items-end justify-end gap-1.5 sm:col-span-3">
-                    <Button variant="secondary" onClick={() => void saveSick(s)}>
-                      {t('personnel.saveSick')}
+                    <Button icon={Icons.save} variant={s._isNew ? 'primary' : 'secondary'} onClick={() => void saveSick(s)}>
+                      {s._isNew ? t('common.save') : t('common.edit')}
                     </Button>
-                    <Button variant="danger" onClick={() => void softDeleteSick(s.id)}>
+                    <Button icon={Icons.delete} variant="danger" onClick={() => void softDeleteSick(s.id)}>
                       {t('personnel.deleteSick')}
                     </Button>
                   </div>
@@ -2658,6 +2967,42 @@ export function PersonnelDetailPage() {
           </div>
         )}
       </div>
+      <ConfirmDialog
+        open={!!payApplyDialog}
+        title={t('payPending.applyDialogTitle')}
+        confirmLabel={payApplyBusy ? t('common.loading') : t('payPending.applyNow')}
+        cancelLabel={t('payPending.keepLater')}
+        onCancel={() => setPayApplyDialog(null)}
+        onConfirm={() => void confirmPayApplyNow()}
+        message={
+          payApplyDialog ? (
+            <span className="block space-y-2 text-ink">
+              <span className="block">{t('payPending.applyDialogPrompt')}</span>
+              <ul className="space-y-0.5 rounded-sm border border-desk bg-desk p-2 text-[13px]">
+                {payApplyDialog.diffs.map((d) => {
+                  const lang = i18n.language?.startsWith('fr') ? 'fr' : 'ar';
+                  const before =
+                    d.beforeText ??
+                    formatPlainPayValue(d.key, d.before, t as (k: string) => string);
+                  const after =
+                    d.afterText ??
+                    formatPlainPayValue(d.key, d.after, t as (k: string) => string);
+                  return (
+                    <li key={d.key}>
+                      <span className="font-medium">
+                        {lang === 'fr' ? d.label_fr : d.label_ar}:
+                      </span>{' '}
+                      <span className="font-mono text-ink-muted">{before}</span>
+                      {' → '}
+                      <span className="font-mono font-semibold text-[var(--warning)]">{after}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </span>
+          ) : null
+        }
+      />
       <ConfirmDialog
         open={!!confirmDep}
         title={t('personnel.deleteDep')}
@@ -2684,10 +3029,10 @@ export function PersonnelDetailPage() {
         onClose={() => setArchiveOpen(false)}
         footer={
           <>
-            <Button variant="secondary" onClick={() => setArchiveOpen(false)}>
+            <Button icon={Icons.cancel} variant="secondary" onClick={() => setArchiveOpen(false)}>
               {t('common.cancel')}
             </Button>
-            <Button
+            <Button icon={Icons.archive}
               variant="danger"
               disabled={!archiveSepDate}
               onClick={() => void confirmArchiveDetail()}
@@ -2697,7 +3042,7 @@ export function PersonnelDetailPage() {
           </>
         }
       >
-        <p className="mb-2 text-[11px] text-ink-muted">{t('personnel.archiveHelp')}</p>
+        <p className="mb-2 text-[13px] text-ink-muted">{t('personnel.archiveHelp')}</p>
         <Select
           label={t('personnel.careerState')}
           value={archiveCareer}

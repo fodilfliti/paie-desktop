@@ -13,6 +13,7 @@ import initSqlJs, { type Database } from 'sql.js';
 import {
   applyParadoxBundle,
   buildBankResolvers,
+  buildExcludeArchivedFromLatestMonthOps,
   normalizeArchiveMatricule,
   uniqueNormalizedMatricules,
   type IdMapEntry,
@@ -27,6 +28,7 @@ import {
   type ParadoxRefServiceRow,
 } from '../../packages/shared/src/legacy/index.ts';
 import { MIGRATIONS } from '../../packages/shared/src/db/migrationsMeta.ts';
+import { snapshotFromLiveSql } from '../../packages/shared/src/payroll/payData.ts';
 import { createCliEncodeField } from '../legacy-import/encodeFieldForCli.ts';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -181,6 +183,8 @@ function wipeDomain(db: Database) {
     'decompte_lines',
     'decompte_periods',
     'employee_dependents',
+    'payroll_change_log',
+    'employee_payroll_snapshot',
     'employee_career',
     'employee_absences',
     'employee_leaves',
@@ -555,8 +559,49 @@ async function main() {
     console.warn('No archive list at', archiveListPath);
   }
 
+  // Latest month only: remove archived workers' slips so dossier/CCP matches
+  // current payroll roster (older months keep full Paradox history).
+  const nowLatest = new Date().toISOString();
+  let excludedArchivedLatest = 0;
+  const beforeRes = db.exec(
+    `SELECT COUNT(*) FROM payslips p
+     JOIN payroll_runs r ON r.id=p.run_id AND r.is_deleted=0
+     JOIN employees e ON e.id=p.employee_id AND e.is_deleted=0
+     WHERE p.is_deleted=0 AND IFNULL(e.status_code,'1')='0'
+       AND r.status='imported'
+       AND (r.year*100+r.month)=(
+         SELECT MAX(year*100+month) FROM payroll_runs
+         WHERE is_deleted=0 AND status='imported'
+       )`,
+  );
+  excludedArchivedLatest = Number(beforeRes[0]?.values?.[0]?.[0] ?? 0);
+  for (const op of buildExcludeArchivedFromLatestMonthOps(nowLatest)) {
+    if (op.kind === 'exec') db.run(op.sql);
+  }
+  if (excludedArchivedLatest > 0) {
+    console.log('Excluded archived from latest month', {
+      slipsRemoved: excludedArchivedLatest,
+    });
+  }
+
+  // Confirmed payroll snapshot = freshly imported Paradox data (otherwise every imported
+  // worker would look like a pending RH change, or payroll would read stale snapshots).
+  {
+    const snapNow = new Date().toISOString();
+    db.run(snapshotFromLiveSql('1=1', 'overwrite'), ['paradox-import', snapNow, snapNow, snapNow]);
+    const snapCount = Number(
+      db.exec(`SELECT COUNT(*) FROM employee_payroll_snapshot WHERE is_deleted=0`)[0]?.values?.[0]?.[0] ?? 0,
+    );
+    console.log('Payroll snapshots rebuilt from import', { snapshots: snapCount });
+  }
+
   const finished = new Date().toISOString();
-  const statsWithArchive = { ...stats, archivedFromList: archived, archiveMissing };
+  const statsWithArchive = {
+    ...stats,
+    archivedFromList: archived,
+    archiveMissing,
+    excludedArchivedFromLatestMonth: excludedArchivedLatest,
+  };
   try {
     db.run(
       `UPDATE legacy_import_runs SET status=?, finished_at=?, stats_json=?, updated_at=? WHERE id=?`,

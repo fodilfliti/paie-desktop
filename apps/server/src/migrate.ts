@@ -27,7 +27,10 @@ export async function migrate(): Promise<void> {
   }
 }
 
-const isDirect = process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url);
+// Bundled into dist/server.mjs too, where import.meta.url is the server entry — match the file name as well.
+const entry = process.argv[1] ? path.resolve(process.argv[1]) : '';
+const isDirect =
+  entry === fileURLToPath(import.meta.url) && /migrate\.[cm]?[jt]s$/i.test(entry);
 if (isDirect) {
   migrate().catch((e) => {
     console.error(e);

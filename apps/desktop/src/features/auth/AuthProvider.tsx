@@ -8,7 +8,7 @@ import {
   type ReactNode,
 } from 'react';
 import i18n from '../../locales/i18n';
-import { isHiddenSuperUsername } from '../../config/env';
+import { isHiddenSuperUsername, showRegulatoryPayrollPages } from '../../config/env';
 import { openLocalDb, queryAll } from '../../db/client';
 import { verifyPassword } from './password';
 import {
@@ -27,14 +27,20 @@ function pageAllowed(roles: RoleCode[], page: AppPage): boolean {
   if (page === 'personnel' || page === 'personnel-detail') {
     return roles.some((r) => r === 'admin' || r === 'personnel' || r === 'accountant');
   }
+  // RH (personnel) can view pending pay changes read-only; admin/accountant confirm.
+  if (page === 'payroll-pending') {
+    return roles.some((r) => r === 'admin' || r === 'accountant' || r === 'personnel');
+  }
+  if (page === 'payroll-declarations' || page === 'payroll-matrices') {
+    if (!showRegulatoryPayrollPages()) return false;
+    return roles.some((r) => r === 'admin' || r === 'accountant');
+  }
   if (
     page === 'payroll' ||
     page === 'payroll-slip' ||
     page === 'payroll-rendement' ||
     page === 'payroll-decomptes' ||
     page === 'payroll-tresor' ||
-    page === 'payroll-declarations' ||
-    page === 'payroll-matrices' ||
     page === 'payroll-rappels'
   ) {
     return roles.some((r) => r === 'admin' || r === 'accountant');

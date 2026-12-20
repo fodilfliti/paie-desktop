@@ -3,8 +3,10 @@
  * Exports one file at a time (progress + UI stays responsive).
  */
 import {
+  buildCnasBundleHtml,
   buildCnasDetailHtml,
   buildCnasHtml,
+  buildCosBundleHtml,
   buildCosGlobalHtml,
   buildCosHtml,
   buildDeclarationG50Html,
@@ -151,41 +153,65 @@ function filesForPack(
       ),
     );
   }
-  if (tresorReportOn(reports, 'includeR3Cnas') && pack.r3Cnas.length > 0) {
-    out.push(
-      doc(
-        folder,
-        L === 'fr' ? '06_R3_cnas.pdf' : '06_R3_سند_CNAS.pdf',
-        buildCnasHtml(pack.r3Cnas, locale),
-      ),
-    );
+  {
+    const wantCnas = tresorReportOn(reports, 'includeR3Cnas') && pack.r3Cnas.length > 0;
+    const wantCnasDetail =
+      tresorReportOn(reports, 'includeR3CnasDetail') && pack.r3CnasDetail.length > 0;
+    if (wantCnas && wantCnasDetail) {
+      out.push(
+        doc(
+          folder,
+          L === 'fr' ? '06_R3_cnas+detail.pdf' : '06_R3_سند_CNAS+تفصيل.pdf',
+          buildCnasBundleHtml(pack.r3Cnas, pack.r3CnasDetail, locale),
+        ),
+      );
+    } else if (wantCnas) {
+      out.push(
+        doc(
+          folder,
+          L === 'fr' ? '06_R3_cnas.pdf' : '06_R3_سند_CNAS.pdf',
+          buildCnasHtml(pack.r3Cnas, locale),
+        ),
+      );
+    } else if (wantCnasDetail) {
+      out.push(
+        doc(
+          folder,
+          L === 'fr' ? '07_R3_cnas-detail.pdf' : '07_R3_تفصيل_CNAS.pdf',
+          buildCnasDetailHtml(pack.r3CnasDetail, locale),
+        ),
+      );
+    }
   }
-  if (tresorReportOn(reports, 'includeR3CnasDetail') && pack.r3CnasDetail.length > 0) {
-    out.push(
-      doc(
-        folder,
-        L === 'fr' ? '07_R3_cnas-detail.pdf' : '07_R3_تفصيل_CNAS.pdf',
-        buildCnasDetailHtml(pack.r3CnasDetail, locale),
-      ),
-    );
-  }
-  if (tresorReportOn(reports, 'includeR3CosGlobal') && pack.r3CosGlobal.length > 0) {
-    out.push(
-      doc(
-        folder,
-        L === 'fr' ? '08_R3_cos-global.pdf' : '08_R3_أعمال_اجتماعية_شامل.pdf',
-        buildCosGlobalHtml(pack.r3CosGlobal, locale),
-      ),
-    );
-  }
-  if (tresorReportOn(reports, 'includeR3Cos') && pack.r3Cos.length > 0) {
-    out.push(
-      doc(
-        folder,
-        L === 'fr' ? '09_R3_cos.pdf' : '09_R3_أعمال_اجتماعية.pdf',
-        buildCosHtml(pack.r3Cos, locale),
-      ),
-    );
+  {
+    const wantCosGlobal =
+      tresorReportOn(reports, 'includeR3CosGlobal') && pack.r3CosGlobal.length > 0;
+    const wantCos = tresorReportOn(reports, 'includeR3Cos') && pack.r3Cos.length > 0;
+    if (wantCosGlobal && wantCos) {
+      out.push(
+        doc(
+          folder,
+          L === 'fr' ? '08_R3_cos+detail.pdf' : '08_R3_أعمال_اجتماعية+تفصيل.pdf',
+          buildCosBundleHtml(pack.r3CosGlobal, pack.r3Cos, locale),
+        ),
+      );
+    } else if (wantCosGlobal) {
+      out.push(
+        doc(
+          folder,
+          L === 'fr' ? '08_R3_cos-global.pdf' : '08_R3_أعمال_اجتماعية_شامل.pdf',
+          buildCosGlobalHtml(pack.r3CosGlobal, locale),
+        ),
+      );
+    } else if (wantCos) {
+      out.push(
+        doc(
+          folder,
+          L === 'fr' ? '09_R3_cos.pdf' : '09_R3_أعمال_اجتماعية.pdf',
+          buildCosHtml(pack.r3Cos, locale),
+        ),
+      );
+    }
   }
   if (tresorReportOn(reports, 'includeRIrg') && pack.rIrg) {
     out.push(

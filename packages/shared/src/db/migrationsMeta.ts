@@ -24,6 +24,7 @@ export const MIGRATIONS = [
   { version: 23, name: '023_tresor_article_ss', file: '023_tresor_article_ss.sql' },
   { version: 24, name: '024_paradox_personnel_fields', file: '024_paradox_personnel_fields.sql' },
   { version: 25, name: '025_tresor_portfolio_empty', file: '025_tresor_portfolio_empty.sql' },
+  { version: 26, name: '026_payroll_snapshot', file: '026_payroll_snapshot.sql' },
 ] as const;
 
 export type MigrationMeta = (typeof MIGRATIONS)[number];

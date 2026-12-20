@@ -42,6 +42,7 @@ import {
   type TresorSliceKey,
   type DeclarationG50Document,
 } from '@paie/shared';
+import { showCnasDetailReport } from '../../config/env';
 import { queryAll } from '../../db/client';
 import type { DocumentLocale } from '../../types/printTemplate';
 import { loadOrgHeader } from '../print/loadOrgHeader';
@@ -49,8 +50,10 @@ import { loadTresorMeta } from '../print/loadTresorMeta';
 import {
   openCnasPrint,
   openCnasDetailPrint,
+  openCnasBundlePrint,
   openCosPrint,
   openCosGlobalPrint,
+  openCosBundlePrint,
   openPaieListPrint,
   openTresorAvisPrint,
   openTresorChahadatPrint,
@@ -68,6 +71,9 @@ import {
   decodeFieldValue,
   loadRendementMensuel,
   loadWorkerForCalc,
+  PAY_EMP_COLS_SQL,
+  PAY_METHOD_JOIN_SQL,
+  PAY_SNAP_JOIN_SQL,
   parseDa,
   slipAdjFromRow,
   type SlipAdj,
@@ -109,6 +115,7 @@ export function tresorReportOn(
   flags: TresorSliceReportFlags | undefined,
   key: keyof TresorSliceReportFlags,
 ): boolean {
+  if (key === 'includeR3CnasDetail' && !showCnasDetailReport()) return false;
   return flags?.[key] !== false;
 }
 
@@ -194,13 +201,14 @@ async function loadSlipsForMonth(year: number, month: number): Promise<SlipRow[]
     `SELECT p.id, p.employee_id,
             e.matricule, e.last_name_ar, e.first_name_ar,
             e.last_name_fr, e.first_name_fr,
-            e.employment_type, e.filiere_code,
+            ${PAY_EMP_COLS_SQL},
             pm.code AS payment_method_code,
             pm.name_ar AS payment_name_ar,
             pm.name_fr AS payment_name_fr
      FROM payslips p
      JOIN employees e ON e.id = p.employee_id AND e.is_deleted=0
-     LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
+     ${PAY_SNAP_JOIN_SQL}
+     ${PAY_METHOD_JOIN_SQL}
      WHERE p.run_id=? AND p.is_deleted=0
      ORDER BY e.last_name_ar`,
     [runId],
@@ -329,12 +337,12 @@ function buildPackForSlice(
   const filtered = filterSlipsForTresorSlice(built, slice);
   if (filtered.length === 0) return null;
 
-  const lab = sliceLabel(slice);
   const meta = tresorMetaForWorkerKind(opts.meta, slice.workerKind);
   const monthAr = payrollMonthNameAr(opts.month);
   const monthFr = payrollMonthNameFr(opts.month);
-  const subject_ar = `دفع مرتب شهر ${monthAr} ${opts.year} — ${lab.ar}`;
-  const subject_fr = `Paiement salaires ${monthFr} ${opts.year} — ${lab.fr}`;
+  // Subject = month only — no corps / payment-channel suffix (comptable request).
+  const subject_ar = `دفع مرتب شهر ${monthAr} ${opts.year}`;
+  const subject_fr = `Paiement salaires ${monthFr} ${opts.year}`;
   const paymentMode_ar = paymentModeLabel(slice.channel, 'ar');
   const paymentMode_fr = paymentModeLabel(slice.channel, 'fr');
   const paymentMode = paymentMode_fr;
@@ -387,6 +395,16 @@ function buildPackForSlice(
       sub_program: opts.meta.sub_program,
       activity: opts.meta.activity,
       sub_activity: opts.meta.sub_activity,
+      program_portfolio_label_ar: opts.meta.program_portfolio_label_ar,
+      program_portfolio_label_fr: opts.meta.program_portfolio_label_fr,
+      program_label_ar: opts.meta.program_label_ar,
+      program_label_fr: opts.meta.program_label_fr,
+      sub_program_label_ar: opts.meta.sub_program_label_ar,
+      sub_program_label_fr: opts.meta.sub_program_label_fr,
+      activity_label_ar: opts.meta.activity_label_ar,
+      activity_label_fr: opts.meta.activity_label_fr,
+      sub_activity_label_ar: opts.meta.sub_activity_label_ar,
+      sub_activity_label_fr: opts.meta.sub_activity_label_fr,
       compte_tresor: opts.meta.compte_tresor,
       rit: opts.meta.rit,
       nif: opts.meta.nif,
@@ -428,7 +446,10 @@ function buildPackForSlice(
     month: opts.month,
     org: opts.org,
     ordonnateurCode: opts.meta.ordonnateur_code,
-    accountNo: opts.meta.cnas_account || undefined,
+    accountNo:
+      opts.meta.cnas_account ||
+      opts.meta.cnas_beneficiary_account ||
+      undefined,
     mandatNo: opts.mandatNo,
     mandatDate: opts.mandatDate,
     subject_ar,
@@ -450,11 +471,15 @@ function buildPackForSlice(
     month: opts.month,
     org: opts.org,
     ordonnateurCode: opts.meta.ordonnateur_code,
-    accountNo: opts.meta.cnas_account || undefined,
+    accountNo:
+      opts.meta.cnas_account ||
+      opts.meta.cnas_beneficiary_account ||
+      undefined,
     mandatNo: opts.mandatNo,
     mandatDate: opts.mandatDate,
     subject_ar,
     subject_fr,
+    meta: opts.meta,
   });
 
   const r3CosGlobal = buildCosGlobalDocuments({
@@ -501,6 +526,7 @@ function buildPackForSlice(
     mandatDate: opts.mandatDate,
     subject_ar,
     subject_fr,
+    meta: opts.meta,
   });
 
   const avisSubject_ar = `شهر ${monthAr} ${opts.year}`;
@@ -587,6 +613,7 @@ function buildPackForSlice(
     totalIrg,
     totalSs,
     nif: opts.meta.nif,
+    mandatNo: opts.mandatNo,
     quittanceNo: opts.mandatNo,
     paymentMode: paymentMode_fr,
     workerType: workerKindLabel(slice.workerKind, 'fr'),
@@ -768,17 +795,29 @@ async function printSlicePack(
   if (tresorReportOn(reports, 'includeR6')) {
     if (!(await openTresorChahadatPrint(pack.r6Chahadat, locale))) return false;
   }
-  if (tresorReportOn(reports, 'includeR3Cnas') && pack.r3Cnas.length > 0) {
-    if (!(await openCnasPrint(pack.r3Cnas, locale))) return false;
+  {
+    const wantCnas = tresorReportOn(reports, 'includeR3Cnas') && pack.r3Cnas.length > 0;
+    const wantCnasDetail =
+      tresorReportOn(reports, 'includeR3CnasDetail') && pack.r3CnasDetail.length > 0;
+    if (wantCnas && wantCnasDetail) {
+      if (!(await openCnasBundlePrint(pack.r3Cnas, pack.r3CnasDetail, locale))) return false;
+    } else if (wantCnas) {
+      if (!(await openCnasPrint(pack.r3Cnas, locale))) return false;
+    } else if (wantCnasDetail) {
+      if (!(await openCnasDetailPrint(pack.r3CnasDetail, locale))) return false;
+    }
   }
-  if (tresorReportOn(reports, 'includeR3CnasDetail') && pack.r3CnasDetail.length > 0) {
-    if (!(await openCnasDetailPrint(pack.r3CnasDetail, locale))) return false;
-  }
-  if (tresorReportOn(reports, 'includeR3CosGlobal') && pack.r3CosGlobal.length > 0) {
-    if (!(await openCosGlobalPrint(pack.r3CosGlobal, locale))) return false;
-  }
-  if (tresorReportOn(reports, 'includeR3Cos') && pack.r3Cos.length > 0) {
-    if (!(await openCosPrint(pack.r3Cos, locale))) return false;
+  {
+    const wantCosGlobal =
+      tresorReportOn(reports, 'includeR3CosGlobal') && pack.r3CosGlobal.length > 0;
+    const wantCos = tresorReportOn(reports, 'includeR3Cos') && pack.r3Cos.length > 0;
+    if (wantCosGlobal && wantCos) {
+      if (!(await openCosBundlePrint(pack.r3CosGlobal, pack.r3Cos, locale))) return false;
+    } else if (wantCosGlobal) {
+      if (!(await openCosGlobalPrint(pack.r3CosGlobal, locale))) return false;
+    } else if (wantCos) {
+      if (!(await openCosPrint(pack.r3Cos, locale))) return false;
+    }
   }
   if (tresorReportOn(reports, 'includeRIrg') && pack.rIrg) {
     if (!(await openDeclarationG50Print(pack.rIrg, locale))) return false;

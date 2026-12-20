@@ -36,6 +36,7 @@ export async function buildDeclarationG50Excel(doc: DeclarationG50Document): Pro
   writeText(ws, G50A_EXCEL_CELLS.recette, g50FieldValue(doc, 'recette'));
   writeText(ws, G50A_EXCEL_CELLS.commune, g50FieldValue(doc, 'commune'));
   writeText(ws, G50A_EXCEL_CELLS.monthYear, g50FieldValue(doc, 'monthYear'));
+  writeText(ws, G50A_EXCEL_CELLS.mandatNo, g50FieldValue(doc, 'hawalaNo'));
   writeText(ws, G50A_EXCEL_CELLS.nif, g50FieldValue(doc, 'nif'));
   // Also article d'imposition row uses same NIF digits
   writeText(ws, 'G8', g50FieldValue(doc, 'nif'));

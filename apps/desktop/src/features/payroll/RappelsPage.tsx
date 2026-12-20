@@ -11,6 +11,7 @@ import {
   StatusMsg,
   TextField,
   ToolbarSelect,
+  Icons,
 } from '../../components/ui';
 import { useAuth } from '../auth/types';
 import { loadPrintLocale, savePrintLocale } from '../print/openDecomptePrint';
@@ -92,11 +93,11 @@ export function RappelsPage() {
       subtitle={t('rap.pageSubtitle')}
       command={
         <CommandBar>
-          <Button variant="ghost" onClick={() => go({ page: 'payroll' })}>
-            ← {t('menu.openPayroll')}
+          <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'payroll' })}>
+            {t('menu.openPayroll')}
           </Button>
           <CommandSep />
-          <Button
+          <Button icon={Icons.print}
             variant="primary"
             disabled={busy || !fromKey || !toKey}
             onClick={() => void print()}
@@ -166,7 +167,7 @@ export function RappelsPage() {
               </ToolbarSelect>
             </label>
           </div>
-          <p className="mt-3 text-[11px] text-ink-muted">{t('rap.hint')}</p>
+          <p className="mt-3 text-[13px] text-ink-muted">{t('rap.hint')}</p>
         </section>
       </div>
     </PageFrame>

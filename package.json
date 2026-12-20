@@ -13,6 +13,8 @@
     "migrate:server": "npm run migrate -w @paie/server",
     "reset:server": "npm run reset -w @paie/server -- --confirm",
     "kill:server": "node scripts/ojor/cli.mjs kill-server",
+    "build:server": "npm run build -w @paie/server",
+    "server:zip": "powershell -NoProfile -ExecutionPolicy Bypass -File ops/windows/build-zip.ps1",
     "dev": "npm run dev -w @paie/desktop",
     "dev:desktop": "npm run dev -w @paie/desktop",
     "dev:server": "npm run dev -w @paie/server",

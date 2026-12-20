@@ -8,10 +8,11 @@ import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 import { pageGeometryCss } from '../print/pageGeometry';
 import { DEFAULT_TRESOR_META } from '../config/tresorSettings';
-import { paieListLabels } from './paieListFr3';
 import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
 import {
+  buildLolfClassificationRows,
   lolf3TableHtml,
+  tresorIdentityBodyHtml,
   tresorRepublicHeaderHtml,
 } from './tresorFormHeaderHtml';
 
@@ -31,17 +32,10 @@ function fmtDa(n: number): string {
   });
 }
 
-function stripZ(code: string | undefined): string {
-  const s = (code ?? '').trim();
-  if (!s) return '';
-  const t = s.replace(/^0+/, '');
-  return t || '0';
-}
-
 const L = {
   ar: {
     formTitle: 'بيان مساهمة في الضمان الاجتماعي والتقاعد 25%',
-    scope: 'نفقات مقيدة في الميزانية العامة للدولة',
+    scope: 'النفقات المقيدة على الميزانية العامة للدولة',
     ordonnateur: 'رمز الآمر بالصرف',
     fiscalYear: 'السنة المالية',
     mandatNo: 'رقم الحوالة',
@@ -89,9 +83,45 @@ const CSS = `
 ${pageGeometryCss('a3-landscape')}
 ${AMOUNT_WORDS_CSS}
 * { box-sizing: border-box; }
-body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size: 10pt; color: #000; }
-.page { direction: rtl; padding: 4mm; }
+body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size: 11pt; color: #000; }
+.page {
+  direction: rtl;
+  padding: 4mm;
+  display: flex;
+  flex-direction: column;
+  min-height: 277mm;
+}
 .lang-fr .page { direction: ltr; }
+.body-grow {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  margin-top: 12mm;
+}
+.signs { margin-top: auto; padding-top: 12mm; }
+/* Few lines (≈4–12): taller rows + larger amounts — there is room on A3. */
+table.pay.roomy th { padding: 5mm 3mm; font-size: 16pt; }
+table.pay.roomy tbody tr:not(.tot) td {
+  padding: 8mm 4mm;
+  font-size: 16pt;
+  font-weight: 600;
+}
+table.pay.roomy tbody tr:not(.tot) td.num {
+  font-size: 16pt;
+  letter-spacing: 0.02em;
+}
+table.pay.roomy tbody tr.tot td { padding: 6mm 4mm; font-size: 16pt; }
+table.pay.roomy tbody tr.tot td.num { font-size: 18pt; }
+table.pay.sparse th { padding: 4mm 2.5mm; font-size: 15pt; }
+table.pay.sparse tbody tr:not(.tot) td {
+  padding: 12mm 4mm;
+  font-size: 15pt;
+  font-weight: 600;
+}
+table.pay.sparse tbody tr.tot td { padding: 5mm 3mm; font-size: 15pt; }
+table.pay.sparse tbody tr:not(.tot) td.num { font-size: 16pt; }
+table.pay.sparse tbody tr.tot td.num { font-size: 18pt; }
 .top { text-align: center; margin-bottom: 3mm; }
 .republic { font-weight: 700; font-size: calc(12pt + 4px); }
 .republic-fr { font-weight: 700; font-size: calc(9.5pt + 4px); margin-top: 1px; letter-spacing: 0.02em; }
@@ -102,25 +132,40 @@ body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size:
   justify-content: space-between;
   align-items: flex-start;
   gap: 8mm;
-  margin-bottom: 4mm;
+  margin-bottom: 2mm;
 }
-.meta-kv { flex: 1; line-height: 1.55; }
+.meta-kv { flex: 1; font-size: 11pt; line-height: 1.55; }
 .meta-kv .k { font-weight: 700; }
-.treas {
-  border: 1px solid #000;
-  padding: 2mm 3mm;
-  min-width: 62mm;
-  font-size: 9pt;
-}
-.treas .k { font-weight: 700; }
-table.lolf3 {
+.meta-kv .v { font-weight: 600; }
+table.box2 {
+  flex: 0 0 auto;
+  width: 78mm;
   border-collapse: collapse;
-  min-width: 88mm;
-  font-size: 8.5pt;
+  font-size: 10pt;
+  margin: 0;
+}
+table.box2 td {
+  border: 1px solid #000;
+  padding: 1.6mm 2mm;
+  vertical-align: middle;
+}
+table.box2 td:not(.lab) {
+  font-weight: 600;
+}
+table.box2 td.lab {
+  font-weight: 700;
+  width: 48%;
+  white-space: nowrap;
+}
+table.lolf3 {
+  flex: 0 0 auto;
+  border-collapse: collapse;
+  width: 92mm;
+  font-size: 10pt;
 }
 table.lolf3 th, table.lolf3 td {
   border: 1px solid #000;
-  padding: 1.4mm 2mm;
+  padding: 1.6mm 2mm;
   vertical-align: middle;
 }
 table.lolf3 th { font-weight: 700; text-align: center; }
@@ -129,14 +174,14 @@ table.pay {
   width: 100%;
   border-collapse: collapse;
   font-size: 11pt;
-  margin-top: 2mm;
+  margin-top: 0;
 }
 table.pay th, table.pay td {
   border: 1px solid #000;
   padding: 2.2mm 2.4mm;
   vertical-align: middle;
 }
-table.pay th { font-weight: 700; text-align: center; }
+table.pay th { font-weight: 700; text-align: center; padding: 4mm 2.5mm; }
 td.c { text-align: center !important; font-variant-numeric: tabular-nums; }
 td.num {
   text-align: center !important;
@@ -145,22 +190,15 @@ td.num {
   font-weight: 700;
 }
 tr.tot td { font-weight: 700; }
-.words { margin-top: 6mm; font-size: 11pt; }
-.ss-box {
-  margin-top: 6mm;
-  border: 1px solid #000;
-  padding: 3mm 4mm;
-  font-weight: 700;
-  display: inline-block;
-}
+.words { margin-top: 8mm; font-size: 12pt; }
 .signs {
   display: grid;
   grid-template-columns: 1fr 1fr 1fr;
   gap: 8mm;
-  margin-top: 10mm;
   font-weight: 700;
   text-align: center;
 }
+.signs .stamp { min-height: 28mm; }
 .signs .lab { margin-bottom: 14mm; }
 .signs .line { border-top: 1px solid #000; margin: 0 8mm; }
 `;
@@ -172,28 +210,13 @@ export function buildTresorCnas25BayanHtml(
   const fr = locale === 'fr';
   const t = fr ? L.fr : L.ar;
   const recap = tresorCnas25Labels(locale);
-  const PL = paieListLabels(locale);
-  const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
-  const direction = fr ? doc.org.direction_fr : doc.org.direction_ar;
-  const office = fr ? doc.org.office_fr : doc.org.office_ar;
   const m = doc.meta ?? DEFAULT_TRESOR_META;
-  const treasurer = fr ? m.treasurer_fr : m.treasurer_ar;
   const subject =
     (fr ? doc.subject_fr : doc.subject_ar) ||
     `${t.salaryOf} ${fr ? payrollMonthNameFr(doc.month) : payrollMonthNameAr(doc.month)} ${doc.year}`;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
-  const monthName = fr ? payrollMonthNameFr(doc.month) : payrollMonthNameAr(doc.month);
 
-  const lolfTable = lolf3TableHtml(
-    [
-      [ministry, stripZ(m.program_portfolio ?? DEFAULT_TRESOR_META.program_portfolio), PL.portfolio],
-      [direction, stripZ(m.program ?? DEFAULT_TRESOR_META.program), PL.program],
-      [office, stripZ(m.sub_program ?? DEFAULT_TRESOR_META.sub_program), PL.subProgram],
-      ['', stripZ(m.activity ?? DEFAULT_TRESOR_META.activity), PL.activity],
-      ['', stripZ(m.sub_activity ?? DEFAULT_TRESOR_META.sub_activity), PL.subActivity],
-    ],
-    locale,
-  );
+  const lolfTable = lolf3TableHtml(buildLolfClassificationRows(m, locale), locale);
 
   const metaLines = [
     [t.ordonnateur, doc.ordonnateurCode],
@@ -204,8 +227,10 @@ export function buildTresorCnas25BayanHtml(
     [t.subject, subject],
     [t.cases, '01'],
   ]
-    .map(([k, v]) => `<div><span class="k">${esc(k)} :</span> ${esc(v)}</div>`)
+    .map(([k, v]) => `<div><span class="k">${esc(k)} :</span> <span class="v">${esc(v)}</span></div>`)
     .join('\n');
+
+  const comptRows = tresorIdentityBodyHtml(m, locale, esc);
 
   const rows = doc.lines
     .map((r) => {
@@ -217,6 +242,8 @@ export function buildTresorCnas25BayanHtml(
       </tr>`;
     })
     .join('\n');
+  const sparse = doc.lines.length <= 3;
+  const roomy = !sparse && doc.lines.length <= 12;
 
   return `<!DOCTYPE html>
 <html lang="${locale}" dir="${fr ? 'ltr' : 'rtl'}" class="${fr ? 'lang-fr' : ''}">
@@ -234,41 +261,32 @@ export function buildTresorCnas25BayanHtml(
   </header>
   <div class="hdr">
     <div class="meta-kv">${metaLines}</div>
-    <div class="treas">
-      <div><span class="k">${esc(t.treasurer)} :</span> ${esc(treasurer)}</div>
-      <div><span class="k">RIP / BIP :</span> ${esc(m.compte_tresor)}</div>
-      <div><span class="k">RIT :</span> ${esc(m.rit)}</div>
-      <div><span class="k">NIF :</span> ${esc(m.nif)}</div>
-    </div>
+    <table class="box2"><tbody>${comptRows}</tbody></table>
     ${lolfTable}
   </div>
-  <table class="pay">
-    <thead>
-      <tr>
-        <th>${esc(t.hawalaCol)}</th>
-        <th>${esc(t.accountCol)}</th>
-        <th>${esc(t.amountCol)}</th>
-      </tr>
-    </thead>
-    <tbody>
-      ${rows}
-      <tr class="tot">
-        <td colspan="2">${esc(t.total)}</td>
-        <td class="num">${esc(fmtDa(doc.totalPatronal))}</td>
-      </tr>
-    </tbody>
-  </table>
-  <div class="words">
-    ${amountWordsLineHtml(t.stopAt, words, fr ? 'fr' : 'ar', esc)}
-  </div>
-  <div class="ss-box">
-    ${esc(t.ssBody)} — ${esc(t.salaryOf)} ${esc(monthName)} ${esc(String(doc.year))}
+  <div class="body-grow">
+    <table class="pay${sparse ? ' sparse' : ''}${roomy ? ' roomy' : ''}">
+      <thead>
+        <tr>
+          <th>${esc(t.hawalaCol)}</th>
+          <th>${esc(t.accountCol)}</th>
+          <th>${esc(t.amountCol)}</th>
+        </tr>
+      </thead>
+      <tbody>
+        ${rows}
+        <tr class="tot">
+          <td colspan="2">${esc(t.total)}</td>
+          <td class="num">${esc(fmtDa(doc.totalPatronal))}</td>
+        </tr>
+      </tbody>
+    </table>
+    <div class="words">
+      ${amountWordsLineHtml(t.stopAt, words, fr ? 'fr' : 'ar', esc)}
+    </div>
   </div>
   <div class="signs">
-    <div>
-      <div class="lab">${esc(t.ordonnateurSign)} :</div>
-      <div class="line"></div>
-    </div>
+    <div class="stamp" aria-hidden="true"></div>
     <div>
       <div class="lab">${esc(t.accountantSign)} :</div>
       <div class="line"></div>

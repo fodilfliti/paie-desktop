@@ -136,7 +136,7 @@ function docPageHtml(doc: MandatDocument, locale: DocumentLocale, pageBreak: boo
       <table class="chap">${chapterRows}
         <tr class="tot"><td class="num">${esc(fmtDa(doc.mandatTotal))}</td><td colspan="2">${esc(L.total)}</td></tr>
       </table>
-      <div class="sign">${esc(L.ordonnateurSign)}</div>
+      <div class="stamp" aria-hidden="true"></div>
     </div>
     <div class="foot-mid">
       <div class="sec-title">${esc(L.accountantBox)}</div>
@@ -246,7 +246,7 @@ table.body th {
   font-weight: 700;
   text-align: center;
 }
-table.body td.num { text-align: center; font-variant-numeric: tabular-nums; }
+table.body td.num { text-align: center; font-variant-numeric: tabular-nums; font-size: 10.5pt; font-weight: 600; }
 table.body td.bank { text-align: center; font-weight: 700; }
 table.body td.refs { text-align: center; font-size: 9pt; }
 table.body td.empty { text-align: center; color: #666; }
@@ -282,6 +282,10 @@ td.num { text-align: center; font-variant-numeric: tabular-nums; }
 tr.tot td { font-weight: 700; border-top: 1px solid #000; }
 .foot-mid .line { margin: 6px 0; font-size: 9pt; font-weight: 700; text-align: right; }
 .lang-fr .foot-mid .line { text-align: left; }
+.stamp {
+  margin-top: 12px;
+  min-height: 22mm;
+}
 .sign {
   margin-top: 18px;
   text-align: center;

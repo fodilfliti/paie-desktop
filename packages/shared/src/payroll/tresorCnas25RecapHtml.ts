@@ -64,12 +64,12 @@ body { margin: 0; font-family: Arial, Tahoma, sans-serif; font-size: 9pt; }
 .meta { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-bottom: 8px; }
 .meta .box { border: 1px solid #000; margin: -1px 0 0 -1px; padding: 4px; text-align: center; }
 .meta .lab { font-weight: 700; font-size: 7pt; }
-table.body { width: 100%; border-collapse: collapse; font-size: 8pt; }
+table.body { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
 table.body th, table.body td { border: 1px solid #000; padding: 3px 4px; }
 table.body th { text-align: center; }
-td.num { text-align: center; font-variant-numeric: tabular-nums; }
+td.num { text-align: center; font-variant-numeric: tabular-nums; font-size: 10pt; font-weight: 600; }
 td.n, td.haw { text-align: center; font-weight: 700; }
-td.acc, td.lab { text-align: right; }
+td.acc, td.lab { text-align: right; font-size: 10pt; font-weight: 600; }
 .lang-fr td.acc, .lang-fr td.lab { text-align: left; }
 tr.tot td { font-weight: 700; }
 .foot { margin-top: 12px; font-weight: 700; }

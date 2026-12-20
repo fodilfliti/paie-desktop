@@ -14,6 +14,7 @@ import {
   ToolbarMenu,
   ToolbarSelect,
   useFlash,
+  Icons,
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { useAuth } from '../auth/types';
@@ -37,12 +38,15 @@ import {
   mapWorkerCalcRow,
   parseDa,
   emptySlipAdj,
+  PAY_EMP_COLS_SQL,
+  PAY_METHOD_JOIN_SQL,
+  PAY_SNAP_JOIN_SQL,
   WORKER_CALC_FROM_SQL,
   WORKER_CALC_SELECT_SQL,
   type SlipAdj,
 } from './payrollCalc';
 import { usePayrollReport } from './PayrollReportProvider';
-import type { RendementReportKind } from './rendementReports';
+import { RENDEMENT_REPORTS, type RendementReportKind } from './rendementReports';
 import { matchesWorkerSearch } from '../../lib/workerSearch';
 import { PaieWorkspaceTabs } from './PaieWorkspaceTabs';
 
@@ -184,11 +188,12 @@ export function RendementPage() {
               r.net, r.net_mensuel,
               e.matricule, e.last_name_ar, e.first_name_ar,
               e.last_name_fr, e.first_name_fr,
-              e.employment_type, e.filiere_code,
+              ${PAY_EMP_COLS_SQL},
               pm.code AS payment_method_code
        FROM rendement_lines r
        JOIN employees e ON e.id = r.employee_id
-       LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
+       ${PAY_SNAP_JOIN_SQL}
+       ${PAY_METHOD_JOIN_SQL}
        WHERE r.period_id=? AND r.is_deleted=0
        ORDER BY e.last_name_ar`,
       [p.id],
@@ -554,7 +559,7 @@ export function RendementPage() {
             ))}
           </ToolbarSelect>
           {period && (
-            <span className="inline-flex h-7 items-center text-[11px] text-ink-secondary">
+            <span className="inline-flex h-7 items-center text-[13px] text-ink-secondary">
               {t('payroll.status')}:{' '}
               <strong className="ms-1">
                 {period.status === 'draft'
@@ -568,24 +573,24 @@ export function RendementPage() {
           {canEdit && (
             <>
               <CommandSep />
-              <Button variant="secondary" disabled={busy} onClick={() => void openOrCreatePeriod()}>
+              <Button icon={Icons.openPeriod} variant="secondary" disabled={busy} onClick={() => void openOrCreatePeriod()}>
                 {t('rendement.openPeriod')}
               </Button>
-              <Button
+              <Button icon={Icons.calculate}
                 variant="primary"
                 disabled={busy || !period || immutable}
                 onClick={() => void calculateAll()}
               >
                 {t('rendement.calculate')}
               </Button>
-              <Button
+              <Button icon={Icons.add}
                 variant="successOutline"
                 disabled={busy || !period || immutable}
                 onClick={() => void openAddWorkers()}
               >
                 {t('rendement.addWorkers')}
               </Button>
-              <Button
+              <Button icon={Icons.lock}
                 variant="secondary"
                 disabled={busy || !period || immutable}
                 onClick={() => void closePeriod()}
@@ -595,41 +600,24 @@ export function RendementPage() {
             </>
           )}
           <CommandSep />
-          <ToolbarMenu
+          <ToolbarMenu icon={Icons.print}
             label={t('payroll.printMenu')}
-            items={[
-              {
-                id: 'rendement-list',
-                label: t('rendement.printList'),
-                onClick: () => openReport('print-rendement-list'),
-              },
-              {
-                id: 'mandat-pri',
-                label: t('rendement.printMandat'),
-                onClick: () => openReport('print-mandat-pri'),
-              },
-            ]}
+            items={RENDEMENT_REPORTS.filter((r) => r.group === 'print').map((r) => ({
+              id: r.kind,
+              label: t(r.labelKey),
+              hint: r.code,
+              onClick: () => openReport(r.kind),
+            }))}
           />
           {canEdit && (
-            <ToolbarMenu
+            <ToolbarMenu icon={Icons.export}
               label={t('payroll.exportMenu')}
-              items={[
-                {
-                  id: 'ccp',
-                  label: t('rendement.exportCcp'),
-                  onClick: () => openReport('export-pri-ccp'),
-                },
-                {
-                  id: 'tresor',
-                  label: t('rendement.exportTresor'),
-                  onClick: () => openReport('export-pri-tresor'),
-                },
-                {
-                  id: 'banks',
-                  label: t('rendement.exportBanks'),
-                  onClick: () => openReport('export-pri-banks'),
-                },
-              ]}
+              items={RENDEMENT_REPORTS.filter((r) => r.group === 'export').map((r) => ({
+                id: r.kind,
+                label: t(r.labelKey),
+                hint: r.code,
+                onClick: () => openReport(r.kind),
+              }))}
             />
           )}
         </CommandBar>
@@ -650,7 +638,9 @@ export function RendementPage() {
           {
             key: 'name',
             header: t('personnel.colName'),
-            cell: (r) => `${r.last_name_ar ?? ''} ${r.first_name_ar ?? ''}`,
+            cell: (r) => (
+              <span className="font-semibold">{`${r.last_name_ar ?? ''} ${r.first_name_ar ?? ''}`}</span>
+            ),
           },
           {
             key: 'note',
@@ -664,7 +654,7 @@ export function RendementPage() {
                   min={0}
                   max={40}
                   step={1}
-                  className="desk-control h-6 w-12 px-1 text-end font-mono text-[11px]"
+                  className="desk-control h-6 w-12 px-1 text-end font-mono text-[13px]"
                   value={noteValue(r)}
                   onChange={(e) =>
                     setNoteDraft((prev) => ({ ...prev, [r.id]: Number(e.target.value) }))
@@ -685,7 +675,7 @@ export function RendementPage() {
                   type="number"
                   min={0}
                   step={0.5}
-                  className="desk-control h-6 w-12 px-1 text-end font-mono text-[11px]"
+                  className="desk-control h-6 w-12 px-1 text-end font-mono text-[13px]"
                   value={joursValue(r)}
                   onChange={(e) =>
                     setJoursDraft((prev) => ({ ...prev, [r.id]: Number(e.target.value) }))
@@ -731,7 +721,7 @@ export function RendementPage() {
                   width: '100px',
                   stopRowClick: true as const,
                   cell: (r: LineRow) => (
-                    <Button
+                    <Button icon={Icons.delete}
                       variant="dangerOutline"
                       className="!px-2"
                       onClick={() => setRemoveLineId(r.id)}
@@ -763,10 +753,10 @@ export function RendementPage() {
         }}
         footer={
           <>
-            <Button variant="secondary" disabled={addBusy} onClick={() => setAddOpen(false)}>
+            <Button icon={Icons.cancel} variant="secondary" disabled={addBusy} onClick={() => setAddOpen(false)}>
               {t('common.cancel')}
             </Button>
-            <Button
+            <Button icon={Icons.add}
               variant="successOutline"
               disabled={addBusy || addSelectedCount === 0}
               onClick={() => void confirmAddWorkers()}
@@ -778,7 +768,7 @@ export function RendementPage() {
           </>
         }
       >
-        <p className="mb-2 text-[11px] text-ink-muted">{t('rendement.addHelp')}</p>
+        <p className="mb-2 text-[13px] text-ink-muted">{t('rendement.addHelp')}</p>
         <TextField
           label={t('common.searchWorker')}
           value={addSearch}
@@ -804,7 +794,7 @@ export function RendementPage() {
                 }}
                 label={t('payroll.addSelectAll')}
               />
-              <span className="text-[10px] text-ink-muted">
+              <span className="text-[12px] text-ink-muted">
                 {addSelectedCount}/{filteredAddCandidates.length}
               </span>
             </div>
@@ -818,7 +808,7 @@ export function RendementPage() {
                     }
                     label={
                       <span>
-                        <span className="font-mono text-[11px]">{c.matricule ?? '—'}</span>
+                        <span className="font-mono text-[13px]">{c.matricule ?? '—'}</span>
                         {' · '}
                         {`${c.last_name_ar ?? ''} ${c.first_name_ar ?? ''}`.trim() || c.id}
                       </span>

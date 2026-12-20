@@ -100,7 +100,7 @@ export function Snackbar({
       <p className="min-w-0 flex-1 font-semibold leading-snug">{text}</p>
       <button
         type="button"
-        className="shrink-0 px-1 text-[11px] font-bold opacity-70 hover:opacity-100"
+        className="shrink-0 px-1 text-[13px] font-bold opacity-70 hover:opacity-100"
         aria-label="Dismiss"
         onClick={(e) => {
           e.stopPropagation();

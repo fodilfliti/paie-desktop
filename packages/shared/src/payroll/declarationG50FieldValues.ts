@@ -27,6 +27,8 @@ export type G50FieldId =
   | 'nifDisplay'
   | 'articleDisplay'
   | 'quittanceNo'
+  | 'mandatNo'
+  | 'hawalaNo'
   | 'paymentMode'
   | 'article'
   | 'codeActivity';
@@ -85,6 +87,9 @@ export function g50FieldValue(doc: DeclarationG50Document, id: G50FieldId): stri
     }
     case 'quittanceNo':
       return doc.quittanceNo;
+    case 'mandatNo':
+    case 'hawalaNo':
+      return (doc.mandatNo || doc.quittanceNo || '').trim();
     case 'paymentMode':
       return doc.paymentMode;
     case 'article':

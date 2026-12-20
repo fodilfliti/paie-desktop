@@ -44,6 +44,7 @@ import {
   ToolbarMenu,
   ToolbarSelect,
   useFlash,
+  Icons,
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { useAuth } from '../auth/types';
@@ -69,6 +70,9 @@ import type { DocumentLocale } from '../../types/printTemplate';
 import {
   decodeFieldValue,
   loadWorkerForCalc,
+  PAY_EMP_COLS_SQL,
+  PAY_METHOD_JOIN_SQL,
+  PAY_SNAP_JOIN_SQL,
   parseDa,
 } from './payrollCalc';
 
@@ -172,11 +176,12 @@ export function DecomptesPage() {
       `SELECT d.id, d.employee_id, d.base, d.irg, d.montant, d.ifr, d.ss, d.net,
               e.matricule, e.last_name_ar, e.first_name_ar,
               e.last_name_fr, e.first_name_fr,
-              e.employment_type, e.filiere_code,
+              ${PAY_EMP_COLS_SQL},
               pm.code AS payment_method_code
        FROM decompte_lines d
        JOIN employees e ON e.id = d.employee_id
-       LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
+       ${PAY_SNAP_JOIN_SQL}
+       ${PAY_METHOD_JOIN_SQL}
        WHERE d.period_id=? AND d.is_deleted=0
        ORDER BY e.last_name_ar`,
       [p.id],
@@ -243,10 +248,11 @@ export function DecomptesPage() {
         AddCandidate & { employment_type: string | null; filiere_code: string | null; payment_method_code: string | null }
       >(
         `SELECT e.id, e.matricule, e.last_name_ar, e.first_name_ar, e.last_name_fr, e.first_name_fr,
-                e.employment_type, e.filiere_code, e.status_code, e.career_state,
+                ${PAY_EMP_COLS_SQL}, e.status_code, e.career_state,
                 pm.code AS payment_method_code
          FROM employees e
-         LEFT JOIN ref_payment_method pm ON pm.id = e.payment_method_id AND pm.is_deleted=0
+         ${PAY_SNAP_JOIN_SQL}
+         ${PAY_METHOD_JOIN_SQL}
          WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'`,
       );
       const deduped = [...new Map(workersRaw.map((w) => [w.id, w])).values()].filter(
@@ -868,7 +874,7 @@ export function DecomptesPage() {
             type="number"
             min={0}
             step={0.01}
-            className="desk-control h-6 w-full min-w-[4rem] px-1 text-end font-mono text-[11px]"
+            className="desk-control h-6 w-full min-w-[4rem] px-1 text-end font-mono text-[13px]"
             value={amountOf(r, field)}
             onChange={(e) => setAmount(r.id, field, Number(e.target.value))}
           />
@@ -1012,7 +1018,7 @@ export function DecomptesPage() {
             ))}
           </ToolbarSelect>
           {period && (
-            <span className="inline-flex h-7 items-center text-[11px] text-ink-secondary">
+            <span className="inline-flex h-7 items-center text-[13px] text-ink-secondary">
               {t('payroll.status')}:{' '}
               <strong className="ms-1">
                 {period.status === 'draft'
@@ -1026,38 +1032,38 @@ export function DecomptesPage() {
           {canEdit && (
             <>
               <CommandSep />
-              <Button variant="secondary" disabled={busy} onClick={() => void openOrCreatePeriod()}>
+              <Button icon={Icons.openPeriod} variant="secondary" disabled={busy} onClick={() => void openOrCreatePeriod()}>
                 {t('decomptes.openPeriod')}
               </Button>
-              <Button
+              <Button icon={Icons.fill}
                 variant="secondary"
                 disabled={busy || !period || immutable}
                 onClick={() => void fillEmployees()}
               >
                 {t('decomptes.fill')}
               </Button>
-              <Button
+              <Button icon={Icons.add}
                 variant="successOutline"
                 disabled={busy || !period || immutable}
                 onClick={() => void openAddWorkers()}
               >
                 {t('decomptes.addWorkers')}
               </Button>
-              <Button
+              <Button icon={Icons.suggest}
                 variant="secondary"
                 disabled={busy || !period || immutable || displayLines.length === 0}
                 onClick={() => suggestNets()}
               >
                 {t('decomptes.suggestNet')}
               </Button>
-              <Button
+              <Button icon={Icons.save}
                 variant="primary"
                 disabled={busy || !period || immutable || Object.keys(drafts).length === 0}
                 onClick={() => void saveAmounts()}
               >
                 {t('decomptes.save')}
               </Button>
-              <Button
+              <Button icon={Icons.lock}
                 variant="secondary"
                 disabled={busy || !period || immutable}
                 onClick={() => void closePeriod()}
@@ -1066,12 +1072,12 @@ export function DecomptesPage() {
               </Button>
             </>
           )}
-          <ToolbarMenu
+          <ToolbarMenu icon={Icons.print}
             label={t('payroll.printMenu')}
             disabled={busy || !period}
             header={
               <div className="flex flex-col gap-1.5">
-                <label className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                <label className="flex items-center gap-2 text-[13px] text-ink-secondary">
                   <span className="shrink-0 font-medium text-ink">{t('payroll.printLocale')}</span>
                   <ToolbarSelect
                     className="!w-16"
@@ -1087,7 +1093,7 @@ export function DecomptesPage() {
                     <option value="fr">FR</option>
                   </ToolbarSelect>
                 </label>
-                <label className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                <label className="flex items-center gap-2 text-[13px] text-ink-secondary">
                   <span className="shrink-0 font-medium text-ink">{t('payroll.bordereau')}</span>
                   <ToolbarField
                     className="!w-20 font-mono"
@@ -1100,7 +1106,7 @@ export function DecomptesPage() {
                     }
                   />
                 </label>
-                <label className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                <label className="flex items-center gap-2 text-[13px] text-ink-secondary">
                   <span className="shrink-0 font-medium text-ink">{t('decomptes.chequeObject')}</span>
                   <ToolbarField
                     className="!w-28"
@@ -1109,7 +1115,7 @@ export function DecomptesPage() {
                     onChange={(e) => setChequeObject(e.target.value.slice(0, 40))}
                   />
                 </label>
-                <label className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                <label className="flex items-center gap-2 text-[13px] text-ink-secondary">
                   <span className="shrink-0 font-medium text-ink">{t('decomptes.ifrMotif')}</span>
                   <ToolbarSelect
                     className="!w-28"
@@ -1127,66 +1133,75 @@ export function DecomptesPage() {
               {
                 id: 'etat',
                 label: t('decomptes.printList'),
+                hint: 'NV',
                 disabled: displayLines.length === 0,
                 onClick: () => void printSettlementList(),
               },
               {
                 id: 'mandat',
                 label: t('decomptes.printMandat'),
+                hint: 'T1',
                 disabled: displayLines.length === 0,
                 onClick: () => void printMandatDec(),
               },
               {
                 id: 'ss',
                 label: t('decomptes.printSs'),
+                hint: 'SS',
                 disabled: displayLines.length === 0,
                 onClick: () => void printSettlementSs(),
               },
               {
                 id: 'irg',
                 label: t('decomptes.printIrg'),
+                hint: 'IRG',
                 disabled: displayLines.length === 0,
                 onClick: () => void printSettlementIrg(),
               },
               {
                 id: 'affs',
                 label: t('decomptes.printAffS'),
+                hint: 'Aff.S',
                 disabled: displayLines.length === 0,
                 onClick: () => void printSettlementAffS(),
               },
               {
                 id: 'affs-cheque',
                 label: t('decomptes.printAffSCheque'),
+                hint: 'CHQ',
                 disabled: displayLines.length === 0,
                 onClick: () => void printSettlementAffSCheque(),
               },
               {
                 id: 'affs-bancaire',
                 label: t('decomptes.printAffSBancaire'),
+                hint: 'BAN',
                 disabled: displayLines.length === 0,
                 onClick: () => void printSettlementAffSBancaire(),
               },
               {
                 id: '0711nv',
                 label: t('decomptes.print0711Nv'),
+                hint: '0711',
                 disabled: displayLines.length === 0,
                 onClick: () => void printSettlement0711('0711NV'),
               },
               {
                 id: '0711nvv',
                 label: t('decomptes.print0711Nvv'),
+                hint: '0711V',
                 disabled: displayLines.length === 0,
                 onClick: () => void printSettlement0711('0711NVV'),
               },
             ]}
           />
           {canEdit && (
-            <ToolbarMenu
+            <ToolbarMenu icon={Icons.export}
               label={t('payroll.exportMenu')}
               disabled={busy || !period || lines.length === 0}
               header={
                 <div className="flex flex-col gap-1.5">
-                  <label className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                  <label className="flex items-center gap-2 text-[13px] text-ink-secondary">
                     <span className="shrink-0 font-medium text-ink">{t('payroll.bordereau')}</span>
                     <ToolbarField
                       className="!w-20 font-mono"
@@ -1199,7 +1214,7 @@ export function DecomptesPage() {
                       }
                     />
                   </label>
-                  <label className="flex items-center gap-2 text-[11px] text-ink-secondary">
+                  <label className="flex items-center gap-2 text-[13px] text-ink-secondary">
                     <span className="shrink-0 font-medium text-ink">{t('payroll.exportFormat')}</span>
                     <ToolbarSelect
                       className="!w-24"
@@ -1219,16 +1234,19 @@ export function DecomptesPage() {
                 {
                   id: 'ccp',
                   label: t('decomptes.exportCcp'),
+                  hint: 'CCP',
                   onClick: () => void exportSettlement('CCP'),
                 },
                 {
                   id: 'tresor',
                   label: t('decomptes.exportTresor'),
+                  hint: 'TRE',
                   onClick: () => void exportSettlement('TRESOR'),
                 },
                 {
                   id: 'banks',
                   label: t('decomptes.exportBanks'),
+                  hint: 'BAN',
                   onClick: () => void exportSettlement('BANKS'),
                 },
               ]}
@@ -1252,7 +1270,9 @@ export function DecomptesPage() {
           {
             key: 'name',
             header: t('personnel.colName'),
-            cell: (r) => `${r.last_name_ar ?? ''} ${r.first_name_ar ?? ''}`,
+            cell: (r) => (
+              <span className="font-semibold">{`${r.last_name_ar ?? ''} ${r.first_name_ar ?? ''}`}</span>
+            ),
           },
           amountCell('base', '88px', 'decomptes.colBase'),
           amountCell('montant', '88px', 'decomptes.colMontant'),
@@ -1268,7 +1288,7 @@ export function DecomptesPage() {
                   width: '100px',
                   stopRowClick: true as const,
                   cell: (r: LineRow) => (
-                    <Button
+                    <Button icon={Icons.delete}
                       variant="dangerOutline"
                       className="!px-2"
                       onClick={() => setRemoveLineId(r.id)}
@@ -1300,10 +1320,10 @@ export function DecomptesPage() {
         }}
         footer={
           <>
-            <Button variant="secondary" disabled={addBusy} onClick={() => setAddOpen(false)}>
+            <Button icon={Icons.cancel} variant="secondary" disabled={addBusy} onClick={() => setAddOpen(false)}>
               {t('common.cancel')}
             </Button>
-            <Button
+            <Button icon={Icons.add}
               variant="successOutline"
               disabled={addBusy || addSelectedCount === 0}
               onClick={() => void confirmAddWorkers()}
@@ -1315,7 +1335,7 @@ export function DecomptesPage() {
           </>
         }
       >
-        <p className="mb-2 text-[11px] text-ink-muted">{t('decomptes.addHelp')}</p>
+        <p className="mb-2 text-[13px] text-ink-muted">{t('decomptes.addHelp')}</p>
         <TextField
           label={t('common.searchWorker')}
           value={addSearch}
@@ -1341,7 +1361,7 @@ export function DecomptesPage() {
                 }}
                 label={t('payroll.addSelectAll')}
               />
-              <span className="text-[10px] text-ink-muted">
+              <span className="text-[12px] text-ink-muted">
                 {addSelectedCount}/{filteredAddCandidates.length}
               </span>
             </div>
@@ -1355,7 +1375,7 @@ export function DecomptesPage() {
                     }
                     label={
                       <span>
-                        <span className="font-mono text-[11px]">{c.matricule ?? '—'}</span>
+                        <span className="font-mono text-[13px]">{c.matricule ?? '—'}</span>
                         {' · '}
                         {`${c.last_name_ar ?? ''} ${c.first_name_ar ?? ''}`.trim() || c.id}
                       </span>

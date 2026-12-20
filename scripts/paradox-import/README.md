@@ -44,7 +44,8 @@ Keeps app logins and `app_settings`. Wipes HR/payroll domain tables.
    (does **not** copy stale `NBRE_IEP` / `INDICE` from old slips onto career)
 4. **Poste** — from **latest** slip ICR only (`round(ICR/45)`); else CD_FONCTION **ancienne** (001→285); else **null**. Never keep old-year ICR (e.g. 2012) when current ICR=0 / CD_FONCTION=000
 5. **Family AF** — children counts from dependents ages
-6. **Archive** — matricules in archive list → `status_code=0`
+6. **Archive** — matricules in archive list → `status_code=0`; then **latest month only** drops their payslips (dossier/CCP = active roster). Older months keep full Paradox history.
+6b. **Payroll snapshot** — `employee_payroll_snapshot` is rebuilt from the imported data at the end of `pull.ts` (payroll reads this confirmed snapshot, RH edits stay pending until the comptable confirms in التعديلات المعلّقة). The `repair-career-*` / `heal-*` scripts below change **live** data only → those workers show up as pending; confirm them in the app (or re-run a full pull).
 7. **Filière heal (if needed)** — `npx tsx scripts/heal-filiere-from-paradox-tp.ts` then recalc current month: `npx tsx scripts/recalc-month.ts --year=2026 --month=12`
 8. **Contractuel** — IEP at **18** DA/point + ISAA 10% (BASE still 45)
 7. Arabic names — `splitArabicFullName` on `NOM_PRENOM_ARABE`

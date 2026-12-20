@@ -4,7 +4,7 @@
  */
 import { useTranslation } from 'react-i18next';
 import logoUrl from '../../assets/ojordesk-logo.svg';
-import { Button } from '../../components/ui';
+import { Button, Icons } from '../../components/ui';
 import { useAuth } from '../auth/types';
 import type { AccessCheckResult } from './accessApi';
 
@@ -28,19 +28,19 @@ export function AccessLockOverlay({ result }: { result: AccessCheckResult }) {
           <img src={logoUrl} alt="" className="h-8 w-8 rounded-sm bg-white/10 p-0.5" />
           <div>
             <div className="text-sm font-semibold text-titlebar">{t('app.name')}</div>
-            <div className="text-[11px] text-white/75">{title}</div>
+            <div className="text-[13px] text-white/75">{title}</div>
           </div>
         </div>
         <div className="space-y-3 bg-desk-chrome px-3 py-4">
           <p className="text-sm font-semibold text-danger">{title}</p>
           <p className="text-xs leading-relaxed text-ink-secondary">{detail}</p>
-          <p className="text-[11px] text-ink-muted">{t('access.lockHint')}</p>
+          <p className="text-[13px] text-ink-muted">{t('access.lockHint')}</p>
           {result.unreachable ? (
-            <p className="rounded border border-amber-600/35 bg-amber-50 px-2 py-1.5 text-[11px] text-amber-900">
+            <p className="rounded border border-amber-600/35 bg-amber-50 px-2 py-1.5 text-[13px] text-amber-900">
               {t('access.unreachableStayBlocked')}
             </p>
           ) : null}
-          <Button variant="primary" className="!h-8 w-full" onClick={() => logout()}>
+          <Button icon={Icons.quit} variant="primary" className="!h-8 w-full" onClick={() => logout()}>
             {t('access.quit')}
           </Button>
         </div>

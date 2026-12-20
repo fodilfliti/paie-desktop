@@ -10,6 +10,7 @@ import {
   DataGrid,
   ToolbarField,
   type DataGridColumn,
+  Icons,
 } from '../../components/ui';
 import { useAuth } from '../auth/types';
 import { fetchSyncDevices, type SyncDeviceRow } from '../home/fetchSyncDevices';
@@ -147,7 +148,7 @@ export function AdminAccessPanel() {
     {
       key: 'deviceId',
       header: t('access.colDevice'),
-      cell: (r) => <span className="font-mono text-[11px]">{r.deviceId}</span>,
+      cell: (r) => <span className="font-mono text-[13px]">{r.deviceId}</span>,
     },
     {
       key: 'lastIp',
@@ -168,27 +169,27 @@ export function AdminAccessPanel() {
       cell: (r) => (
         <div className="flex flex-wrap gap-1">
           {r.lastIp ? (
-            <Button
+            <Button icon={Icons.block}
               variant="ghost"
-              className="!h-6 !px-1.5 text-[10px]"
+              className="!h-6 !px-1.5 text-[12px]"
               disabled={busy}
               onClick={() => void onBlock(r.lastIp, null)}
             >
               {t('access.blockIp')}
             </Button>
           ) : null}
-          <Button
+          <Button icon={Icons.blockDevice}
             variant="ghost"
-            className="!h-6 !px-1.5 text-[10px]"
+            className="!h-6 !px-1.5 text-[12px]"
             disabled={busy}
             onClick={() => void onBlock(null, r.deviceId)}
           >
             {t('access.blockDevice')}
           </Button>
           {r.lastIp ? (
-            <Button
+            <Button icon={Icons.block}
               variant="ghost"
-              className="!h-6 !px-1.5 text-[10px]"
+              className="!h-6 !px-1.5 text-[12px]"
               disabled={busy}
               onClick={() => void onBlock(r.lastIp, r.deviceId)}
             >
@@ -211,7 +212,7 @@ export function AdminAccessPanel() {
       key: 'deviceId',
       header: t('access.colDevice'),
       cell: (r) =>
-        r.deviceId ? <span className="font-mono text-[11px]">{r.deviceId}</span> : '—',
+        r.deviceId ? <span className="font-mono text-[13px]">{r.deviceId}</span> : '—',
     },
     {
       key: 'reason',
@@ -235,9 +236,9 @@ export function AdminAccessPanel() {
       header: t('access.colActions'),
       stopRowClick: true,
       cell: (r) => (
-        <Button
+        <Button icon={Icons.unlock}
           variant="secondary"
-          className="!h-6 !px-1.5 text-[10px]"
+          className="!h-6 !px-1.5 text-[12px]"
           disabled={busy || !r.active}
           onClick={() => void onUnblock(r.id)}
         >
@@ -252,28 +253,28 @@ export function AdminAccessPanel() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
           <h3 className="text-sm font-bold text-ink">{t('access.panelTitle')}</h3>
-          <p className="mt-0.5 text-[11px] text-ink-secondary">{t('access.panelHint')}</p>
+          <p className="mt-0.5 text-[13px] text-ink-secondary">{t('access.panelHint')}</p>
         </div>
         <CommandBar>
-          <Button variant="secondary" disabled={busy} onClick={() => void reload()}>
+          <Button icon={Icons.refresh} variant="secondary" disabled={busy} onClick={() => void reload()}>
             {t('access.refresh')}
           </Button>
         </CommandBar>
       </div>
 
       {!live ? (
-        <p className="text-[11px] text-ink-muted">{t('access.standaloneNa')}</p>
+        <p className="text-[13px] text-ink-muted">{t('access.standaloneNa')}</p>
       ) : (
         <>
           {myIp ? (
-            <p className="text-[11px] text-ink-secondary">
+            <p className="text-[13px] text-ink-secondary">
               {t('access.myIp', { ip: myIp })}
             </p>
           ) : null}
           {err ? <p className="text-xs font-semibold text-danger">{err}</p> : null}
 
           <div className="flex flex-wrap items-end gap-2">
-            <label className="flex flex-col gap-0.5 text-[11px] text-ink-secondary">
+            <label className="flex flex-col gap-0.5 text-[13px] text-ink-secondary">
               <span>{t('access.manualIp')}</span>
               <ToolbarField
                 value={manualIp}
@@ -281,18 +282,18 @@ export function AdminAccessPanel() {
                 placeholder="192.168.x.x"
               />
             </label>
-            <label className="flex flex-col gap-0.5 text-[11px] text-ink-secondary">
+            <label className="flex flex-col gap-0.5 text-[13px] text-ink-secondary">
               <span>{t('access.manualDevice')}</span>
               <ToolbarField
                 value={manualDevice}
                 onChange={(e) => setManualDevice(e.target.value)}
               />
             </label>
-            <label className="flex flex-col gap-0.5 text-[11px] text-ink-secondary">
+            <label className="flex flex-col gap-0.5 text-[13px] text-ink-secondary">
               <span>{t('access.reason')}</span>
               <ToolbarField value={reason} onChange={(e) => setReason(e.target.value)} />
             </label>
-            <Button variant="primary" disabled={busy} onClick={() => void onManualBlock()}>
+            <Button icon={Icons.block} variant="primary" disabled={busy} onClick={() => void onManualBlock()}>
               {t('access.block')}
             </Button>
           </div>
@@ -319,19 +320,19 @@ export function AdminAccessPanel() {
 
           <div className="rounded border border-desk px-2 py-2">
             <h4 className="mb-1 text-xs font-bold text-navy">{t('access.lockTitleK1')}</h4>
-            <p className="mb-2 text-[11px] text-ink-secondary">{t('access.lockHintK1')}</p>
+            <p className="mb-2 text-[13px] text-ink-secondary">{t('access.lockHintK1')}</p>
             {instLock?.active ? (
-              <p className="mb-2 text-[11px] font-medium text-danger">
+              <p className="mb-2 text-[13px] font-medium text-danger">
                 {t('access.lockActive', {
                   date: instLock.lockUntil.slice(0, 10),
                   reason: instLock.reason || '—',
                 })}
               </p>
             ) : (
-              <p className="mb-2 text-[11px] text-ink-muted">{t('access.lockInactive')}</p>
+              <p className="mb-2 text-[13px] text-ink-muted">{t('access.lockInactive')}</p>
             )}
             <div className="flex flex-wrap items-end gap-2">
-              <label className="flex flex-col gap-0.5 text-[11px] text-ink-secondary">
+              <label className="flex flex-col gap-0.5 text-[13px] text-ink-secondary">
                 <span>{t('access.lockUntilDate')}</span>
                 <ToolbarField
                   type="date"
@@ -339,10 +340,10 @@ export function AdminAccessPanel() {
                   onChange={(e) => setLockUntil(e.target.value)}
                 />
               </label>
-              <Button variant="secondary" disabled={busy} onClick={() => void onSetLock()}>
+              <Button icon={Icons.lock} variant="secondary" disabled={busy} onClick={() => void onSetLock()}>
                 {t('access.setLock')}
               </Button>
-              <Button
+              <Button icon={Icons.unlock}
                 variant="ghost"
                 disabled={busy || !instLock}
                 onClick={() => void onClearLock()}

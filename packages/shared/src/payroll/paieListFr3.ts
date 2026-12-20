@@ -4,7 +4,7 @@
  */
 export const PAIE_LIST_AR = {
   title: 'بيان الراتب',
-  titleSub: 'النفقات المفيدة على الميزانية العامة للدولة',
+  titleSub: 'النفقات المقيدة على الميزانية العامة للدولة',
   preambuleNo: 'محفظة البرنامج',
   mandatNo: 'رقم الحوالة',
   date: 'تاريخ الحوالة',
@@ -45,9 +45,12 @@ export const PAIE_LIST_AR = {
   dayDedHint: 'أيام',
   insertion: 'القيد الميزانياتي',
   total: 'المجموع',
-  employerShare: 'عاتق صاحب العمل (25%)',
+  employerShare: 'عاتق صاحب العمل بنسبة 25٪',
   grossWithEmployer: 'الخام + عاتق صاحب العمل',
   amountInWordsPrefix: 'اوقف هذا البيان بمبلغ ',
+  /** Last page of a multi-page list: global brut of all pages. */
+  grandTotal: 'المجموع العام لكل الأوراق',
+  amountInWordsGlobalPrefix: 'اوقف المجموع العام لكل الأوراق بمبلغ ',
   ordonnateurSign: 'الآمر بالصرف',
   subjectPrefix: 'دفع مرتب شهر ',
   employeesTitulaire: 'المرسمين',
@@ -130,6 +133,8 @@ export const PAIE_LIST_FR = {
   employerShare: 'Part patronale (25%)',
   grossWithEmployer: 'Brut + part patronale',
   amountInWordsPrefix: 'Arrêté le présent relevé à : ',
+  grandTotal: 'Total général de toutes les pages',
+  amountInWordsGlobalPrefix: 'Arrêté le total général de toutes les pages à : ',
   ordonnateurSign: 'Ordonnateur',
   subjectPrefix: 'Paiement salaires mois ',
   employeesTitulaire: 'Titulaires',

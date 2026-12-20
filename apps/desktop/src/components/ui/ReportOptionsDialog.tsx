@@ -19,6 +19,7 @@ import type { DocumentLocale } from '../../types/printTemplate';
 import type { ReportFieldId } from '../../features/payroll/payrollReports';
 import { matchesWorkerSearch } from '../../lib/workerSearch';
 
+import { Icons } from './icons';
 export interface ReportRunOption {
   id: string;
   year: number;
@@ -82,6 +83,7 @@ export function ReportOptionsDialog({
   services = [],
   grades = [],
   postes = [],
+  lockWorker = false,
   confirmLabel,
   busy,
   onClose,
@@ -97,6 +99,8 @@ export function ReportOptionsDialog({
   services?: ReportRefOption[];
   grades?: ReportRefOption[];
   postes?: ReportRefOption[];
+  /** Worker fixed by caller: show it read-only instead of search + picker. */
+  lockWorker?: boolean;
   confirmLabel?: string;
   busy?: boolean;
   onClose: () => void;
@@ -125,7 +129,10 @@ export function ReportOptionsDialog({
   const [paymentChannel, setPaymentChannel] = useState<PaymentChannelFilter>(
     () => initial?.paymentChannel ?? DEFAULT_PAYROLL_SCOPE.paymentChannel,
   );
-  const [locale, setLocale] = useState<DocumentLocale>(() => initial?.locale ?? 'ar');
+  // Always Arabic unless this open session was given an explicit override.
+  const [locale, setLocale] = useState<DocumentLocale>(
+    () => initial?.locale ?? 'ar',
+  );
   const [bordereau, setBordereau] = useState(() => initial?.bordereau ?? '000010');
   const [exportFormat, setExportFormat] = useState<BankExportFormat>(
     () => initial?.exportFormat ?? 'txt',
@@ -316,10 +323,10 @@ export function ReportOptionsDialog({
       }}
       footer={
         <>
-          <Button variant="secondary" disabled={busy} onClick={onClose}>
+          <Button icon={Icons.cancel} variant="secondary" disabled={busy} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          <Button
+          <Button icon={Icons.reports}
             variant="primary"
             disabled={busy}
             onClick={() =>
@@ -407,7 +414,19 @@ export function ReportOptionsDialog({
             ))}
           </Select>
         )}
-        {show('workerId') && (
+        {show('workerId') && lockWorker && workerId && (
+          <TextField
+            label={t('personnel.reportWorker')}
+            value={
+              workers.length === 0
+                ? t('common.loading')
+                : (workers.find((w) => w.id === workerId)?.label ?? workerId)
+            }
+            readOnly
+            disabled
+          />
+        )}
+        {show('workerId') && !(lockWorker && workerId) && (
           <>
             {workers.length > 12 ? (
               <TextField

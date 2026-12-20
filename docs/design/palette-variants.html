@@ -1,0 +1,358 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8" />
+<title>OjorDesk — مقارنة لوحات الألوان</title>
+<style>
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  background: #f3f4f6;
+  color: #111827;
+}
+.page-head {
+  position: sticky; top: 0; z-index: 10;
+  background: #111827; color: #fff;
+  padding: 12px 20px;
+  display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+}
+.page-head h1 { margin: 0; font-size: 18px; }
+.page-head nav { display: flex; gap: 6px; flex-wrap: wrap; }
+.page-head a {
+  color: #fff; text-decoration: none; font-size: 13px;
+  padding: 5px 10px; border: 1px solid #ffffff55; border-radius: 4px;
+}
+.page-head a:hover { background: #ffffff22; }
+.page-head .hint { font-size: 12px; opacity: .75; margin-inline-start: auto; }
+
+.variant { padding: 28px 20px 8px; max-width: 1280px; margin: 0 auto; }
+.v-title { display: flex; align-items: baseline; gap: 12px; margin: 0 0 6px; }
+.v-title h2 { margin: 0; font-size: 22px; }
+.v-title .tag { font-size: 12px; padding: 2px 8px; border-radius: 10px; background: #e5e7eb; }
+.v-desc { margin: 0 0 12px; font-size: 14px; color: #374151; max-width: 900px; line-height: 1.6; }
+.swatches { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px; }
+.sw { display: flex; align-items: center; gap: 6px; font-size: 11px; background: #fff; border: 1px solid #e5e7eb; border-radius: 4px; padding: 3px 7px 3px 3px; }
+.sw i { width: 22px; height: 22px; border-radius: 3px; border: 1px solid #0002; display: inline-block; }
+
+/* ─── App mock — every color comes from variant tokens ─── */
+.app {
+  border: 1px solid var(--border-strong);
+  border-radius: 6px; overflow: hidden;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 6px 24px #0002;
+  font-size: 13px;
+}
+.titlebar {
+  height: 34px; background: var(--titlebar); color: var(--titlebar-text);
+  display: flex; align-items: center; gap: 8px; padding: 0 10px;
+}
+.titlebar .logo { width: 18px; height: 18px; border-radius: 3px; background: var(--titlebar-text); opacity: .9; }
+.titlebar .name { font-weight: 700; font-size: 14px; }
+.titlebar .trail { margin-inline-start: auto; display: flex; gap: 4px; }
+.chip {
+  height: 22px; padding: 0 8px; border: 1px solid color-mix(in srgb, var(--titlebar-text) 45%, transparent);
+  border-radius: 3px; font-size: 12px; font-weight: 600; display: inline-flex; align-items: center;
+  color: var(--titlebar-text); background: transparent;
+}
+.menubar {
+  height: 30px; background: var(--menubar); border-bottom: 1px solid var(--border);
+  display: flex; align-items: stretch; padding: 0 6px;
+}
+.menubar span { padding: 0 12px; display: flex; align-items: center; font-weight: 600; color: var(--text-secondary); }
+.menubar span.on { background: var(--accent-soft); color: var(--accent); border-bottom: 2px solid var(--accent); }
+
+.body { display: grid; grid-template-columns: 1fr; gap: 14px; padding: 14px; }
+.ptitle { display: flex; align-items: baseline; gap: 10px; }
+.ptitle h3 { margin: 0; font-size: 16px; color: var(--accent); }
+.ptitle small { color: var(--text-muted); }
+
+.kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
+.kpi {
+  background: var(--surface-raised); border: 1px solid var(--border-strong);
+  border-radius: 4px; padding: 10px 12px; box-shadow: 0 1px 2px #0001;
+}
+.kpi .l { font-size: 11px; color: var(--text-muted); font-weight: 600; }
+.kpi .n { font-size: 26px; font-weight: 800; font-family: Consolas, monospace; margin-top: 4px; }
+.kpi .s { font-size: 11px; color: var(--text-muted); margin-top: 2px; }
+.kpi.warn { background: var(--warning-soft); border-color: var(--warning); color: var(--warning); }
+.kpi.warn .l, .kpi.warn .s { color: var(--warning); }
+
+.tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px; }
+.tile {
+  display: flex; align-items: center; gap: 10px; justify-content: space-between;
+  background: var(--surface-raised); border: 1px solid var(--border);
+  border-radius: 4px; padding: 9px 12px;
+}
+.tile .ic { width: 32px; height: 32px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); display: grid; place-items: center; font-weight: 800; }
+.tile .t { font-weight: 700; color: var(--accent); font-size: 12.5px; }
+.tile .h { font-size: 10.5px; color: var(--text-muted); }
+.tile .badge { background: var(--warning-soft); color: var(--warning); font-family: Consolas, monospace; font-weight: 800; padding: 1px 6px; border-radius: 3px; font-size: 11px; }
+.tile:hover { border-color: var(--border-strong); background: var(--row-hover); }
+
+.banner {
+  display: flex; align-items: center; gap: 10px;
+  background: var(--warning-soft); border: 1px solid var(--warning); color: var(--warning);
+  padding: 8px 12px; border-radius: 4px; font-weight: 600;
+}
+.banner .btn { margin-inline-start: auto; }
+
+.toolbar { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+.btn {
+  height: 28px; padding: 0 12px; border-radius: 3px; font: inherit; font-weight: 600; font-size: 12.5px;
+  border: 1px solid var(--border-strong); background: var(--control-fill); color: var(--text); cursor: pointer;
+}
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--text-on-accent); }
+.btn.primary:hover { background: var(--accent-hover); }
+.btn.secondary { background: var(--control-fill-secondary); }
+.btn.danger { background: transparent; border-color: var(--danger); color: var(--danger); }
+.btn.success { background: var(--success); border-color: var(--success); color: #fff; }
+.input {
+  height: 28px; padding: 0 8px; border: 1px solid var(--border-strong); border-radius: 3px;
+  background: var(--control-fill); color: var(--text); min-width: 200px; display: inline-flex; align-items: center;
+}
+.input.focus { outline: 2px solid var(--focus); outline-offset: 1px; }
+.input .ph { color: var(--text-muted); }
+
+.grid2 { display: grid; grid-template-columns: 2fr 1fr; gap: 14px; }
+@media (max-width: 900px) { .grid2 { grid-template-columns: 1fr; } }
+.tablewrap { overflow-x: auto; }
+table.data { width: 100%; border-collapse: collapse; background: var(--surface-raised); border: 1px solid var(--border); }
+table.data th {
+  background: var(--grid-header); color: var(--grid-header-text);
+  text-align: start; padding: 6px 8px; font-weight: 700; font-size: 12px; border-bottom: 1px solid var(--border-strong);
+}
+table.data td { padding: 6px 8px; border-top: 1px solid var(--border); }
+table.data tr:nth-child(even) td { background: color-mix(in srgb, var(--surface-sunken) 35%, var(--surface-raised)); }
+table.data tr.sel td { background: var(--row-selected); }
+table.data td.num { font-family: Consolas, monospace; font-weight: 700; text-align: end; }
+table.data td.mono { font-family: Consolas, monospace; color: var(--text-secondary); }
+.pill { display: inline-block; padding: 1px 7px; border-radius: 10px; font-size: 11px; font-weight: 700; }
+.pill.ok { background: var(--success-soft); color: var(--success); }
+.pill.wait { background: var(--warning-soft); color: var(--warning); }
+.pill.err { background: var(--danger-soft); color: var(--danger); }
+
+.panel { background: var(--surface-raised); border: 1px solid var(--border); border-radius: 4px; padding: 10px; }
+.panel h4 { margin: 0 0 8px; font-size: 12.5px; color: var(--accent); }
+.st { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.st div { border: 1px solid var(--border); border-radius: 3px; padding: 6px 8px; background: var(--surface-chrome); }
+.st b { display: block; font-size: 14px; }
+.st small { color: var(--text-muted); font-size: 10.5px; display: flex; align-items: center; gap: 5px; }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
+.dot.ok { background: var(--success); } .dot.warn { background: var(--warning); } .dot.err { background: var(--danger); }
+
+.statusbar {
+  height: 24px; background: var(--statusbar); border-top: 1px solid var(--border-strong);
+  display: flex; align-items: center; gap: 14px; padding: 0 10px; font-size: 12px; color: var(--text-secondary);
+}
+.statusbar b { color: var(--text); }
+.statusbar .end { margin-inline-start: auto; }
+
+/* ─── Variant tokens ─── */
+.v1 { /* الحالي — Navy */
+  --surface:#e8ecf1; --surface-raised:#fff; --surface-sunken:#dde3ea; --surface-chrome:#f4f6f9;
+  --text:#1a2332; --text-secondary:#3d4f63; --text-muted:#5a6b7d; --text-on-accent:#fff;
+  --border:#b8c4d0; --border-strong:#7a8fa3;
+  --accent:#163a5f; --accent-hover:#1f4d7a; --accent-soft:#e8f0f8;
+  --control-fill:#fff; --control-fill-secondary:#eef2f7;
+  --danger:#b42318; --danger-soft:#fef3f2; --success:#067647; --success-soft:#ecfdf3;
+  --warning:#b54708; --warning-soft:#fffaeb;
+  --row-selected:#d6e6f5; --row-hover:#eef4fa; --grid-header:#cfd9e6; --grid-header-text:#243447;
+  --titlebar:#163a5f; --titlebar-text:#fff; --menubar:#f0f3f7; --statusbar:#dfe6ee; --focus:#0b6bcb;
+}
+.v2 { /* أخضر رسمي */
+  --surface:#eaf0ec; --surface-raised:#fff; --surface-sunken:#dbe6df; --surface-chrome:#f4f8f5;
+  --text:#14231b; --text-secondary:#2f4a3b; --text-muted:#56705f; --text-on-accent:#fff;
+  --border:#b5c9bc; --border-strong:#6f8f7b;
+  --accent:#0d5c3f; --accent-hover:#127552; --accent-soft:#e3f1ea;
+  --control-fill:#fff; --control-fill-secondary:#edf4f0;
+  --danger:#b42318; --danger-soft:#fef3f2; --success:#067647; --success-soft:#ecfdf3;
+  --warning:#a15c07; --warning-soft:#fff8e6;
+  --row-selected:#cfe7da; --row-hover:#edf6f1; --grid-header:#cddfd3; --grid-header-text:#1d3528;
+  --titlebar:#0d5c3f; --titlebar-text:#fff; --menubar:#eff5f1; --statusbar:#dbe7df; --focus:#12805a;
+}
+.v3 { /* فحمي + ذهبي */
+  --surface:#eceef0; --surface-raised:#fff; --surface-sunken:#e0e3e6; --surface-chrome:#f6f7f8;
+  --text:#16191d; --text-secondary:#363c44; --text-muted:#5d6570; --text-on-accent:#1a1300;
+  --border:#c3c8ce; --border-strong:#7d8591;
+  --accent:#b7791f; --accent-hover:#c9892a; --accent-soft:#fbf3e4;
+  --control-fill:#fff; --control-fill-secondary:#f0f1f3;
+  --danger:#b42318; --danger-soft:#fef3f2; --success:#067647; --success-soft:#ecfdf3;
+  --warning:#c2410c; --warning-soft:#fff4ec;
+  --row-selected:#f6e7c9; --row-hover:#f7f4ec; --grid-header:#2b3036; --grid-header-text:#f4f5f6;
+  --titlebar:#1f2328; --titlebar-text:#f7d58b; --menubar:#2b3036; --statusbar:#dfe2e6; --focus:#d18f24;
+}
+.v3 .menubar span { color: #d5d9de; }
+.v3 .menubar span.on { background: #3a4048; color: #f7d58b; border-bottom-color: #f7d58b; }
+.v3 .ptitle h3, .v3 .tile .t, .v3 .panel h4 { color: #8a5a12; }
+.v3 .tile .ic { color: #8a5a12; }
+.v4 { /* ورقي دافئ — مريح للعين */
+  --surface:#f3efe6; --surface-raised:#fffdf8; --surface-sunken:#e9e3d6; --surface-chrome:#f8f5ee;
+  --text:#1f1b14; --text-secondary:#3f382c; --text-muted:#6b6252; --text-on-accent:#fff;
+  --border:#d3c9b6; --border-strong:#9a8d75;
+  --accent:#1e4e79; --accent-hover:#2a6296; --accent-soft:#e8eef4;
+  --control-fill:#fffdf8; --control-fill-secondary:#f4efe4;
+  --danger:#a3261b; --danger-soft:#fbeeeb; --success:#2f6b3a; --success-soft:#ebf4ec;
+  --warning:#9a5b00; --warning-soft:#fdf3df;
+  --row-selected:#e4dcc6; --row-hover:#f6f1e5; --grid-header:#e6dcc7; --grid-header-text:#2c2518;
+  --titlebar:#3b3428; --titlebar-text:#fbf6ea; --menubar:#efe9dc; --statusbar:#e8e1d2; --focus:#2a6296;
+}
+.v4 .app { font-size: 14px; }
+.v4 table.data td { padding: 7px 9px; }
+.v5 { /* داكن */
+  --surface:#1a1d21; --surface-raised:#2a2e33; --surface-sunken:#121417; --surface-chrome:#23272c;
+  --text:#f0f2f5; --text-secondary:#c5ccd4; --text-muted:#9aa3ad; --text-on-accent:#0b1520;
+  --border:#4a525c; --border-strong:#6b7580;
+  --accent:#5b9fd4; --accent-hover:#7bb3de; --accent-soft:#243548;
+  --control-fill:#2a2e33; --control-fill-secondary:#343a42;
+  --danger:#f97066; --danger-soft:#3b1c1c; --success:#47cd89; --success-soft:#1a3328;
+  --warning:#fdb022; --warning-soft:#3b2a12;
+  --row-selected:#2a4058; --row-hover:#323940; --grid-header:#343a42; --grid-header-text:#e8ecf0;
+  --titlebar:#0f2744; --titlebar-text:#fff; --menubar:#23272c; --statusbar:#1e2227; --focus:#60cdff;
+}
+
+.compare { max-width: 1280px; margin: 24px auto 60px; padding: 0 20px; }
+.compare table { width: 100%; border-collapse: collapse; background: #fff; font-size: 13.5px; }
+.compare th, .compare td { border: 1px solid #d1d5db; padding: 8px 10px; text-align: start; vertical-align: top; }
+.compare th { background: #f3f4f6; }
+</style>
+</head>
+<body>
+
+<header class="page-head">
+  <h1>OjorDesk — اختيار لوحة الألوان</h1>
+  <nav>
+    <a href="#v1">١ الحالي (كحلي)</a>
+    <a href="#v2">٢ أخضر رسمي</a>
+    <a href="#v3">٣ فحمي + ذهبي</a>
+    <a href="#v4">٤ ورقي مريح للعين</a>
+    <a href="#v5">٥ داكن</a>
+    <a href="#cmp">مقارنة</a>
+  </nav>
+  <span class="hint">نفس الشاشة بخمس لوحات — اختر رقمًا وأخبرني</span>
+</header>
+
+<!-- One template, rendered 5× by the script below. -->
+<template id="appTpl">
+  <div class="app">
+    <div class="titlebar">
+      <span class="logo"></span><span class="name">OjorDesk</span>
+      <span class="trail"><span class="chip">العربية ▾</span><span class="chip">🔒 قفل</span><span class="chip">⎋ خروج</span></span>
+    </div>
+    <div class="menubar">
+      <span class="on">الرئيسية</span><span>العمال</span><span>الرواتب</span><span>المراجع</span><span>الإدارة</span>
+    </div>
+    <div class="body">
+      <div class="ptitle"><h3>الرئيسية</h3><small>مرحبًا، المحاسب</small></div>
+
+      <div class="kpis">
+        <div class="kpi"><div class="l">العمال النشطون</div><div class="n">412</div></div>
+        <div class="kpi"><div class="l">كشوف الشهر 12/2026</div><div class="n">398</div><div class="s">رواتب مفتوحة: 1</div></div>
+        <div class="kpi warn"><div class="l">التعديلات المعلّقة</div><div class="n">7</div><div class="s">بانتظار التأكيد</div></div>
+        <div class="kpi"><div class="l">قيمة النقطة</div><div class="n">45 دج</div></div>
+      </div>
+
+      <div class="tiles">
+        <div class="tile"><span style="display:flex;gap:10px;align-items:center"><span class="ic">👥</span><span><div class="t">العمال</div><div class="h">فتح قائمة العمال</div></span></span></div>
+        <div class="tile"><span style="display:flex;gap:10px;align-items:center"><span class="ic">₪</span><span><div class="t">الرواتب</div><div class="h">حساب الشهر</div></span></span></div>
+        <div class="tile"><span style="display:flex;gap:10px;align-items:center"><span class="ic">🏛</span><span><div class="t">ملف الخزينة</div></span></span></div>
+        <div class="tile"><span style="display:flex;gap:10px;align-items:center"><span class="ic">⏱</span><span><div class="t">التعديلات المعلّقة</div></span></span><span class="badge">7</span></div>
+      </div>
+
+      <div class="banner">⚠ 7 تعديلات على بيانات الأجر بانتظار تأكيد المحاسب<button class="btn">مراجعة</button></div>
+
+      <div class="toolbar">
+        <span class="input focus"><span class="ph">بحث بالرقم أو الاسم…</span></span>
+        <button class="btn primary">حساب الشهر</button>
+        <button class="btn secondary">طباعة R1</button>
+        <button class="btn">تصدير</button>
+        <button class="btn success">تأكيد</button>
+        <button class="btn danger">حذف</button>
+      </div>
+
+      <div class="grid2">
+        <div class="tablewrap"><table class="data">
+          <thead><tr><th>الرقم</th><th>الاسم واللقب</th><th>الحساب</th><th>الحالة</th><th style="text-align:end">الصافي</th></tr></thead>
+          <tbody>
+            <tr><td class="mono">031330</td><td>بن عيسى إبراهيم</td><td class="mono">0007999900123456 78</td><td><span class="pill ok">محسوب</span></td><td class="num">68 412,50</td></tr>
+            <tr class="sel"><td class="mono">031326</td><td>عميمر عبد الحفيظ</td><td class="mono">0040001200987654 12</td><td><span class="pill wait">معلّق</span></td><td class="num">54 230,00</td></tr>
+            <tr><td class="mono">031336</td><td>بلحاج عبد الله</td><td class="mono">0007999900555111 03</td><td><span class="pill ok">محسوب</span></td><td class="num">47 905,75</td></tr>
+            <tr><td class="mono">031341</td><td>مجاهد جمال عبد الناصر</td><td class="mono">CCP 1234567 89</td><td><span class="pill err">بدون حساب</span></td><td class="num">39 118,20</td></tr>
+          </tbody>
+        </table></div>
+        <div class="panel">
+          <h4>المزامنة</h4>
+          <div class="st">
+            <div><small><span class="dot ok"></span>آخر مزامنة</small><b>10:42</b></div>
+            <div><small><span class="dot warn"></span>بانتظار الإرسال</small><b>3</b></div>
+            <div><small><span class="dot err"></span>تعارضات</small><b>1</b></div>
+            <div><small><span class="dot ok"></span>الأجهزة</small><b>4</b></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="statusbar"><span>الوضع: <b>شبكة محلية</b></span><span>sync: <b>10:42</b></span><span class="end">المستخدم: <b>comptable</b></span><span>الدور: <b>محاسب</b></span></div>
+  </div>
+</template>
+
+<section class="variant v1" id="v1">
+  <div class="v-title"><h2>١ — الحالي (كحلي مؤسسي)</h2><span class="tag">الموجود الآن</span></div>
+  <p class="v-desc">اللوحة الحالية: شريط عنوان كحلي، أسطح رمادية مزرقة باردة. رسمية وهادئة، لكن الرمادي البارد مع النص الصغير قد يتعب العين بعد ساعات.</p>
+  <div class="swatches" data-sw="#163a5f,#e8ecf1,#cfd9e6,#d6e6f5,#b54708,#b42318"></div>
+  <div class="mount"></div>
+</section>
+
+<section class="variant v2" id="v2">
+  <div class="v-title"><h2>٢ — أخضر رسمي (إداري جزائري)</h2><span class="tag">هوية مؤسساتية</span></div>
+  <p class="v-desc">أخضر داكن قريب من ألوان الإدارة الجزائرية، مع خلفيات مخضرّة فاتحة. يعطي طابع «مصلحة رسمية» واضح ويميّز التطبيق عن البرامج الأخرى، مع بقاء الأحمر والبرتقالي للتنبيهات.</p>
+  <div class="swatches" data-sw="#0d5c3f,#eaf0ec,#cddfd3,#cfe7da,#a15c07,#b42318"></div>
+  <div class="mount"></div>
+</section>
+
+<section class="variant v3" id="v3">
+  <div class="v-title"><h2>٣ — فحمي + ذهبي</h2><span class="tag">تباين قوي</span></div>
+  <p class="v-desc">شريط عنوان وقائمة ورؤوس جداول فحمية داكنة، والذهبي لون الإجراء الرئيسي. رؤوس الجداول الداكنة تفصل العناوين عن البيانات بوضوح، مناسب للجداول الطويلة (الرواتب، الخزينة).</p>
+  <div class="swatches" data-sw="#1f2328,#2b3036,#b7791f,#f6e7c9,#eceef0,#c2410c"></div>
+  <div class="mount"></div>
+</section>
+
+<section class="variant v4" id="v4">
+  <div class="v-title"><h2>٤ — ورقي دافئ (مريح للعين)</h2><span class="tag">موصى به لضعف البصر</span></div>
+  <p class="v-desc">خلفية بلون الورق بدل الأبيض الساطع، نص شبه أسود بتباين عالٍ، وخط أكبر قليلًا (14px) ومسافات أوسع في الجداول. يقلّل الوهج — مناسب لموظفي الخزينة الذين اشتكوا من صغر الأرقام.</p>
+  <div class="swatches" data-sw="#3b3428,#f3efe6,#fffdf8,#e6dcc7,#1e4e79,#9a5b00"></div>
+  <div class="mount"></div>
+</section>
+
+<section class="variant v5" id="v5">
+  <div class="v-title"><h2>٥ — داكن</h2><span class="tag">موجود في الكود كوضع داكن</span></div>
+  <p class="v-desc">الألوان الداكنة الموجودة أصلًا في <code>index.css</code>. مريحة في الإضاءة الخافتة، لكن الطباعة تبقى على ورق أبيض، فالانتقال بين الشاشة والمعاينة يكون حادًّا.</p>
+  <div class="swatches" data-sw="#0f2744,#1a1d21,#2a2e33,#5b9fd4,#fdb022,#f97066"></div>
+  <div class="mount"></div>
+</section>
+
+<section class="compare" id="cmp">
+  <h2>مقارنة سريعة</h2>
+  <table>
+    <thead><tr><th>اللوحة</th><th>القراءة لساعات</th><th>وضوح الجداول</th><th>الطابع</th><th>جهد التغيير</th></tr></thead>
+    <tbody>
+      <tr><td>١ الحالي</td><td>متوسط</td><td>جيد</td><td>رسمي محايد</td><td>لا شيء</td></tr>
+      <tr><td>٢ أخضر رسمي</td><td>جيد</td><td>جيد</td><td>إداري جزائري</td><td>تغيير المتغيرات فقط</td></tr>
+      <tr><td>٣ فحمي + ذهبي</td><td>جيد</td><td>ممتاز (رؤوس داكنة)</td><td>حديث، قوي</td><td>متغيرات + لون نص القائمة</td></tr>
+      <tr><td>٤ ورقي دافئ</td><td>ممتاز</td><td>ممتاز (خط أكبر)</td><td>هادئ، مريح</td><td>متغيرات + حجم الخط</td></tr>
+      <tr><td>٥ داكن</td><td>جيد ليلًا</td><td>جيد</td><td>تقني</td><td>موجود — يحتاج زر تبديل</td></tr>
+    </tbody>
+  </table>
+  <p style="font-size:13px;color:#374151">كل اللوحات تغيّر متغيرات CSS في <code>apps/desktop/src/styles/index.css</code> فقط — التقارير المطبوعة لا تتأثر (أبيض وأسود).</p>
+</section>
+
+<script>
+const tpl = document.getElementById('appTpl');
+document.querySelectorAll('.variant').forEach((sec) => {
+  sec.querySelector('.mount').appendChild(tpl.content.cloneNode(true));
+  const sw = sec.querySelector('.swatches');
+  sw.innerHTML = sw.dataset.sw.split(',').map((c) => `<span class="sw"><i style="background:${c}"></i>${c}</span>`).join('');
+});
+</script>
+</body>
+</html>

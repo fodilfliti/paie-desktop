@@ -73,13 +73,18 @@ describe('declarationG50', () => {
       ordonnateurCode: '107413',
       nif: '13018193032',
       printDate: '02/08/2026',
+      mandatNo: '069',
     });
     assert.ok(g50);
     assert.equal(g50!.totalIrg, 643272);
     assert.equal(g50!.monthNameFr, 'août');
+    assert.equal(g50!.mandatNo, '069');
     const html = buildDeclarationG50Html(g50!, 'fr');
     assert.match(html, /g50-page/);
     assert.match(html, /g50-table/);
+    assert.match(html, /g50-hawala/);
+    assert.match(html, /رقم الحوالة/);
+    assert.match(html, /069/);
     assert.match(html, /TABLE 1/);
     assert.match(html, /TABLE 3/);
     assert.match(html, /TABLE 4/);

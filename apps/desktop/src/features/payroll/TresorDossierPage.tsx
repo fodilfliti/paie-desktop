@@ -20,8 +20,9 @@ import {
   StatusMsg,
   TextField,
   ToolbarSelect,
+  Icons,
 } from '../../components/ui';
-import { showAdvancedAdminTools } from '../../config/env';
+import { showAdvancedAdminTools, showCnasDetailReport } from '../../config/env';
 import { useAuth } from '../auth/types';
 import { loadPrintLocale, savePrintLocale } from '../print/openDecomptePrint';
 import {
@@ -62,7 +63,7 @@ function todayDdMmYyyy(): string {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 }
 
-const REPORT_KEYS: Array<{
+const REPORT_KEYS_ALL: Array<{
   key: keyof TresorSliceReportFlags;
   labelKey: string;
 }> = [
@@ -77,6 +78,10 @@ const REPORT_KEYS: Array<{
   { key: 'includeR3Cos', labelKey: 'tresor.reportR3Cos' },
   { key: 'includeRIrg', labelKey: 'tresor.reportRIrg' },
 ];
+
+const REPORT_KEYS = REPORT_KEYS_ALL.filter(
+  (r) => r.key !== 'includeR3CnasDetail' || showCnasDetailReport(),
+);
 
 export function TresorDossierPage() {
   const { t, i18n } = useTranslation();
@@ -100,7 +105,13 @@ export function TresorDossierPage() {
     () => savedSel?.channels ?? { ...DEFAULT_CHANNEL_FILTER },
   );
   const [reports, setReports] = useState<Required<TresorSliceReportFlags>>(
-    () => savedSel?.reports ?? { ...DEFAULT_TRESOR_REPORTS },
+    () => {
+      const base = savedSel?.reports ?? { ...DEFAULT_TRESOR_REPORTS };
+      if (!showCnasDetailReport()) {
+        return { ...base, includeR3CnasDetail: false };
+      }
+      return base;
+    },
   );
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState('');
@@ -552,18 +563,18 @@ export function TresorDossierPage() {
       subtitle={t('tresor.pageSubtitle')}
       command={
         <CommandBar>
-          <Button variant="ghost" onClick={() => go({ page: 'payroll' })}>
-            ← {t('menu.openPayroll')}
+          <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'payroll' })}>
+            {t('menu.openPayroll')}
           </Button>
           <CommandSep />
-          <Button
+          <Button icon={Icons.print}
             variant="primary"
             disabled={busy || !selectedRun}
             onClick={() => void printPack()}
           >
             {busy ? t('tresor.printing') : t('tresor.printPack')}
           </Button>
-          <Button
+          <Button icon={Icons.save}
             variant="secondary"
             disabled={busy || !selectedRun}
             onClick={() => void saveFolder()}
@@ -630,15 +641,15 @@ export function TresorDossierPage() {
               label={t('tresor.incrementHint')}
             />
           </label>
-          <p className="mt-2 text-[11px] text-ink-muted">{t('tresor.orderHint')}</p>
-          <p className="mt-1 text-[11px] text-ink-muted">{t('tresor.hawalaHint')}</p>
-          <p className="mt-1 text-[11px] text-ink-muted">{t('tresor.saveFolderHint')}</p>
+          <p className="mt-2 text-[13px] text-ink-muted">{t('tresor.orderHint')}</p>
+          <p className="mt-1 text-[13px] text-ink-muted">{t('tresor.hawalaHint')}</p>
+          <p className="mt-1 text-[13px] text-ink-muted">{t('tresor.saveFolderHint')}</p>
           {showDevPrint && (
             <div className="mt-3 border border-dashed border-amber-600/50 bg-amber-50/40 p-3 dark:bg-amber-950/20">
               <h3 className="mb-1 text-sm font-semibold text-ink">
                 {t('tresor.devAutoPrintTitle')}
               </h3>
-              <p className="mb-2 text-[11px] text-ink-muted">{t('tresor.devAutoPrintHint')}</p>
+              <p className="mb-2 text-[13px] text-ink-muted">{t('tresor.devAutoPrintHint')}</p>
               <label className="mb-2 flex flex-col gap-0.5">
                 <span className="font-medium text-ink">{t('tresor.devPrinter')}</span>
                 <ToolbarSelect
@@ -664,7 +675,7 @@ export function TresorDossierPage() {
                   )}
                 </ToolbarSelect>
               </label>
-              <Button
+              <Button icon={Icons.print}
                 variant="primary"
                 disabled={busy || !selectedRun || !printer}
                 onClick={() => requestAutoPrint()}
@@ -677,14 +688,14 @@ export function TresorDossierPage() {
 
         <section className="max-w-3xl border border-desk p-3">
           <h2 className="mb-2 text-sm font-semibold text-ink">{t('tresor.slicesTitle')}</h2>
-          <p className="mb-2 text-[11px] text-ink-muted">{t('tresor.selectionPersistHint')}</p>
+          <p className="mb-2 text-[13px] text-ink-muted">{t('tresor.selectionPersistHint')}</p>
           {slices.length === 0 ? (
             <p className="text-ink-muted">{t('tresor.noSlices')}</p>
           ) : (
             <>
               <div className="mb-3 grid gap-2 sm:grid-cols-2">
                 <div className="rounded border border-desk/70 p-2">
-                  <div className="mb-1 text-[11px] font-semibold text-ink">
+                  <div className="mb-1 text-[13px] font-semibold text-ink">
                     {t('tresor.filterKind')}
                   </div>
                   <Checkbox
@@ -699,7 +710,7 @@ export function TresorDossierPage() {
                   />
                 </div>
                 <div className="rounded border border-desk/70 p-2">
-                  <div className="mb-1 text-[11px] font-semibold text-ink">
+                  <div className="mb-1 text-[13px] font-semibold text-ink">
                     {t('tresor.filterChannel')}
                   </div>
                   <Checkbox
@@ -744,7 +755,7 @@ export function TresorDossierPage() {
 
           <div className="mt-3 border-t border-desk pt-3">
             <h3 className="mb-1 font-semibold text-ink">{t('tresor.reportsTitle')}</h3>
-            <p className="mb-2 text-[11px] text-ink-muted">{t('tresor.reportsHint')}</p>
+            <p className="mb-2 text-[13px] text-ink-muted">{t('tresor.reportsHint')}</p>
             <div className="grid gap-1 sm:grid-cols-2">
               {REPORT_KEYS.map(({ key, labelKey }) => (
                 <Checkbox
@@ -758,14 +769,21 @@ export function TresorDossierPage() {
               ))}
             </div>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button
+              <Button icon={Icons.selectAll}
                 variant="ghost"
                 disabled={busy}
-                onClick={() => setReports({ ...DEFAULT_TRESOR_REPORTS })}
+                onClick={() =>
+                  setReports({
+                    ...DEFAULT_TRESOR_REPORTS,
+                    includeR3CnasDetail: showCnasDetailReport()
+                      ? DEFAULT_TRESOR_REPORTS.includeR3CnasDetail
+                      : false,
+                  })
+                }
               >
                 {t('tresor.reportsAll')}
               </Button>
-              <Button
+              <Button icon={Icons.selectNone}
                 variant="ghost"
                 disabled={busy}
                 onClick={() =>
@@ -795,27 +813,27 @@ export function TresorDossierPage() {
               onChange={(e) => setIncludeCnas14100(e.target.checked)}
               label={t('tresor.cnas14100')}
             />
-            <p className="mb-2 mt-1 text-[11px] text-ink-muted">{t('tresor.cnas14100Hint')}</p>
+            <p className="mb-2 mt-1 text-[13px] text-ink-muted">{t('tresor.cnas14100Hint')}</p>
             <Checkbox
               checked={includeCnas25Sanad}
               onChange={(e) => setIncludeCnas25Sanad(e.target.checked)}
               label={t('tresor.cnas25Sanad')}
             />
-            <p className="mb-2 mt-1 text-[11px] text-ink-muted">{t('tresor.cnas25SanadHint')}</p>
+            <p className="mb-2 mt-1 text-[13px] text-ink-muted">{t('tresor.cnas25SanadHint')}</p>
             <Checkbox
               checked={includeCnas25Bayan}
               onChange={(e) => setIncludeCnas25Bayan(e.target.checked)}
               label={t('tresor.cnas25Bayan')}
             />
-            <p className="mb-2 mt-1 text-[11px] text-ink-muted">{t('tresor.cnas25BayanHint')}</p>
+            <p className="mb-2 mt-1 text-[13px] text-ink-muted">{t('tresor.cnas25BayanHint')}</p>
             <Checkbox
               checked={includeHawalaTable}
               onChange={(e) => setIncludeHawalaTable(e.target.checked)}
               label={t('tresor.hawalaTable')}
             />
-            <p className="mt-1 text-[11px] text-ink-muted">{t('tresor.hawalaTableHint')}</p>
+            <p className="mt-1 text-[13px] text-ink-muted">{t('tresor.hawalaTableHint')}</p>
             <div className="mt-2 flex flex-wrap gap-2">
-              <Button
+              <Button icon={Icons.selectAll}
                 variant="ghost"
                 disabled={busy}
                 onClick={() => {
@@ -827,7 +845,7 @@ export function TresorDossierPage() {
               >
                 {t('tresor.group7All')}
               </Button>
-              <Button
+              <Button icon={Icons.selectNone}
                 variant="ghost"
                 disabled={busy}
                 onClick={() => {

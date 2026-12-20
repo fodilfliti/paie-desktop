@@ -35,8 +35,8 @@ function docPageHtml(
   const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
   const office = fr ? doc.org.office_fr : doc.org.office_ar;
   const place = fr ? doc.org.place_fr : doc.org.place_ar;
-  const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
   const committee = fr ? doc.committee_fr : doc.committee_ar;
+  const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
   const subject = fr ? doc.subject_fr : doc.subject_ar;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
 
@@ -109,12 +109,12 @@ body { margin: 0; font-family: Arial, Tahoma, sans-serif; font-size: 9pt; }
 .meta .box { border: 1px solid #000; margin: -1px 0 0 -1px; padding: 4px; text-align: center; font-size: 8pt; }
 .meta .box.wide { grid-column: span 3; }
 .meta .lab { font-weight: 700; font-size: 7pt; }
-table.body { width: 100%; border-collapse: collapse; font-size: 8pt; }
+table.body { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
 table.body th, table.body td { border: 1px solid #000; padding: 3px 4px; }
 table.body th { text-align: center; }
-td.num { text-align: center; font-variant-numeric: tabular-nums; }
+td.num { text-align: center; font-variant-numeric: tabular-nums; font-size: 10pt; font-weight: 600; }
 td.n, td.idx { text-align: center; }
-td.name { text-align: right; }
+td.name { text-align: right; font-size: 10pt; font-weight: 600; }
 .lang-fr td.name { text-align: left; }
 tr.tot td { font-weight: 700; }
 .foot { margin-top: 10px; font-weight: 700; }

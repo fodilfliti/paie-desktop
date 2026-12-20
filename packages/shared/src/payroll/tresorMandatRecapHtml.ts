@@ -8,8 +8,11 @@ import type { TresorRecapDocument } from './tresorMandatRecap';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 import { pageGeometryCss } from '../print/pageGeometry';
+import { TRESOR_LARGE_PRINT_CSS, TRESOR_LARGE_PRINT_DESIGN } from './tresorLargePrint';
 import {
+  buildLolfClassificationRows,
   lolf3TableHtml,
+  tresorIdentityBodyHtml,
   tresorRepublicHeaderHtml,
 } from './tresorFormHeaderHtml';
 
@@ -72,13 +75,12 @@ function labels(locale: DocumentLocale) {
       accountantDed: 'Retenues du comptable public',
       netPay: 'Montant net total à payer',
       stopAt: 'Arrêté le mandat à',
-      payDate: 'Date de paiement',
       ordonnateurSign: 'Ordonnateur',
     };
   }
   return {
     formTitle: 'حوالة الدفع T1 :',
-    scope: 'نفقات مقيدة في الميزانية العامة للدولة',
+    scope: 'النفقات المقيدة على الميزانية العامة للدولة',
     treasurer: 'المحاسب العمومي المختص',
     rip: 'RIP / BIP',
     rit: 'RIT',
@@ -116,15 +118,8 @@ function labels(locale: DocumentLocale) {
     accountantDed: 'اقتطاعات المحاسب العمومي',
     netPay: 'المبلغ الاجمالي الصافي للدفع',
     stopAt: 'توقف الحوالة على مبلغ',
-    payDate: 'تاريخ التسديد',
     ordonnateurSign: 'الآمر بالصرف',
   };
-}
-
-function stripZ(code: string): string {
-  const s = code.trim();
-  const t = s.replace(/^0+/, '');
-  return t || '0';
 }
 
 function docPageHtml(
@@ -135,25 +130,10 @@ function docPageHtml(
   const fr = locale === 'fr';
   const L = labels(locale);
   const m = doc.meta;
-  const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
-  const office = fr ? doc.org.office_fr : doc.org.office_ar;
-  const direction = fr ? doc.org.direction_fr : doc.org.direction_ar;
-  const treasurer = fr ? m.treasurer_fr : m.treasurer_ar;
   const subject = fr ? doc.subject_fr : doc.subject_ar;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
   const workerKind = fr ? doc.workerKind_fr : doc.workerKind_ar;
-
-  const comptRows = [
-    [L.treasurer, treasurer],
-    [L.rip, m.compte_tresor],
-    [L.rit, m.rit],
-    [L.nif, (m.nif ?? '').trim()],
-  ]
-    .map(
-      ([lab, val]) =>
-        `<tr><td class="lab">${esc(lab)}</td><td>${esc(val)}</td></tr>`,
-    )
-    .join('\n');
+  const comptRows = tresorIdentityBodyHtml(m, locale, esc);
 
   const metaLines = [
     [L.ordonnateur, m.ordonnateur_code],
@@ -171,16 +151,7 @@ function docPageHtml(
     )
     .join('\n');
 
-  const lolfTable = lolf3TableHtml(
-    [
-      [ministry, stripZ(m.program_portfolio), L.portfolio],
-      [direction, stripZ(m.program), L.program],
-      [office, stripZ(m.sub_program), L.subProgram],
-      ['', stripZ(m.activity), L.activity],
-      ['', stripZ(m.sub_activity), L.subActivity],
-    ],
-    locale,
-  );
+  const lolfTable = lolf3TableHtml(buildLolfClassificationRows(m, locale), locale);
 
   const netRows = doc.netChannelLines
     .map(
@@ -285,7 +256,6 @@ function docPageHtml(
   <div class="frame-row">
     <div class="frame-amount">
       ${amountWordsLineHtml(L.stopAt, words, fr ? 'fr' : 'ar', esc)}
-      <div class="pay-date">${esc(L.payDate)} : _______________</div>
     </div>
     <div class="frame">
       <table class="frame-tbl">
@@ -303,7 +273,7 @@ function docPageHtml(
         </tbody>
       </table>
       <div class="sign-row">
-        <div class="sign-ord">${esc(L.ordonnateurSign)} : _______________</div>
+        <div class="stamp" aria-hidden="true"></div>
         <div class="sign-acc">${esc(L.treasurer)} : _______________</div>
       </div>
     </div>
@@ -312,7 +282,7 @@ function docPageHtml(
 }
 
 const CSS = `
-${pageGeometryCss('a3-landscape')}
+${pageGeometryCss('a3-landscape', TRESOR_LARGE_PRINT_DESIGN)}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size: 9pt; color: #000; background: #fff; }
 .page { direction: rtl; padding: 3mm 4mm; }
@@ -415,7 +385,7 @@ table.net-tbl th.net-h {
   max-width: 55mm;
 }
 .art-tbl .art { font-family: Consolas, monospace; font-weight: 700; }
-.ded .acc { width: 18%; font-size: 8.5pt; word-break: break-all; }
+.ded .acc { width: 24%; font-size: 8.5pt; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
 .ded th.note-h,
 .ded td.note {
   width: 14%;
@@ -448,10 +418,6 @@ tr.tot { font-weight: 700; }
   flex: 1 1 0;
   min-width: 0;
   font-size: 9pt;
-}
-.frame-amount .pay-date {
-  margin-top: 8mm;
-  font-weight: 700;
 }
 .frame {
   flex: 0 0 55%;
@@ -498,10 +464,41 @@ table.frame-tbl tbody td.val {
   font-weight: 700;
   font-size: 9pt;
 }
+.sign-row .stamp { min-height: 18mm; }
 .sign-ord { text-align: start; }
 .sign-acc { text-align: end; }
 ${AMOUNT_WORDS_CSS}
-`;
+${TRESOR_LARGE_PRINT_CSS}
+/* T1 body tables: bigger labels + values (this report has spare room), bolder, key figures biggest. */
+table.net-tbl, table.art-tbl, table.ded, table.frame-tbl { font-size: calc(9pt + 5px); }
+table.net-tbl th, table.art-tbl th, table.ded th { font-size: calc(8.5pt + 5px); }
+/* مبلغ الإجمالي للدفع (الإجمالي الخام- مجموع الإقتطاعات): +4px over the previous size */
+table.net-tbl th.net-h { font-size: calc(8pt + 6px); max-width: 80mm; }
+table.net-tbl td, table.art-tbl td, table.ded td { padding: 2.4mm 2.4mm; font-weight: 600; }
+.ded .acc { font-size: calc(8.5pt + 9px); font-weight: 700; }
+/* حساب المستفيد column: header +2px as well */
+table.ded th:nth-child(2) { font-size: calc(8.5pt + 7px); }
+table.ded tbody td:first-child { font-size: calc(9pt + 7px); font-weight: 700; }
+.ded td.note { font-size: calc(8.5pt + 5px); }
+.art-tbl .art { font-weight: 700; }
+.num { font-size: calc(9pt + 6px); }
+.num-key { font-size: calc(9pt + 7px); font-weight: 700; }
+.num-imp { font-size: calc(9pt + 8px); font-weight: 700; }
+table.net-tbl tr.tot td,
+table.art-tbl tr.tot td,
+table.ded tr.tot td {
+  padding: 3.4mm 2.4mm;
+  font-size: calc(9pt + 8px);
+  font-weight: 700;
+  border-top: 2px solid #000;
+}
+table.net-tbl tr.tot td.num-imp,
+table.art-tbl tr.tot td.num-imp,
+table.ded tr.tot td.num-imp { font-size: calc(9pt + 10px); }
+table.frame-tbl thead th { font-size: calc(9pt + 4px); }
+table.frame-tbl tbody td.lab { font-size: calc(8.5pt + 4px); }
+table.frame-tbl tbody td.val { height: 10mm; min-height: 10mm; }
+.frame-amount, .sign-row { font-size: 12pt; }`;
 
 export function buildTresorMandatRecapHtml(
   doc: TresorRecapDocument | TresorRecapDocument[],

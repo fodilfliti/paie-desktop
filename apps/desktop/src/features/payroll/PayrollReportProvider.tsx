@@ -13,7 +13,7 @@ import {
   type ReportWorkerOption,
 } from '../../components/ui/ReportOptionsDialog';
 import { useFlash } from '../../components/ui/Snackbar';
-import { loadPrintLocale } from '../print/openDecomptePrint';
+import { DEFAULT_PRINT_LOCALE } from '../print/openDecomptePrint';
 import {
   isPersonnelReportKind,
   PERSONNEL_REPORTS,
@@ -67,6 +67,7 @@ export function PayrollReportProvider({ children }: { children: ReactNode }) {
   const [grades, setGrades] = useState<ReportRefOption[]>([]);
   const [postes, setPostes] = useState<ReportRefOption[]>([]);
   const [busy, setBusy] = useState(false);
+  const [lockWorker, setLockWorker] = useState(false);
 
   const payrollPrefillRef = useRef<Partial<ReportDialogValues> | null>(null);
   const rendementPrefillRef = useRef<Partial<ReportDialogValues> | null>(null);
@@ -97,10 +98,12 @@ export function PayrollReportProvider({ children }: { children: ReactNode }) {
     (next: PayrollReportKind, opts?: OpenPayrollReportOpts) => {
       setKind(next);
       setSessionId((n) => n + 1);
+      setLockWorker(false);
       setInitial({
-        locale: loadPrintLocale('ar'),
         ...payrollPrefillRef.current,
         ...opts?.initial,
+        // Reports stay Arabic by default (ignore UI lang / sticky FR).
+        locale: opts?.initial?.locale ?? DEFAULT_PRINT_LOCALE,
       });
       setQuarters([]);
       setWorkers([]);
@@ -117,10 +120,11 @@ export function PayrollReportProvider({ children }: { children: ReactNode }) {
     (next: RendementReportKind, opts?: OpenPayrollReportOpts) => {
       setKind(next);
       setSessionId((n) => n + 1);
+      setLockWorker(false);
       setInitial({
-        locale: loadPrintLocale('ar'),
         ...rendementPrefillRef.current,
         ...opts?.initial,
+        locale: opts?.initial?.locale ?? DEFAULT_PRINT_LOCALE,
       });
       setRuns([]);
       setWorkers([]);
@@ -137,16 +141,17 @@ export function PayrollReportProvider({ children }: { children: ReactNode }) {
     (next: PersonnelReportKind, opts?: OpenPayrollReportOpts) => {
       setKind(next);
       setSessionId((n) => n + 1);
-      const locale = opts?.initial?.locale ?? loadPrintLocale('ar');
+      setLockWorker(!!opts?.lockWorker && !!opts.initial?.workerId);
       const preferArchivedPicker =
         next === 'print-experience' || next === 'print-liste-retraite';
+      const locale = opts?.initial?.locale ?? DEFAULT_PRINT_LOCALE;
       setInitial({
-        locale,
         year: new Date().getFullYear(),
         includeArchived: preferArchivedPicker,
         workforceFilter: preferArchivedPicker ? 'all' : 'active',
         ...personnelPrefillRef.current,
         ...opts?.initial,
+        locale,
       });
       setRuns([]);
       setQuarters([]);
@@ -252,7 +257,11 @@ export function PayrollReportProvider({ children }: { children: ReactNode }) {
         <ReportOptionsDialog
           key={sessionId}
           open={kind != null}
-          title={t(def.labelKey)}
+          title={
+            'code' in def
+              ? `${def.code} — ${t(def.labelKey)}`
+              : t(def.labelKey)
+          }
           fields={def.fields}
           initial={initial}
           runs={runs}
@@ -261,6 +270,7 @@ export function PayrollReportProvider({ children }: { children: ReactNode }) {
           services={services}
           grades={grades}
           postes={postes}
+          lockWorker={lockWorker}
           busy={busy}
           confirmLabel={t('payroll.runReport')}
           onClose={() => {

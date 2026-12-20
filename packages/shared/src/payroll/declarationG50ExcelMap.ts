@@ -32,6 +32,8 @@ export const G50A_EXCEL_CELLS = {
   recette: 'B6',
   commune: 'B8',
   monthYear: 'D3',
+  /** رقم الحوالة / N° mandat (dossier) */
+  mandatNo: 'F3',
   nif: 'G7',
   /** Contribuable */
   taxpayer: 'C7',

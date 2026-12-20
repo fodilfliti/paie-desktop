@@ -46,13 +46,13 @@ export function AccessGateHost() {
       {blockedHard && result ? <AccessLockOverlay result={result} /> : null}
       {blockedSoft ? (
         <div
-          className="fixed bottom-8 left-1/2 z-[90] flex max-w-lg -translate-x-1/2 flex-col gap-1 rounded border border-danger/40 bg-rose-50 px-3 py-2 text-center text-[11px] font-medium text-rose-950 shadow"
+          className="fixed bottom-8 left-1/2 z-[90] flex max-w-lg -translate-x-1/2 flex-col gap-1 rounded border border-danger/40 bg-rose-50 px-3 py-2 text-center text-[13px] font-medium text-rose-950 shadow"
           role="status"
         >
           <span>{t('access.superBypassBanner')}</span>
           <button
             type="button"
-            className="mx-auto text-[11px] font-bold text-navy underline"
+            className="mx-auto text-[13px] font-bold text-navy underline"
             onClick={() => go({ page: 'admin-settings' })}
           >
             {t('access.superBypassOpen')}
@@ -61,7 +61,7 @@ export function AccessGateHost() {
       ) : null}
       {result && !result.blocked && result.unreachable && !result.skipped ? (
         <div
-          className="pointer-events-none fixed bottom-8 left-1/2 z-[90] max-w-lg -translate-x-1/2 rounded border border-amber-600/40 bg-amber-50 px-3 py-1.5 text-center text-[11px] font-medium text-amber-950 shadow"
+          className="pointer-events-none fixed bottom-8 left-1/2 z-[90] max-w-lg -translate-x-1/2 rounded border border-amber-600/40 bg-amber-50 px-3 py-1.5 text-center text-[13px] font-medium text-amber-950 shadow"
           role="status"
         >
           {t('access.unreachableBanner')}

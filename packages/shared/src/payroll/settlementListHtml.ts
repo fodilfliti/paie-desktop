@@ -193,10 +193,10 @@ th {
 td.n, td.mat, td.acc, td.num { font-family: "Courier New", monospace; }
 td.n { text-align: center; width: 8mm; }
 td.mat { white-space: nowrap; }
-td.acc { font-size: 8pt; }
-td.num { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; }
+td.acc { font-size: 9.5pt; font-weight: 600; }
+td.num { text-align: center; font-variant-numeric: tabular-nums; white-space: nowrap; font-size: 10pt; font-weight: 600; }
 td.strong, .num.strong { font-weight: 700; }
-td.name { max-width: 45mm; }
+td.name { max-width: 45mm; font-size: 10pt; font-weight: 600; }
 tfoot td { font-weight: 700; background: #f7f7f7; }
 .tot-lab { text-align: end; }
 ${AMOUNT_WORDS_CSS}

@@ -2,6 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from 'react';
 import i18n from '../../locales/i18n';
 import { Button } from './Button';
 
+import { Icons } from './icons';
 interface Props {
   children: ReactNode;
   /** Clears error UI and usually navigates home. */
@@ -47,8 +48,8 @@ export class PageErrorBoundary extends Component<Props, State> {
       <div className="flex min-h-0 flex-1 flex-col items-center justify-center gap-3 p-6 text-center">
         <p className="text-sm font-semibold text-danger">{i18n.t('common.pageErrorTitle')}</p>
         <p className="max-w-md text-xs text-ink-secondary">{i18n.t('common.pageErrorHint')}</p>
-        <p className="max-w-lg break-all font-mono text-[10px] text-ink-muted">{error.message}</p>
-        <Button variant="primary" onClick={this.reset}>
+        <p className="max-w-lg break-all font-mono text-[12px] text-ink-muted">{error.message}</p>
+        <Button icon={Icons.retry} variant="primary" onClick={this.reset}>
           {i18n.t('common.pageErrorRetry')}
         </Button>
       </div>
