@@ -9,9 +9,12 @@ import {
   ConfirmDialog,
   DataGrid,
   Dialog,
+  FilterCount,
+  FilterSearch,
+  GridFilterBar,
   PageFrame,
+  SegmentedFilter,
   TextField,
-  ToolbarField,
   ToolbarMenu,
   ToolbarSelect,
   useFlash,
@@ -367,6 +370,7 @@ export function PayrollPage() {
     await reloadRuns();
     go({ page: 'payroll', runId: id, workerId: focusWorkerId });
     flash(t('payroll.monthOpened'));
+    void openAddToMonth(id);
   }
 
   const focusedSlip = focusWorkerId
@@ -701,8 +705,9 @@ export function PayrollPage() {
 
   const addSelectedCount = Object.values(addSelected).filter(Boolean).length;
 
-  async function openAddToMonth() {
-    if (!canCalc || !runId || !current || immutable) return;
+  async function openAddToMonth(targetRunId?: string) {
+    const rid = targetRunId ?? runId;
+    if (!canCalc || !rid || (!targetRunId && (!current || immutable))) return;
     const raw = await queryAll<
       AddCandidate & { status_code: string | null; career_state: string | null }
     >(
@@ -715,7 +720,7 @@ export function PayrollPage() {
            WHERE p.run_id=? AND p.is_deleted=0
          )
        ORDER BY e.last_name_ar, e.first_name_ar`,
-      [runId],
+      [rid],
     );
     const candidates = raw.filter(isActiveForPayroll);
     setAddCandidates(candidates);
@@ -897,52 +902,33 @@ export function PayrollPage() {
           >
             
           </Button>
-          <CommandSep />
-          <ToolbarField
-            className="!min-w-[160px] flex-1"
-            placeholder={t('common.searchWorker')}
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-          />
-          <ToolbarSelect
-            className="!w-28"
-            value={listScope.workerScope}
-            onChange={(e) =>
-              setListScope({ ...listScope, workerScope: e.target.value as WorkerScope })
-            }
-            aria-label={t('payroll.scopeWorker')}
-            title={t('payroll.scopeWorker')}
-          >
-            <option value="all">{t('payroll.scopeAll')}</option>
-            <option value="titulaire">{t('personnel.typeTitulaire')}</option>
-            <option value="contractuel">{t('personnel.typeContractuel')}</option>
-          </ToolbarSelect>
-          <ToolbarSelect
-            className="!w-28"
-            value={listScope.paymentChannel}
-            onChange={(e) =>
-              setListScope({
-                ...listScope,
-                paymentChannel: e.target.value as PaymentChannelFilter,
-              })
-            }
-            aria-label={t('payroll.scopePayment')}
-            title={t('payroll.scopePayment')}
-          >
-            <option value="all">{t('payroll.scopePayAll')}</option>
-            {PAYMENT_CHANNEL_FILTERS.map((c) => (
-              <option key={c} value={c}>
-                {t(`payroll.channel${c === 'BANKS' ? 'Banks' : c === 'TRESOR' ? 'Tresor' : 'Ccp'}`)}
-              </option>
-            ))}
-          </ToolbarSelect>
-          {current && (
-            <span className="inline-flex h-7 items-center text-[13px] text-ink-secondary">
-              {t('payroll.status')}:{' '}
-              <strong className="ms-1">{payrollStatusLabel(current.status, t)}</strong>
-              {immutable ? ` · ${t('payroll.viewOnly')}` : ''}
-              {` · ${displaySlips.length}/${scopedSlips.length}`}
-            </span>
+          {canCalc &&
+            (!runs.some((r) => r.year === viewYear && r.month === viewMonth) ? (
+              <Button
+                icon={Icons.add}
+                variant="primary"
+                onClick={() => void openOrCreateMonth(viewYear, viewMonth)}
+              >
+                {t('payroll.createMonth')}
+              </Button>
+            ) : current && current.status === 'calculated' ? (
+              <Button
+                icon={Icons.lock}
+                variant="warning"
+                onClick={() => setConfirmClose(true)}
+              >
+                {t('payroll.close')}
+              </Button>
+            ) : null)}
+          {canCalc && current && !immutable && (
+            <Button
+              icon={Icons.addWorker}
+              variant="successOutline"
+              className="shrink-0 whitespace-nowrap !h-auto min-h-7 py-1"
+              onClick={() => void openAddToMonth()}
+            >
+              {t('payroll.addToMonth')}
+            </Button>
           )}
           {!current && canCalc && (
             <span className="inline-flex h-7 items-center text-[13px] text-ink-muted">
@@ -1053,50 +1039,6 @@ export function PayrollPage() {
                     ? t('payroll.recalcChanged')
                     : t('payroll.calculate')}
               </Button>
-              <Button icon={Icons.add}
-                variant="successOutline"
-                disabled={immutable || !runId || !current}
-                onClick={() => void openAddToMonth()}
-              >
-                {t('payroll.addToMonth')}
-              </Button>
-              <ToolbarMenu
-                label={t('payroll.monthMenu')}
-                items={(() => {
-                  const items: {
-                    id: string;
-                    label: string;
-                    disabled?: boolean;
-                    separator?: boolean;
-                    onClick?: () => void;
-                  }[] = [];
-                  if (!runs.some((r) => r.year === viewYear && r.month === viewMonth)) {
-                    items.push({
-                      id: 'create-month',
-                      label: t('payroll.createMonth'),
-                      onClick: () => void openOrCreateMonth(viewYear, viewMonth),
-                    });
-                  }
-                  if (items.length > 0) {
-                    items.push({ id: 'sep-close', label: '', separator: true });
-                  }
-                  items.push({
-                    id: 'close-month',
-                    label: t('payroll.close'),
-                    disabled: immutable || !runId || !current,
-                    onClick: () => setConfirmClose(true),
-                  });
-                  if (showDevTools && current && immutable) {
-                    items.push({ id: 'sep-reopen', label: '', separator: true });
-                    items.push({
-                      id: 'reopen-dev',
-                      label: t('payroll.reopenDev'),
-                      onClick: () => setConfirmReopen(true),
-                    });
-                  }
-                  return items;
-                })()}
-              />
             </>
           )}
           {focusWorkerId && (
@@ -1155,6 +1097,46 @@ export function PayrollPage() {
         selectedId={selectedSlipId}
         onOpen={openSlip}
         rowNumbers
+        toolbar={
+          <GridFilterBar>
+            <FilterSearch
+              placeholder={t('common.searchWorker')}
+              value={search}
+              onChange={setSearch}
+            />
+            <SegmentedFilter<WorkerScope>
+              label={t('payroll.scopeWorker')}
+              value={listScope.workerScope}
+              onChange={(v) => setListScope({ ...listScope, workerScope: v })}
+              options={[
+                { value: 'all', label: t('payroll.scopeAll') },
+                { value: 'titulaire', label: t('personnel.typeTitulaire') },
+                { value: 'contractuel', label: t('personnel.typeContractuel') },
+              ]}
+            />
+            <SegmentedFilter<PaymentChannelFilter>
+              label={t('payroll.scopePayment')}
+              value={listScope.paymentChannel}
+              onChange={(v) => setListScope({ ...listScope, paymentChannel: v })}
+              options={[
+                { value: 'all', label: t('payroll.scopePayAll') },
+                ...PAYMENT_CHANNEL_FILTERS.map((c) => {
+                  const k = c === 'BANKS' ? 'Banks' : c === 'TRESOR' ? 'Tresor' : 'Ccp';
+                  return {
+                    value: c,
+                    label: t(`payroll.channelShort${k}`),
+                    title: t(`payroll.channel${k}`),
+                  };
+                }),
+              ]}
+            />
+            <FilterCount
+              label={t('common.rowsShown')}
+              shown={displaySlips.length}
+              total={scopedSlips.length}
+            />
+          </GridFilterBar>
+        }
         empty={
           focusWorkerId && !focusedSlip
             ? t('payroll.noSlipForWorker')

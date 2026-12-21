@@ -3,7 +3,6 @@
  * then amount in words + 3 footer lines. Landscape, not the payroll Excel recap.
  */
 import type { TresorCnas25Document } from './tresorCnas25Recap';
-import { tresorCnas25Labels } from './tresorCnas25Recap';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 import { pageGeometryCss } from '../print/pageGeometry';
@@ -215,7 +214,6 @@ export function buildTresorCnas25BayanHtml(
 ): string {
   const fr = locale === 'fr';
   const t = fr ? L.fr : L.ar;
-  const recap = tresorCnas25Labels(locale);
   const m = doc.meta ?? DEFAULT_TRESOR_META;
   const subject =
     (fr ? doc.subject_fr : doc.subject_ar) ||

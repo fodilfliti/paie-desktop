@@ -23,7 +23,7 @@ import {
   type OrgSettingKey,
   type TresorSettingKey,
 } from '@paie/shared';
-import { Button, CommandBar, CommandSep, PageFrame, StatusMsg, Icons } from '../../components/ui';
+import { Button, CommandBar, CommandSep, PageFrame, Icons, useFlashMsg } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { useAuth } from '../auth/types';
 import { scheduleAfterMutation } from '../sync';
@@ -174,8 +174,7 @@ type TresorDraft = Record<string, string>;
 export function AdminOrgPage() {
   const { t } = useTranslation();
   const { go } = useAuth();
-  const [msg, setMsg] = useState('');
-  const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
+  const { setMsg, setMsgTone } = useFlashMsg();
   const [orgDraft, setOrgDraft] = useState<Record<OrgSettingKey, string>>(orgHeaderDefaultsAsMap);
   const [loadedOrg, setLoadedOrg] = useState<Record<OrgSettingKey, string>>(orgHeaderDefaultsAsMap);
   const [tresorDraft, setTresorDraft] = useState<TresorDraft>(() => ({
@@ -335,7 +334,6 @@ export function AdminOrgPage() {
           <Button icon={Icons.import} variant="secondary" onClick={() => void importJson()}>
             {t('admin.reportDefaultsImport')}
           </Button>
-          <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
       }
     >

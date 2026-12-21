@@ -10,19 +10,23 @@ import {
   Dialog,
   isNonEmpty,
   isValidPhone,
+  FilterCount,
+  FilterSearch,
   PageFrame,
+  SegmentedFilter,
   Select,
   SplitPane,
   StatusMsg,
   TabStrip,
   TextField,
-  ToolbarField,
   ToolbarMenu,
   ToolbarSelect,
   Icons,
+  useFlash,
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import {
+  effectiveEmpType,
   empTypeLabel,
   filiereLabel,
   normalizeEmpType,
@@ -44,6 +48,7 @@ import {
   WorkerSectionDialog,
   type WorkerSectionKind,
 } from './WorkerSectionDialog';
+import { WorkerProfileDialog } from './WorkerProfileDialog';
 import { useCanEditPersonnel } from '../auth/personnelEditAccess';
 import { scheduleAfterMutation } from '../sync';
 import {
@@ -67,7 +72,6 @@ import {
   type PendingPayChange,
 } from '../payroll/payChanges';
 import { WorkerPendingNotice } from '../payroll/WorkerPendingNotice';
-import type { PersonnelReportKind } from './personnelReports';
 import {
   closeCurrentDetailWindow,
   isDetailWindow,
@@ -76,6 +80,7 @@ import {
 } from '../windows/detailEvents';
 import { openSlipWindow, openWorkerWindow } from '../windows/detailWindows';
 import { useDetailWindowRefresh } from '../windows/useDetailWindowRefresh';
+import type { PersonnelReportKind } from './personnelReports';
 import {
   personnelReportsForListPage,
   personnelReportsForWorkerPage,
@@ -251,8 +256,10 @@ interface LeaveRow {
 export function PersonnelListPage() {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
-  const { go, hasRole, nav } = useAuth();
+  const { go, hasRole, nav, user } = useAuth();
+  const { flash } = useFlash();
   const canEdit = useCanEditPersonnel();
+  const canConfirmPay = hasRole('accountant', 'admin');
   const { openPersonnelReport } = usePayrollReport();
   const [rows, setRows] = useState<WorkerRow[]>([]);
   const [services, setServices] = useState<{ id: string; name_ar: string; name_fr: string | null }[]>(
@@ -277,6 +284,9 @@ export function PersonnelListPage() {
   const [careerPopup, setCareerPopup] = useState<CareerDialogMode | null>(null);
   const [careerRev, setCareerRev] = useState(0);
   const [sectionPopup, setSectionPopup] = useState<WorkerSectionKind | null>(null);
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [payApplyDialog, setPayApplyDialog] = useState<PendingPayChange | null>(null);
+  const [payApplyBusy, setPayApplyBusy] = useState(false);
   const [archiveTarget, setArchiveTarget] = useState<WorkerRow | null>(null);
   const [archiveCareer, setArchiveCareer] = useState('démissioné');
   const [archiveSepDate, setArchiveSepDate] = useState('');
@@ -368,17 +378,16 @@ export function PersonnelListPage() {
     void reload();
   }, []);
 
-  const filtered = useMemo(() => {
-    const s = q.trim().toLowerCase();
   useDetailWindowRefresh(() => {
     void reload();
     setCareerRev((n) => n + 1);
   });
 
+  const filtered = useMemo(() => {
+    const s = q.trim().toLowerCase();
     return rows.filter((r) => {
       if (typeFilter) {
-        const n = normalizeEmpType(r.employment_type);
-        if (n !== typeFilter && r.employment_type !== typeFilter) return false;
+        if (effectiveEmpType(r.employment_type, r.filiere_code) !== typeFilter) return false;
       }
       if (serviceFilter && (r.service_id || '') !== serviceFilter) return false;
       if (statusFilter === '1' || statusFilter === '0') {
@@ -394,6 +403,27 @@ export function PersonnelListPage() {
   }, [rows, q, typeFilter, serviceFilter, statusFilter]);
 
   const selected = filtered.find((r) => r.id === selectedId) ?? null;
+
+  async function promptPayApplyIfNeeded(employeeId: string | null | undefined) {
+    if (!canConfirmPay || !employeeId) return;
+    const l: 'ar' | 'fr' = i18n.language?.startsWith('fr') ? 'fr' : 'ar';
+    const list = await loadPendingPayChanges(l, [employeeId]);
+    if (list[0]) setPayApplyDialog(list[0]);
+  }
+
+  async function confirmPayApplyNow() {
+    if (!payApplyDialog || !user) return;
+    setPayApplyBusy(true);
+    try {
+      await confirmPayChanges([payApplyDialog.employeeId], user.username);
+      setPayApplyDialog(null);
+      flash(t('payPending.appliedNow'));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setPayApplyBusy(false);
+    }
+  }
 
   function openCreateDialog() {
     if (!canEdit) return;
@@ -423,15 +453,21 @@ export function PersonnelListPage() {
     }
     const id = crypto.randomUUID();
     const now = new Date().toISOString();
-    await runSql(
-      `INSERT INTO employees (
-        id, matricule, last_name_ar, first_name_ar, employment_type, status_code, career_state,
-        created_at, updated_at, is_deleted, is_synced
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
-      [id, mat, last, first, createEmpType || 'titulaire', '1', 'employé', now, now],
-    );
+    try {
+      await runSql(
+        `INSERT INTO employees (
+          id, matricule, last_name_ar, first_name_ar, employment_type, status_code, career_state,
+          created_at, updated_at, is_deleted, is_synced
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+        [id, mat, last, first, createEmpType || 'titulaire', '1', 'employé', now, now],
+      );
+    } catch (e) {
+      setCreateError(e instanceof Error ? e.message : String(e));
+      return;
+    }
     scheduleAfterMutation('employees', id);
     setCreateOpen(false);
+    flash(t('personnel.workerCreated'));
     await reload();
     setSelectedId(id);
     void openWorkerWindow(go, id);
@@ -450,29 +486,42 @@ export function PersonnelListPage() {
   async function confirmArchive() {
     if (!canEdit || !archiveTarget) return;
     if (!archiveSepDate) {
+      flash(t('personnel.careerNeedSeparation'), 'error');
       return;
     }
     const now = new Date().toISOString();
-    await runSql(
-      `UPDATE employees SET status_code='0', career_state=?, separation_date=?,
-        updated_at=?, is_synced=0 WHERE id=?`,
-      [archiveCareer, archiveSepDate, now, archiveTarget.id],
-    );
+    try {
+      await runSql(
+        `UPDATE employees SET status_code='0', career_state=?, separation_date=?,
+          updated_at=?, is_synced=0 WHERE id=?`,
+        [archiveCareer, archiveSepDate, now, archiveTarget.id],
+      );
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+      return;
+    }
     scheduleAfterMutation('employees', archiveTarget.id);
     setArchiveTarget(null);
+    flash(t('personnel.workerArchived'));
     await reload();
   }
 
   async function confirmRestore() {
     if (!canEdit || !restoreId) return;
     const now = new Date().toISOString();
-    await runSql(
-      `UPDATE employees SET status_code='1', career_state='employé',
-        updated_at=?, is_synced=0 WHERE id=?`,
-      [now, restoreId],
-    );
+    try {
+      await runSql(
+        `UPDATE employees SET status_code='1', career_state='employé',
+          updated_at=?, is_synced=0 WHERE id=?`,
+        [now, restoreId],
+      );
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+      return;
+    }
     scheduleAfterMutation('employees', restoreId);
     setRestoreId(null);
+    flash(t('personnel.workerRestored'));
     await reload();
   }
 
@@ -482,25 +531,31 @@ export function PersonnelListPage() {
       subtitle={t('personnel.subtitle')}
       command={
         <CommandBar>
-          <ToolbarField
-            className="!min-w-[160px] flex-1"
-            placeholder={t('personnel.search')}
-            value={q}
-            onChange={(e) => setQ(e.target.value)}
-          />
-          <ToolbarSelect
+          <FilterSearch placeholder={t('personnel.search')} value={q} onChange={setQ} />
+          <SegmentedFilter
             value={typeFilter}
-            onChange={(e) => setTypeFilter(e.target.value)}
-            className="!w-36"
-          >
-            <option value="">{t('personnel.allTypes')}</option>
-            <option value="titulaire">{t('personnel.typeTitulaire')}</option>
-            <option value="contractuel">{t('personnel.typeContractuel')}</option>
-          </ToolbarSelect>
+            onChange={setTypeFilter}
+            options={[
+              { value: '', label: t('personnel.allTypes') },
+              { value: 'titulaire', label: t('personnel.typeTitulaire') },
+              { value: 'contractuel', label: t('personnel.typeContractuel') },
+            ]}
+          />
+          <SegmentedFilter
+            label={t('personnel.workforceFilter')}
+            value={statusFilter}
+            onChange={setStatusFilter}
+            options={[
+              { value: '1', label: t('personnel.active') },
+              { value: '0', label: t('personnel.archived') },
+              { value: '', label: t('personnel.allStatuses') },
+            ]}
+          />
           <ToolbarSelect
             value={serviceFilter}
             onChange={(e) => setServiceFilter(e.target.value)}
-            className="!w-40"
+            className="!w-44"
+            aria-label={t('personnel.allServices')}
           >
             <option value="">{t('personnel.allServices')}</option>
             {services.map((s) => (
@@ -508,16 +563,6 @@ export function PersonnelListPage() {
                 {pickArFr(lang, s.name_ar, s.name_fr)}
               </option>
             ))}
-          </ToolbarSelect>
-          <ToolbarSelect
-            value={statusFilter}
-            onChange={(e) => setStatusFilter(e.target.value)}
-            className="!w-32"
-            title={t('personnel.workforceFilter')}
-          >
-            <option value="1">{t('personnel.active')}</option>
-            <option value="0">{t('personnel.archived')}</option>
-            <option value="">{t('personnel.allStatuses')}</option>
           </ToolbarSelect>
           <CommandSep />
           <ToolbarMenu icon={Icons.print}
@@ -529,10 +574,20 @@ export function PersonnelListPage() {
             }))}
           />
           {canEdit && (
-            <Button icon={Icons.addWorker} variant="primary" onClick={openCreateDialog}>
+            <Button
+              icon={Icons.addWorker}
+              variant="primary"
+              className="shrink-0 whitespace-nowrap !h-auto min-h-7 py-1"
+              onClick={openCreateDialog}
+            >
               {t('personnel.newWorker')}
             </Button>
           )}
+          <FilterCount
+            label={t('common.rowsShown')}
+            shown={filtered.length}
+            total={rows.length}
+          />
         </CommandBar>
       }
     >
@@ -547,24 +602,24 @@ export function PersonnelListPage() {
               setSelectedId(r.id);
               go({ page: 'personnel', workerId: r.id });
             }}
-            empty={t('personnel.empty')}
-            columns={[
             onOpen={(r) => {
               setSelectedId(r.id);
               void openWorkerWindow(go, r.id);
             }}
+            empty={t('personnel.empty')}
+            columns={[
               {
                 key: 'mat',
                 header: t('personnel.colMatricule'),
                 width: '90px',
-                className: 'font-mono',
+                className: 'font-mono font-medium',
                 cell: (r) => r.matricule,
               },
               {
                 key: 'name',
                 header: t('personnel.colName'),
                 cell: (r) => (
-                  <span className="font-semibold">
+                  <span className="font-medium">
                     {lang === 'ar'
                       ? `${r.last_name_ar ?? ''} ${r.first_name_ar ?? ''}`
                       : `${r.last_name_fr ?? r.last_name_ar ?? ''} ${r.first_name_fr ?? r.first_name_ar ?? ''}`}
@@ -575,12 +630,14 @@ export function PersonnelListPage() {
                 key: 'type',
                 header: t('personnel.colType'),
                 width: '90px',
-                cell: (r) => empTypeLabel(r.employment_type, lang),
+                className: 'font-medium',
+                cell: (r) => empTypeLabel(effectiveEmpType(r.employment_type, r.filiere_code), lang),
               },
               {
                 key: 'fil',
                 header: t('personnel.colFiliere'),
                 width: '100px',
+                className: 'font-medium',
                 cell: (r) => filiereLabel(r.filiere_code, lang),
               },
               {
@@ -604,19 +661,26 @@ export function PersonnelListPage() {
           />
         }
         detail={
-          <div className="flex h-full flex-col overflow-auto p-2 text-xs">
+          <div className="personnel-sidebar flex h-full flex-col overflow-auto p-2 text-[14px]">
             {!selected ? (
               <p className="text-admin-400">{t('personnel.selectHint')}</p>
             ) : (
               <>
                 <div className="mb-2 flex items-start justify-between gap-2 border-b border-desk pb-2">
-                  <div className="min-w-0 font-semibold text-navy">
+                  <div className="min-w-0 text-[13px] font-semibold text-navy">
                     {selected.last_name_ar} {selected.first_name_ar}
-                    <div className="font-normal text-admin-500">
+                    <div className="font-normal text-admin-500 text-[13px]">
                       {selected.last_name_fr} {selected.first_name_fr} · {selected.matricule}
                     </div>
                   </div>
                   <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                    <Button
+                      icon={Icons.view}
+                      variant="secondary"
+                      onClick={() => setProfileOpen(true)}
+                    >
+                      {t('personnel.viewFile')}
+                    </Button>
                     <Button icon={Icons.edit}
                       variant="primary"
                       onClick={() => void openWorkerWindow(go, selected.id)}
@@ -644,22 +708,24 @@ export function PersonnelListPage() {
                   </div>
                 </div>
                 <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
-                  <dt className="text-admin-500">{t('personnel.employmentType')}</dt>
-                  <dd>{empTypeLabel(selected.employment_type, lang)}</dd>
-                  <dt className="text-admin-500">{t('personnel.filiere')}</dt>
-                  <dd>{filiereLabel(selected.filiere_code, lang)}</dd>
-                  <dt className="text-admin-500">{t('personnel.workforceFilter')}</dt>
-                  <dd>
+                  <dt className="font-extrabold text-admin-500">{t('personnel.employmentType')}</dt>
+                  <dd className="font-extrabold">
+                    {empTypeLabel(effectiveEmpType(selected.employment_type, selected.filiere_code), lang)}
+                  </dd>
+                  <dt className="font-extrabold text-admin-500">{t('personnel.filiere')}</dt>
+                  <dd className="font-extrabold">{filiereLabel(selected.filiere_code, lang)}</dd>
+                  <dt className="font-extrabold text-admin-500">{t('personnel.workforceFilter')}</dt>
+                  <dd className="font-extrabold">
                     {isWorkforceActive(selected.status_code)
                       ? t('personnel.active')
                       : t('personnel.archived')}
                   </dd>
-                  <dt className="text-admin-500">{t('personnel.phone')}</dt>
-                  <dd>{selected.phone}</dd>
-                  <dt className="text-admin-500">{t('personnel.cnas')}</dt>
-                  <dd>{selected.cnas_number}</dd>
-                  <dt className="text-admin-500">{t('personnel.paymentBank')}</dt>
-                  <dd>
+                  <dt className="font-extrabold text-admin-500">{t('personnel.phone')}</dt>
+                  <dd className="font-extrabold">{selected.phone}</dd>
+                  <dt className="font-extrabold text-admin-500">{t('personnel.cnas')}</dt>
+                  <dd className="font-extrabold">{selected.cnas_number}</dd>
+                  <dt className="font-extrabold text-admin-500">{t('personnel.paymentBank')}</dt>
+                  <dd className="font-extrabold">
                     {selected.payment_method_code
                       ? `${selected.payment_method_code}${
                           pickArFr(lang, selected.payment_name_ar, selected.payment_name_fr) !== '—'
@@ -671,7 +737,7 @@ export function PersonnelListPage() {
                 </dl>
                 <div className="mt-3 border-t border-desk pt-2.5">
                   <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span className="font-semibold text-navy">{t('personnel.currentPost')}</span>
+                    <span className="text-[13px] font-semibold text-navy">{t('personnel.currentPost')}</span>
                     {canEdit && (
                       <div className="flex flex-wrap gap-1">
                         <Button
@@ -684,7 +750,7 @@ export function PersonnelListPage() {
                         {currentCareer && (
                           <Button
                             icon={Icons.edit}
-                            variant="ghost"
+                            variant="primary"
                             onClick={() => setCareerPopup('edit')}
                           >
                             {t('personnel.editCurrentPost')}
@@ -695,31 +761,31 @@ export function PersonnelListPage() {
                   </div>
                   {currentCareer ? (
                     <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
-                      <dt className="text-admin-500">{t('personnel.careerGrade')}</dt>
-                      <dd>{pickArFr(lang, currentCareer.grade_name_ar, currentCareer.grade_name_fr)}</dd>
-                      <dt className="text-admin-500">{t('personnel.careerCategory')}</dt>
-                      <dd className="font-mono">{currentCareer.category_no ?? '—'}</dd>
-                      <dt className="text-admin-500">{t('personnel.careerEchelon')}</dt>
-                      <dd className="font-mono">{currentCareer.echelon ?? '—'}</dd>
-                      <dt className="text-admin-500">{t('personnel.careerBaseIndex')}</dt>
-                      <dd className="font-mono">{currentCareer.base_index ?? '—'}</dd>
-                      <dt className="text-admin-500">{t('personnel.careerEchelonIndex')}</dt>
-                      <dd className="font-mono">{currentCareer.echelon_index ?? '—'}</dd>
+                      <dt className="font-extrabold text-admin-500">{t('personnel.careerGrade')}</dt>
+                      <dd className="font-extrabold">{pickArFr(lang, currentCareer.grade_name_ar, currentCareer.grade_name_fr)}</dd>
+                      <dt className="font-extrabold text-admin-500">{t('personnel.careerCategory')}</dt>
+                      <dd className="font-mono font-extrabold">{currentCareer.category_no ?? '—'}</dd>
+                      <dt className="font-extrabold text-admin-500">{t('personnel.careerEchelon')}</dt>
+                      <dd className="font-mono font-extrabold">{currentCareer.echelon ?? '—'}</dd>
+                      <dt className="font-extrabold text-admin-500">{t('personnel.careerBaseIndex')}</dt>
+                      <dd className="font-mono font-extrabold">{currentCareer.base_index ?? '—'}</dd>
+                      <dt className="font-extrabold text-admin-500">{t('personnel.careerEchelonIndex')}</dt>
+                      <dd className="font-mono font-extrabold">{currentCareer.echelon_index ?? '—'}</dd>
                       {currentCareer.poste_superieur_index != null &&
                         currentCareer.poste_superieur_index > 0 && (
                           <>
-                            <dt className="text-admin-500">{t('personnel.careerPsIndex')}</dt>
-                            <dd className="font-mono">{currentCareer.poste_superieur_index}</dd>
+                            <dt className="font-extrabold text-admin-500">{t('personnel.careerPsIndex')}</dt>
+                            <dd className="font-mono font-extrabold">{currentCareer.poste_superieur_index}</dd>
                           </>
                         )}
-                      <dt className="font-semibold text-navy">{t('personnel.careerTotalIndex')}</dt>
-                      <dd className="font-mono font-semibold text-navy">
+                      <dt className="font-extrabold text-navy">{t('personnel.careerTotalIndex')}</dt>
+                      <dd className="font-mono font-extrabold text-navy">
                         {(currentCareer.base_index ?? 0) +
                           (currentCareer.echelon_index ?? 0) +
                           (currentCareer.poste_superieur_index ?? 0)}
                       </dd>
-                      <dt className="text-admin-500">{t('personnel.careerFrom')}</dt>
-                      <dd className="font-mono">{(currentCareer.effective_from || '').slice(0, 10)}</dd>
+                      <dt className="font-extrabold text-admin-500">{t('personnel.careerFrom')}</dt>
+                      <dd className="font-mono font-extrabold">{(currentCareer.effective_from || '').slice(0, 10)}</dd>
                     </dl>
                   ) : (
                     <p className="text-admin-400">—</p>
@@ -737,8 +803,8 @@ export function PersonnelListPage() {
                     return (
                       <div key={item.kind} className="flex items-center gap-2 py-1.5">
                         <ItemIcon className="h-4 w-4 shrink-0 text-navy" aria-hidden />
-                        <span className="font-semibold text-ink">{item.label}</span>
-                        <span className="rounded-sm border border-desk bg-desk-chrome px-1.5 font-mono text-ink-secondary">
+                        <span className="font-extrabold text-ink">{item.label}</span>
+                        <span className="rounded-sm border border-desk bg-desk-chrome px-1.5 font-mono font-extrabold text-ink-secondary">
                           {attendanceCounts[item.kind]}
                         </span>
                         <div className="ms-auto flex gap-1">
@@ -753,7 +819,7 @@ export function PersonnelListPage() {
                           {canEdit && (
                             <Button
                               icon={Icons.add}
-                              variant="secondary"
+                              variant="primary"
                               title={
                                 item.kind === 'absences'
                                   ? t('personnel.quickAddAbsence')
@@ -772,19 +838,19 @@ export function PersonnelListPage() {
                   })}
                 </div>
                 <div className="mt-2.5 border-t border-desk pt-2.5">
-                  <div className="mb-1.5 text-[13px] font-medium text-admin-500">
+                  <div className="mb-1.5 text-[11px] font-medium text-admin-500">
                     {t('personnel.editFile')}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
                     {(
                       [
-                        { id: 'names', icon: Icons.edit },
-                        { id: 'status', icon: Icons.list },
-                        { id: 'contact', icon: Icons.edit },
-                        { id: 'payment', icon: Icons.edit },
+                        { id: 'names', icon: Icons.identity },
+                        { id: 'status', icon: Icons.posts },
+                        { id: 'contact', icon: Icons.contact },
+                        { id: 'payment', icon: Icons.banks },
                         { id: 'family', icon: Icons.workers },
-                        { id: 'dates', icon: Icons.edit },
-                        { id: 'admin', icon: Icons.list },
+                        { id: 'dates', icon: Icons.month },
+                        { id: 'admin', icon: Icons.codes },
                       ] as const
                     ).map((sec) => (
                       <Button
@@ -799,7 +865,7 @@ export function PersonnelListPage() {
                   </div>
                 </div>
                 <div className="mt-2.5 border-t border-desk pt-2.5">
-                  <div className="mb-1.5 text-[13px] font-medium text-admin-500">
+                  <div className="mb-1.5 text-[11px] font-medium text-admin-500">
                     {t('personnel.printMenu')}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -839,7 +905,11 @@ export function PersonnelListPage() {
         current={currentCareer}
         canEdit={canEdit}
         onClose={() => setCareerPopup(null)}
-        onSaved={() => setCareerRev((n) => n + 1)}
+        onSaved={() => {
+          setCareerRev((n) => n + 1);
+          flash(t('personnel.saved'));
+          void promptPayApplyIfNeeded(selected?.id);
+        }}
       />
       <WorkerSectionDialog
         open={sectionPopup !== null}
@@ -847,7 +917,52 @@ export function PersonnelListPage() {
         worker={selected}
         canEdit={canEdit}
         onClose={() => setSectionPopup(null)}
-        onSaved={() => void reload()}
+        onSaved={() => {
+          void reload();
+          flash(t('personnel.saved'));
+          void promptPayApplyIfNeeded(selected?.id);
+        }}
+      />
+      <WorkerProfileDialog
+        open={profileOpen}
+        worker={selected}
+        onClose={() => setProfileOpen(false)}
+      />
+      <ConfirmDialog
+        open={!!payApplyDialog}
+        title={t('payPending.applyDialogTitle')}
+        confirmLabel={payApplyBusy ? t('common.loading') : t('payPending.applyNow')}
+        cancelLabel={t('payPending.keepLater')}
+        onCancel={() => setPayApplyDialog(null)}
+        onConfirm={() => void confirmPayApplyNow()}
+        message={
+          payApplyDialog ? (
+            <span className="block space-y-2 text-ink">
+              <span className="block">{t('payPending.applyDialogPrompt')}</span>
+              <ul className="space-y-0.5 rounded-sm border border-desk bg-desk p-2 text-[13px]">
+                {payApplyDialog.diffs.map((d) => {
+                  const l = i18n.language?.startsWith('fr') ? 'fr' : 'ar';
+                  const before =
+                    d.beforeText ??
+                    formatPlainPayValue(d.key, d.before, t as (k: string) => string);
+                  const after =
+                    d.afterText ??
+                    formatPlainPayValue(d.key, d.after, t as (k: string) => string);
+                  return (
+                    <li key={d.key}>
+                      <span className="font-medium">
+                        {l === 'fr' ? d.label_fr : d.label_ar}:
+                      </span>{' '}
+                      <span className="font-mono text-ink-muted">{before}</span>
+                      {' → '}
+                      <span className="font-mono font-semibold text-[var(--warning)]">{after}</span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </span>
+          ) : null
+        }
       />
       <Dialog
         open={createOpen}
@@ -955,6 +1070,12 @@ export function PersonnelListPage() {
   );
 }
 
+/** Identity-form fields compared for the detail window's unsaved-edit guard. */
+function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | null {
+  if (!w) return null;
+  return JSON.stringify({ ...w, bank_account_enc: null, bankAccount: bankAccount.trim() });
+}
+
 export function PersonnelDetailPage() {
   const { t, i18n } = useTranslation();
   const { user, nav, go, hasRole } = useAuth();
@@ -969,12 +1090,6 @@ export function PersonnelDetailPage() {
       ),
     [personnelReports],
   );  const id = nav.workerId;
-/** Identity-form fields compared for the detail window's unsaved-edit guard. */
-function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | null {
-  if (!w) return null;
-  return JSON.stringify({ ...w, bank_account_enc: null, bankAccount: bankAccount.trim() });
-}
-
   const [tab, setTab] = useState<
     'identity' | 'career' | 'dependents' | 'absences' | 'leaves' | 'sick'
   >(nav.workerTab ?? 'identity');
@@ -992,8 +1107,7 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
   const [postes, setPostes] = useState<PosteRef[]>([]);
   const [banks, setBanks] = useState<BankOption[]>([]);
   const [bankAccount, setBankAccount] = useState('');
-  const [msg, setMsg] = useState('');
-  const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
+  const { flash } = useFlash();
   const [confirmDep, setConfirmDep] = useState<string | null>(null);
   const [confirmCareer, setConfirmCareer] = useState<string | null>(null);
   const [payApplyDialog, setPayApplyDialog] = useState<PendingPayChange | null>(null);
@@ -1004,20 +1118,6 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
   const [archiveCareer, setArchiveCareer] = useState('démissioné');
   const [archiveSepDate, setArchiveSepDate] = useState('');
   const [restoreOpen, setRestoreOpen] = useState(false);
-
-  const selectedBank = useMemo(
-    () => banks.find((b) => b.id === worker?.bank_id) ?? null,
-    [banks, worker?.bank_id],
-  );
-  const paymentChannelHint = useMemo(() => {
-    const code =
-      selectedBank?.pm_code ??
-      banks.find((b) => b.payment_method_id === worker?.payment_method_id)?.pm_code ??
-      null;
-    if (!code) return null;
-    const channel = paymentChannelOf(code);
-    if (channel === 'CCP') return t('payroll.channelCcp');
-    if (channel === 'TRESOR') return t('payroll.channelTresor');
   const savedIdentity = useRef<string | null>(null);
   const identityState = useRef({ worker, bankAccount, canEdit });
   identityState.current = { worker, bankAccount, canEdit };
@@ -1037,6 +1137,20 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
     const name = `${worker.last_name_ar ?? ''} ${worker.first_name_ar ?? ''}`.trim();
     void setDetailWindowTitle(`${worker.matricule ?? ''} — ${name}`);
   }, [worker?.matricule, worker?.last_name_ar, worker?.first_name_ar]);
+
+  const selectedBank = useMemo(
+    () => banks.find((b) => b.id === worker?.bank_id) ?? null,
+    [banks, worker?.bank_id],
+  );
+  const paymentChannelHint = useMemo(() => {
+    const code =
+      selectedBank?.pm_code ??
+      banks.find((b) => b.payment_method_id === worker?.payment_method_id)?.pm_code ??
+      null;
+    if (!code) return null;
+    const channel = paymentChannelOf(code);
+    if (channel === 'CCP') return t('payroll.channelCcp');
+    if (channel === 'TRESOR') return t('payroll.channelTresor');
     return t('payroll.channelBanks');
   }, [banks, selectedBank?.pm_code, worker?.payment_method_id, t]);
 
@@ -1054,11 +1168,6 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
       initial: id ? { workerId: id } : undefined,
       lockWorker: !!id,
     });
-  }
-
-  function flash(text: string, tone: 'ok' | 'error' = 'ok') {
-    setMsg(text);
-    setMsgTone(tone);
   }
 
   async function reloadWorker() {
@@ -1079,6 +1188,7 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
     setWorker(row);
     const plain = row ? await toPlainFieldValue(row.bank_account_enc) : null;
     setBankAccount(plain ?? '');
+    savedIdentity.current = identitySnapshot(row, plain ?? '');
     setPhoneError(null);
     await reloadExtras();
   }
@@ -1093,7 +1203,6 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
         [id],
       ),
     );
-    savedIdentity.current = identitySnapshot(row, plain ?? '');
     setDeps(
       await queryAll<DepRow>(
         `SELECT id, full_name, birth_date, gender, in_school, relation_type, is_unemployed
@@ -1277,6 +1386,7 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
     };
     setWorker(savedWorker);
     setBankAccount(accountTrim);
+    savedIdentity.current = identitySnapshot(savedWorker, accountTrim);
     const warnPay = !worker.payment_method_id;
     flash(
       warnSpouse
@@ -1291,7 +1401,6 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
 
   /** Admin / accountant: ask whether to apply pay-affecting edits now or keep pending. RH never sees this. */
   async function promptPayApplyIfNeeded() {
-    savedIdentity.current = identitySnapshot(savedWorker, accountTrim);
     setPendingTick((n) => n + 1);
     if (!canConfirmPay || !id) return;
     const lang: 'ar' | 'fr' = i18n.language?.startsWith('fr') ? 'fr' : 'ar';
@@ -1656,6 +1765,7 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
       depId,
     ]);
     setConfirmDep(null);
+    flash(t('personnel.depDeleted'));
     await reloadExtras();
     const remaining = await queryAll<DepRow>(
       `SELECT id, full_name, birth_date, gender, in_school, relation_type, is_unemployed
@@ -1799,7 +1909,7 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
       );
     }
     await reloadExtras();
-    flash(t('personnel.saved'));
+    flash(t('personnel.absenceSaved'));
   }
 
   async function softDeleteAbsence(absenceId: string) {
@@ -1813,6 +1923,7 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
       absenceId,
     ]);
     await reloadExtras();
+    flash(t('personnel.absenceDeleted'));
   }
 
   function addLeave() {
@@ -1910,7 +2021,7 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
       );
     }
     await reloadExtras();
-    flash(t('personnel.saved'));
+    flash(t('personnel.leaveSaved'));
   }
 
   async function softDeleteLeave(leaveId: string) {
@@ -1924,6 +2035,7 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
       leaveId,
     ]);
     await reloadExtras();
+    flash(t('personnel.leaveDeleted'));
   }
 
   function addSick() {
@@ -2000,7 +2112,7 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
       );
     }
     await reloadExtras();
-    flash(t('personnel.saved'));
+    flash(t('personnel.sickSaved'));
   }
 
   async function softDeleteSick(sickId: string) {
@@ -2014,24 +2126,13 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
       sickId,
     ]);
     await reloadExtras();
+    flash(t('personnel.sickDeleted'));
   }
 
   const spouseDeps = deps.filter((d) => d.relation_type === 'spouse');
   const childDeps = deps.filter((d) => (d.relation_type ?? 'child') !== 'spouse');
   const isMarried = isMarriedForAllowances(worker?.marital_status);
 
-  if (!id) {
-    return (
-      <PageFrame title={t('personnel.title')}>
-        <div className="p-3">{backButton()}</div>
-      </PageFrame>
-    );
-  }
-
-  return (
-    <PageFrame
-      title={`${worker?.last_name_ar ?? ''} ${worker?.first_name_ar ?? ''}`}
-      subtitle={worker?.matricule ?? id}
   const inDetailWindow = isDetailWindow();
   const backButton = (variant?: 'ghost') =>
     inDetailWindow ? (
@@ -2065,6 +2166,18 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
     await openSlipWindow(go, { runId: row.run_id, payslipId: row.payslip_id, workerId: id });
   }
 
+  if (!id) {
+    return (
+      <PageFrame title={t('personnel.title')}>
+        <div className="p-3">{backButton()}</div>
+      </PageFrame>
+    );
+  }
+
+  return (
+    <PageFrame
+      title={`${worker?.last_name_ar ?? ''} ${worker?.first_name_ar ?? ''}`}
+      subtitle={worker?.matricule ?? id}
       command={
         <CommandBar>
           {backButton('ghost')}
@@ -2116,7 +2229,6 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
               }))}
             />
           )}
-          <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
       }
     >
@@ -2221,7 +2333,7 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
               <Select
                 label={t('personnel.employmentType')}
                 disabled={!canEdit}
-                value={normalizeEmpType(worker.employment_type) || worker.employment_type || ''}
+                value={effectiveEmpType(worker.employment_type, worker.filiere_code) || worker.employment_type || ''}
                 onChange={(e) => setWorker({ ...worker, employment_type: e.target.value })}
               >
                 <option value="titulaire">{t('personnel.typeTitulaire')}</option>

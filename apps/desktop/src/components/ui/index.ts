@@ -1,6 +1,13 @@
 export { Button } from './Button';
 export { CommandBar, CommandSep } from './CommandBar';
 export { DataGrid, type DataGridColumn } from './DataGrid';
+export {
+  GridFilterBar,
+  FilterSearch,
+  SegmentedFilter,
+  FilterCount,
+  type SegmentOption,
+} from './GridFilterBar';
 export { Dialog, ConfirmDialog } from './Dialog';
 export { ReportOptionsDialog, type ReportRunOption, type ReportDialogValues } from './ReportOptionsDialog';
 export {
@@ -18,6 +25,6 @@ export { PageFrame } from './PageFrame';
 export { SplitPane } from './SplitPane';
 export { TabStrip, type TabItem } from './TabStrip';
 export { ToolbarMenu, type ToolbarMenuItem } from './ToolbarMenu';
-export { FlashProvider, Snackbar, useFlash, type FlashTone } from './Snackbar';
+export { FlashProvider, Snackbar, useFlash, useFlashMsg, type FlashTone } from './Snackbar';
 export { PageErrorBoundary } from './PageErrorBoundary';
 export { Icons, ICON_SIZE, type IconName, type LucideIcon } from './icons';

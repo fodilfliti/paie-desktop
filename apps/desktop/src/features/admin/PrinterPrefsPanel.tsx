@@ -3,7 +3,7 @@
  */
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Icons } from '../../components/ui';
+import { Button, Icons, useFlash } from '../../components/ui';
 import {
   PRINT_PRINTER_KINDS,
   listSystemPrinters,
@@ -28,7 +28,7 @@ export function PrinterPrefsPanel() {
   const [map, setMap] = useState<PrintersByKind>(() => loadPrintersByKind());
   const [paperMap, setPaperMap] = useState<PaperByKind>(() => loadPaperByKind());
   const [loading, setLoading] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const { flash } = useFlash();
 
   useEffect(() => {
     let cancelled = false;
@@ -49,7 +49,6 @@ export function PrinterPrefsPanel() {
   }, []);
 
   const onChange = (kind: string, value: string) => {
-    setSaved(false);
     setMap((prev) => {
       const next = { ...prev };
       if (value.trim()) next[kind] = value.trim();
@@ -59,14 +58,17 @@ export function PrinterPrefsPanel() {
   };
 
   const onPaperChange = (kind: string, value: PrintPageKind) => {
-    setSaved(false);
     setPaperMap((prev) => ({ ...prev, [kind]: value }));
   };
 
   const onSave = () => {
-    savePrintersByKind(map);
-    savePaperByKind(paperMap);
-    setSaved(true);
+    try {
+      savePrintersByKind(map);
+      savePaperByKind(paperMap);
+      flash(t('admin.printerPrefsSaved'));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    }
   };
 
   return (
@@ -127,9 +129,6 @@ export function PrinterPrefsPanel() {
         <Button icon={Icons.save} variant="primary" type="button" onClick={onSave}>
           {t('admin.printerPrefsSave')}
         </Button>
-        {saved ? (
-          <span className="text-[13px] text-success">{t('admin.printerPrefsSaved')}</span>
-        ) : null}
       </div>
     </div>
   );

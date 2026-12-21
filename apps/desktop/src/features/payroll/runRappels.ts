@@ -1,21 +1,19 @@
 /**
- * Epic RAP — build & print état modificatif des rappels (point-value delta).
+ * Epic RAP — compute état modificatif des rappels (point-value delta) for in-app display.
  */
 import {
   buildRappelDocument,
   listMonthsInclusive,
   POINT_VALUE_DA,
+  type RappelDocument,
   type RappelMonthInput,
 } from '@paie/shared';
 import { queryAll } from '../../db/client';
-import type { DocumentLocale } from '../../types/printTemplate';
 import { loadBankAsciiConfig } from '../export/loadBankAsciiConfig';
-import { openRappelPrint, savePrintLocale } from '../print/openDecomptePrint';
 import {
   calcForWorker,
   loadRendementMensuel,
   loadWorkerForCalc,
-  parseDa,
   slipAdjFromRow,
   type SlipAdj,
 } from './payrollCalc';
@@ -30,11 +28,11 @@ export interface RappelsOptions {
   toMonth: number;
   oldPointValue: number;
   newPointValue: number;
-  locale: DocumentLocale;
 }
 
 export interface RappelsResult {
   ok: boolean;
+  doc?: RappelDocument;
   messageKey: string;
   messageParams?: Record<string, string | number>;
   tone: 'ok' | 'error';
@@ -55,20 +53,20 @@ interface SlipRow {
   monthly_ded_prior_year_da: number | null;
 }
 
-function fail(messageKey: string, messageParams?: Record<string, string | number>): RappelsResult {
+function fail(
+  messageKey: string,
+  messageParams?: Record<string, string | number>,
+): RappelsResult {
   return { ok: false, messageKey, messageParams, tone: 'error' };
-}
-
-function ok(messageKey: string, messageParams?: Record<string, string | number>): RappelsResult {
-  return { ok: true, messageKey, messageParams, tone: 'ok' };
 }
 
 function adjOf(r: SlipRow): SlipAdj {
   return slipAdjFromRow(r);
 }
 
-export async function runRappels(options: RappelsOptions): Promise<RappelsResult> {
-  savePrintLocale(options.locale);
+export async function computeRappels(
+  options: RappelsOptions,
+): Promise<RappelsResult> {
   const bankCfg = await loadBankAsciiConfig();
   const ordonnateurCode = bankCfg.ordonnateurCode || '107413';
 
@@ -111,7 +109,8 @@ export async function runRappels(options: RappelsOptions): Promise<RappelsResult
         rendementMensuel: rend,
         valeurPoint: newPt,
       });
-      const name = `${slip.last_name_ar ?? ''} ${slip.first_name_ar ?? ''}`.trim() || '—';
+      const name =
+        `${slip.last_name_ar ?? ''} ${slip.first_name_ar ?? ''}`.trim() || '—';
       monthInputs.push({
         employeeId: slip.employee_id,
         matricule: (slip.matricule ?? '').trim() || slip.employee_id.slice(0, 8),
@@ -141,8 +140,13 @@ export async function runRappels(options: RappelsOptions): Promise<RappelsResult
     ordonnateurCode,
   });
   if (!doc) return fail('rap.noDelta');
-  if (!(await openRappelPrint(doc, options.locale))) return fail('rap.printBlocked');
-  return ok('rap.printOk', { count: doc.headcount, net: doc.totalDeltaNet });
+  return {
+    ok: true,
+    doc,
+    messageKey: 'rap.calcOk',
+    messageParams: { count: doc.headcount, net: doc.totalDeltaNet.toFixed(2) },
+    tone: 'ok',
+  };
 }
 
 export function defaultOldPointValue(): number {

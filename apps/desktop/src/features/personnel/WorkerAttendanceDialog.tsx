@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Dialog, TextField, Icons } from '../../components/ui';
+import { Button, Dialog, TextField, Icons, useFlash } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 
 export type AttendanceTabKind = 'absences' | 'leaves' | 'sick';
@@ -178,6 +178,7 @@ export function WorkerAttendanceDialog({
   const [leave, setLeave] = useState<LeaveDraft>(() => newLeave(30));
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const { flash } = useFlash();
 
   useEffect(() => {
     if (!open || !worker?.id || view !== 'add') return;
@@ -243,6 +244,9 @@ export function WorkerAttendanceDialog({
             iso,
           ],
         );
+      } catch (e) {
+        flash(e instanceof Error ? e.message : String(e), 'error');
+        return;
       } finally {
         setSaving(false);
       }
@@ -270,6 +274,9 @@ export function WorkerAttendanceDialog({
             iso,
           ],
         );
+      } catch (e) {
+        flash(e instanceof Error ? e.message : String(e), 'error');
+        return;
       } finally {
         setSaving(false);
       }
@@ -309,10 +316,22 @@ export function WorkerAttendanceDialog({
             iso,
           ],
         );
+      } catch (e) {
+        flash(e instanceof Error ? e.message : String(e), 'error');
+        return;
       } finally {
         setSaving(false);
       }
     }
+    flash(
+      t(
+        kind === 'absences'
+          ? 'personnel.absenceAdded'
+          : kind === 'sick'
+            ? 'personnel.sickAdded'
+            : 'personnel.leaveAdded',
+      ),
+    );
     if (initialMode === 'list') {
       setView('list');
     } else {

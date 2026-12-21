@@ -16,7 +16,7 @@ import {
   Dialog,
   PageFrame,
   Select,
-  StatusMsg,
+  useFlashMsg,
   TextField,
   ToolbarField,
   ToolbarSelect,
@@ -105,8 +105,7 @@ export function AdminUsersPage() {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<RolePick>('personnel');
-  const [msg, setMsg] = useState('');
-  const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
+  const { setMsg, setMsgTone } = useFlashMsg();
   const [resetId, setResetId] = useState<string | null>(null);
   const [resetPwd, setResetPwd] = useState('');
   const [resetErr, setResetErr] = useState<string | null>(null);
@@ -290,7 +289,6 @@ export function AdminUsersPage() {
           >
             {t('admin.clearForm')}
           </Button>
-          <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
       }
     >
@@ -365,8 +363,7 @@ export function AdminSettingsPage() {
   const { go, user, isHiddenSuper } = useAuth();
   const [mode, setMode] = useState<DeployMode>(desktopBootstrap.deployMode);
   const [syncUrl, setSyncUrl] = useState(desktopBootstrap.syncBaseUrl);
-  const [msg, setMsg] = useState('');
-  const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
+  const { setMsg, setMsgTone } = useFlashMsg();
   const [loadedMode, setLoadedMode] = useState<DeployMode>(desktopBootstrap.deployMode);
   const [loadedUrl, setLoadedUrl] = useState(desktopBootstrap.syncBaseUrl);
   const [syncBusy, setSyncBusy] = useState(false);
@@ -781,7 +778,6 @@ export function AdminSettingsPage() {
               </Button>
             </>
           ) : null}
-          <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
       }
     >

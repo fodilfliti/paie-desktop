@@ -18,7 +18,7 @@ import {
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { encodeFieldValueIfChanged, toPlainFieldValue } from '../../crypto/fieldCrypto';
-import { normalizeEmpType, pickArFr } from '../../lib/labels';
+import { effectiveEmpType, normalizeEmpType, pickArFr } from '../../lib/labels';
 import { scheduleAfterMutation } from '../sync';
 import type { AttendanceDialogWorker } from './WorkerAttendanceDialog';
 
@@ -387,6 +387,8 @@ export function WorkerSectionDialog({
       }
       onSaved();
       onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
     }
@@ -498,7 +500,7 @@ export function WorkerSectionDialog({
               <Select
                 label={t('personnel.employmentType')}
                 disabled={!canEdit}
-                value={normalizeEmpType(row.employment_type) || row.employment_type || ''}
+                value={effectiveEmpType(row.employment_type, row.filiere_code) || row.employment_type || ''}
                 onChange={(e) => patch({ employment_type: e.target.value })}
               >
                 <option value="titulaire">{t('personnel.typeTitulaire')}</option>

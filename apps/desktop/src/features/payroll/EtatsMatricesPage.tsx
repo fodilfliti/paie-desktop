@@ -8,7 +8,7 @@ import {
   CommandBar,
   CommandSep,
   PageFrame,
-  StatusMsg,
+  useFlash,
   TextField,
   ToolbarSelect,
   Icons,
@@ -35,8 +35,7 @@ export function EtatsMatricesPage() {
   const [article, setArticle] = useState('11210/11200');
   const [locale, setLocale] = useState<DocumentLocale>(() => loadPrintLocale());
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
-  const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
+  const { flash } = useFlash();
 
   const selectedRun = useMemo(() => {
     const [ys, ms] = runKey.split('-');
@@ -60,7 +59,6 @@ export function EtatsMatricesPage() {
   async function print() {
     if (!selectedRun) return;
     setBusy(true);
-    setMsg('');
     try {
       savePrintLocale(locale);
       const res = await runEtatsMatrices({
@@ -71,11 +69,9 @@ export function EtatsMatricesPage() {
         chapitre,
         article,
       });
-      setMsg(t(res.messageKey, res.messageParams as Record<string, string | number>));
-      setMsgTone(res.tone);
+      flash(t(res.messageKey, res.messageParams as Record<string, string | number>), res.tone);
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-      setMsgTone('error');
+      flash(e instanceof Error ? e.message : String(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -98,7 +94,6 @@ export function EtatsMatricesPage() {
           >
             {busy ? t('em.printing') : t('em.print')}
           </Button>
-          <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
       }
     >

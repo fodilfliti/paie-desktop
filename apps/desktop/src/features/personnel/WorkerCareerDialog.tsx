@@ -103,10 +103,10 @@ export function WorkerCareerDialog({
         queryAll<GradeRef>(
           `SELECT id, name_ar, name_fr FROM ref_grade WHERE is_deleted=0 ORDER BY name_ar`,
         ),
-        queryAll<PosteRef>(
-          `SELECT id, name_ar, name_fr, points, scale_code
-           FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY points DESC, name_ar`,
-        ),
+        queryAll<{ id: string; name_ar: string; points: number; scale_code: string }>(
+          `SELECT id, name_ar, points, scale_code
+           FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY scale_code DESC, points, name_ar`,
+        ).then((rows) => rows.map((r) => ({ ...r, name_fr: null }))),
       ]);
       if (cancelled) return;
       setCategories(cats);
@@ -246,6 +246,8 @@ export function WorkerCareerDialog({
       }
       onSaved();
       onClose();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setSaving(false);
     }

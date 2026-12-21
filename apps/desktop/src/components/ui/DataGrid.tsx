@@ -20,6 +20,7 @@ export function DataGrid<T extends { id: string }>({
   framed = true,
   rowNumbers = false,
   rowNumberHeader = 'N',
+  toolbar,
 }: {
   columns: DataGridColumn<T>[];
   rows: T[];
@@ -33,6 +34,8 @@ export function DataGrid<T extends { id: string }>({
   /** 1-based row index as first column (display order). */
   rowNumbers?: boolean;
   rowNumberHeader?: ReactNode;
+  /** Row filters shown inside the frame, above the (scrolling) table. */
+  toolbar?: ReactNode;
 }) {
   const selectedRowRef = useRef<HTMLTableRowElement | null>(null);
   const lastScrolledId = useRef<string | null>(null);
@@ -59,18 +62,15 @@ export function DataGrid<T extends { id: string }>({
 
   const colSpan = columns.length + (rowNumbers ? 1 : 0);
 
-  return (
-    <div
-      className={`min-h-0 flex-1 overflow-auto bg-desk-raised ${
-        framed ? 'rounded-sm border border-strong shadow-sm' : ''
-      }`}
-    >
+  const frameClass = framed ? 'rounded-sm border border-strong shadow-sm' : '';
+  const scroller = (
+    <div className={`min-h-0 flex-1 overflow-auto ${toolbar ? '' : `bg-desk-raised ${frameClass}`}`}>
       <table className="w-full border-collapse text-xs text-ink">
         <thead className="sticky top-0 z-10 bg-grid-header text-grid-header">
           <tr>
             {rowNumbers ? (
               <th
-                className="desk-row w-9 border-b border-strong px-1 text-center font-semibold"
+                className="desk-row w-9 border-b border-strong px-1 py-0.5 text-center font-semibold"
                 style={{ width: '36px' }}
               >
                 {rowNumberHeader}
@@ -79,7 +79,7 @@ export function DataGrid<T extends { id: string }>({
             {columns.map((c) => (
               <th
                 key={c.key}
-                className={`desk-row border-b border-strong px-2 text-start font-semibold ${c.className ?? ''}`}
+                className={`desk-row border-b border-strong px-2 py-0.5 text-start font-semibold ${c.className ?? ''}`}
                 style={c.width ? { width: c.width } : undefined}
               >
                 {c.header}
@@ -128,6 +128,14 @@ export function DataGrid<T extends { id: string }>({
           )}
         </tbody>
       </table>
+    </div>
+  );
+
+  if (!toolbar) return scroller;
+  return (
+    <div className={`flex min-h-0 flex-1 flex-col overflow-hidden bg-desk-raised ${frameClass}`}>
+      {toolbar}
+      {scroller}
     </div>
   );
 }

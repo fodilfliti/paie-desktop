@@ -16,6 +16,15 @@ export function normalizeEmpType(raw: string | null | undefined): EmpTypeCode | 
   return '';
 }
 
+/** Same rule as payroll: filière `contractuel` wins over a stale `employment_type`. */
+export function effectiveEmpType(
+  employmentType: string | null | undefined,
+  filiereCode: string | null | undefined,
+): EmpTypeCode | '' {
+  if ((filiereCode ?? '').toLowerCase() === 'contractuel') return 'contractuel';
+  return normalizeEmpType(employmentType);
+}
+
 export function empTypeLabel(code: string | null | undefined, lang: string): string {
   const n = normalizeEmpType(code) || code;
   if (lang === 'ar') {
@@ -33,11 +42,11 @@ export function filiereLabel(code: string | null | undefined, lang: string): str
   if (lang === 'ar') {
     if (code === 'administratif') return 'سلك إداري';
     if (code === 'technique') return 'سلك تقني';
-    if (code === 'contractuel') return 'متعاقدون';
+    if (code === 'contractuel') return 'متعاقد';
   } else {
     if (code === 'administratif') return 'Corps administratif';
     if (code === 'technique') return 'Corps technique';
-    if (code === 'contractuel') return 'Contractuels';
+    if (code === 'contractuel') return 'Contractuel';
   }
   return code;
 }

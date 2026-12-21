@@ -8,7 +8,7 @@ import {
   CommandBar,
   CommandSep,
   PageFrame,
-  StatusMsg,
+  useFlash,
   ToolbarSelect,
   Icons,
 } from '../../components/ui';
@@ -33,8 +33,7 @@ export function DeclarationsPage() {
   const [kind, setKind] = useState<DeclarationKind>('301bis');
   const [locale, setLocale] = useState<DocumentLocale>(() => loadPrintLocale());
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
-  const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
+  const { flash } = useFlash();
 
   const selectedRun = useMemo(() => {
     const [ys, ms] = runKey.split('-');
@@ -64,7 +63,6 @@ export function DeclarationsPage() {
 
   async function run(output: DeclarationOutput) {
     setBusy(true);
-    setMsg('');
     try {
       savePrintLocale(locale);
       const res = await runDeclaration({
@@ -74,11 +72,9 @@ export function DeclarationsPage() {
         month: kind === 'das' ? undefined : selectedRun?.month,
         locale,
       });
-      setMsg(t(res.messageKey, res.messageParams as Record<string, string | number>));
-      setMsgTone(res.tone);
+      flash(t(res.messageKey, res.messageParams as Record<string, string | number>), res.tone);
     } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-      setMsgTone('error');
+      flash(e instanceof Error ? e.message : String(e), 'error');
     } finally {
       setBusy(false);
     }
@@ -108,7 +104,6 @@ export function DeclarationsPage() {
           >
             {t('decl.excel')}
           </Button>
-          <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
       }
     >

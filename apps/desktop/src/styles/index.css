@@ -162,6 +162,11 @@ body {
   cursor: not-allowed;
 }
 
+/* Worker sidebar (personnel list): buttons 1px smaller than the app-wide .btn size */
+.personnel-sidebar .btn {
+  font-size: 12px;
+}
+
 .btn-primary {
   background: var(--accent);
   color: var(--text-on-accent);

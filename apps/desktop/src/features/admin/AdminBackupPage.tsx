@@ -11,7 +11,7 @@ import {
   ConfirmDialog,
   Dialog,
   PageFrame,
-  StatusMsg,
+  useFlashMsg,
   Icons,
 } from '../../components/ui';
 import { showAdvancedAdminTools } from '../../config/env';
@@ -31,8 +31,7 @@ export function AdminBackupPage() {
   const { go, user, hasRole, isHiddenSuper } = useAuth();
   const isAdmin = hasRole('admin');
   const showAdvanced = showAdvancedAdminTools(user?.username);
-  const [msg, setMsg] = useState('');
-  const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
+  const { setMsg, setMsgTone } = useFlashMsg();
   const [backupBusy, setBackupBusy] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [factoryOpen, setFactoryOpen] = useState(false);
@@ -329,7 +328,6 @@ export function AdminBackupPage() {
             {isAdmin ? t('admin.title') : t('menu.home')}
           </Button>
           <CommandSep />
-          <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
       }
     >

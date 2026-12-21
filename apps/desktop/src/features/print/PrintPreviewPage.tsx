@@ -24,6 +24,7 @@ import {
   setPaperForKind,
 } from './printPaperPrefs';
 import type { PrintPageKind } from '@paie/shared';
+import { useFlash } from '../../components/ui';
 
 async function closePrintWindow(): Promise<void> {
   try {
@@ -44,6 +45,7 @@ export function PrintPreviewPage() {
   const [overlayOn, setOverlayOn] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [printError, setPrintError] = useState<string | null>(null);
+  const { flash } = useFlash();
   const [printers, setPrinters] = useState<string[]>([]);
   const [printer, setPrinter] = useState('');
   const [printersLoading, setPrintersLoading] = useState(false);
@@ -127,19 +129,24 @@ export function PrintPreviewPage() {
           printer.trim() || null,
           mode,
         );
+        const fr = payload.locale === 'fr';
         if (!ok) {
-          setPrintError(
-            payload.locale === 'fr'
-              ? 'Impression impossible.'
-              : 'تعذّرت الطباعة.',
-          );
+          const text = fr ? 'Impression impossible.' : 'تعذّرت الطباعة.';
+          setPrintError(text);
+          flash(text, 'error');
+        } else if (mode === 'direct') {
+          flash(fr ? 'Document envoyé à l’imprimante.' : 'تم إرسال المستند إلى الطابعة.');
         }
+      } catch (e) {
+        const text = e instanceof Error ? e.message : String(e);
+        setPrintError(text);
+        flash(text, 'error');
       } finally {
         printingRef.current = false;
         setPrinting(false);
       }
     },
-    [payload, printer, formHtml],
+    [payload, printer, formHtml, flash],
   );
 
   useEffect(() => {

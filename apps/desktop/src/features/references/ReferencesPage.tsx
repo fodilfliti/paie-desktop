@@ -9,9 +9,9 @@ import {
   Icons,
   PageFrame,
   Select,
-  StatusMsg,
   TabStrip,
   TextField,
+  useFlash,
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { filiereLabel } from '../../lib/labels';
@@ -147,13 +147,7 @@ export function ReferencesPage() {
     row: Record<string, unknown>;
   } | null>(null);
 
-  const [msg, setMsg] = useState('');
-  const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
-
-  function flash(text: string, tone: 'ok' | 'error' = 'ok') {
-    setMsg(text);
-    setMsgTone(tone);
-  }
+  const { flash } = useFlash();
 
   function openAdd(targetTab: RefTab = tab) {
     if (!canEdit) return;
@@ -604,7 +598,6 @@ export function ReferencesPage() {
               {t(TAB_ADD_KEY[tab])}
             </Button>
           )}
-          {msg && <StatusMsg tone={msgTone}>{msg}</StatusMsg>}
         </CommandBar>
       }
     >

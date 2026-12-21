@@ -128,6 +128,18 @@ export function FlashProvider({ children }: { children: ReactNode }) {
     return () => window.clearTimeout(timer);
   }, [msg, clear]);
 
+  // Safety net: any save/print/export failure that no page caught still reaches the user.
+  useEffect(() => {
+    function onRejection(e: PromiseRejectionEvent) {
+      const r = e.reason;
+      if (r instanceof DOMException && r.name === 'AbortError') return;
+      const text = r instanceof Error ? r.message : typeof r === 'string' ? r : '';
+      if (text) flash(text, 'error');
+    }
+    window.addEventListener('unhandledrejection', onRejection);
+    return () => window.removeEventListener('unhandledrejection', onRejection);
+  }, [flash]);
+
   return (
     <FlashContext.Provider value={{ flash, clear }}>
       {children}
@@ -138,6 +150,47 @@ export function FlashProvider({ children }: { children: ReactNode }) {
       )}
     </FlashContext.Provider>
   );
+}
+
+/**
+ * Drop-in for pages written as `setMsg(text); setMsgTone(tone)`: every call reaches the snackbar,
+ * even when the same text repeats. The tone sticks between calls like the old state did.
+ */
+export function useFlashMsg(): {
+  setMsg: (text: string) => void;
+  setMsgTone: (tone: FlashTone) => void;
+} {
+  const { flash } = useFlash();
+  const pending = useRef<{ text: string; tone: FlashTone; queued: boolean }>({
+    text: '',
+    tone: 'ok',
+    queued: false,
+  });
+  const schedule = useCallback(() => {
+    if (pending.current.queued) return;
+    pending.current.queued = true;
+    queueMicrotask(() => {
+      const p = pending.current;
+      p.queued = false;
+      if (p.text) flash(p.text, p.tone);
+      p.text = '';
+    });
+  }, [flash]);
+  const setMsg = useCallback(
+    (text: string) => {
+      pending.current.text = text;
+      schedule();
+    },
+    [schedule],
+  );
+  const setMsgTone = useCallback(
+    (tone: FlashTone) => {
+      pending.current.tone = tone;
+      schedule();
+    },
+    [schedule],
+  );
+  return { setMsg, setMsgTone };
 }
 
 export function useFlash(): FlashApi {

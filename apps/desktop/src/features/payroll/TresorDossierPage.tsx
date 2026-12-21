@@ -5,11 +5,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import {
-  padTresorMandatNo,
-  hawalaNextAfterPrint,
-  type TresorHawalaState,
-} from '@paie/shared';
+import { padTresorMandatNo } from '@paie/shared';
 import {
   Button,
   Checkbox,
@@ -17,18 +13,15 @@ import {
   CommandSep,
   ConfirmDialog,
   PageFrame,
-  StatusMsg,
   TextField,
   ToolbarSelect,
   Icons,
+  useFlashMsg,
 } from '../../components/ui';
 import { showAdvancedAdminTools, showCnasDetailReport } from '../../config/env';
 import { useAuth } from '../auth/types';
 import { loadPrintLocale, savePrintLocale } from '../print/openDecomptePrint';
-import {
-  loadTresorHawala,
-  persistTresorHawala,
-} from '../print/loadTresorMeta';
+import { loadTresorHawala } from '../print/loadTresorMeta';
 import type { DocumentLocale } from '../../types/printTemplate';
 import {
   autoPrintTresorDossier,
@@ -94,7 +87,6 @@ export function TresorDossierPage() {
   const [runKey, setRunKey] = useState('');
   const [mandatNo, setMandatNo] = useState('001');
   const [mandatDate, setMandatDate] = useState(todayDdMmYyyy);
-  const [increment, setIncrement] = useState(true);
   const [locale, setLocale] = useState<DocumentLocale>(() => loadPrintLocale());
   const [slices, setSlices] = useState<TresorSlicePreview[]>([]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -114,9 +106,7 @@ export function TresorDossierPage() {
     },
   );
   const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState('');
-  const [msgTone, setMsgTone] = useState<'ok' | 'error'>('ok');
-  const [hawalaYear, setHawalaYear] = useState(new Date().getFullYear());
+  const { setMsg, setMsgTone } = useFlashMsg();
   const [includeHawalaTable, setIncludeHawalaTable] = useState(
     () => savedSel?.group7.includeHawalaTable ?? DEFAULT_TRESOR_GROUP7.includeHawalaTable,
   );
@@ -186,9 +176,7 @@ export function TresorDossierPage() {
     void (async () => {
       const hawala = await loadTresorHawala(selectedRun.year);
       if (cancelled) return;
-      setHawalaYear(hawala.year);
       setMandatNo(padTresorMandatNo(hawala.next));
-      setIncrement(hawala.autoIncrement);
 
       const res = await previewTresorSlices(selectedRun.year, selectedRun.month);
       if (cancelled) return;
@@ -302,7 +290,7 @@ export function TresorDossierPage() {
       month: selectedRun.month,
       mandatNoStart: mandatNo,
       mandatDate,
-      incrementPerSlice: increment,
+      incrementPerSlice: true,
       locale,
       sliceIds: selectedSliceIds(),
       reports,
@@ -363,27 +351,11 @@ export function TresorDossierPage() {
     setMsg('');
     try {
       savePrintLocale(locale);
-      const startNum = parseInt(String(mandatNo).replace(/\D/g, '') || '1', 10);
       const res = await runTresorDossier(opts);
       setMsg(
         t(res.messageKey, res.messageParams as Record<string, string | number>),
       );
       setMsgTone(res.tone);
-      if (
-        res.ok &&
-        res.printedSlices &&
-        res.printedSlices > 0 &&
-        !opts.hawalaTableOnly
-      ) {
-        const nextVal = hawalaNextAfterPrint(startNum, res.printedSlices, increment);
-        const state: TresorHawalaState = {
-          next: nextVal,
-          year: hawalaYear || selectedRun.year,
-          autoIncrement: increment,
-        };
-        await persistTresorHawala(state);
-        setMandatNo(padTresorMandatNo(nextVal));
-      }
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
       setMsgTone('error');
@@ -477,7 +449,6 @@ export function TresorDossierPage() {
     try {
       savePrintLocale(locale);
       saveDevPrinter(printer);
-      const startNum = parseInt(String(mandatNo).replace(/\D/g, '') || '1', 10);
       const res = await autoPrintTresorDossier(opts, printer, (p) => {
         if (p.phase === 'prepare') {
           setMsg(t('tresor.autoPrintPreparing'));
@@ -495,16 +466,6 @@ export function TresorDossierPage() {
         t(res.messageKey, res.messageParams as Record<string, string | number>),
       );
       setMsgTone(res.tone);
-      if (res.ok && res.printedSlices && res.printedSlices > 0 && !opts.hawalaTableOnly) {
-        const nextVal = hawalaNextAfterPrint(startNum, res.printedSlices, increment);
-        const state: TresorHawalaState = {
-          next: nextVal,
-          year: hawalaYear || selectedRun.year,
-          autoIncrement: increment,
-        };
-        await persistTresorHawala(state);
-        setMandatNo(padTresorMandatNo(nextVal));
-      }
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
       setMsgTone('error');
@@ -581,13 +542,12 @@ export function TresorDossierPage() {
           >
             {t('tresor.saveFolder')}
           </Button>
-          <StatusMsg tone={msgTone}>{msg}</StatusMsg>
         </CommandBar>
       }
     >
       <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
-        <section className="mb-3 max-w-3xl border border-desk p-3">
-          <h2 className="mb-2 text-sm font-semibold text-ink">{t('tresor.params')}</h2>
+        <section className="mb-3 max-w-3xl rounded-sm border border-strong bg-desk-raised p-4 shadow-sm">
+          <h2 className="mb-2.5 text-sm font-semibold text-navy">{t('tresor.params')}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-0.5">
               <span className="font-medium text-ink">{t('tresor.month')}</span>
@@ -634,16 +594,6 @@ export function TresorDossierPage() {
               </ToolbarSelect>
             </label>
           </div>
-          <label className="mt-3 flex items-center gap-2">
-            <Checkbox
-              checked={increment}
-              onChange={(e) => setIncrement(e.target.checked)}
-              label={t('tresor.incrementHint')}
-            />
-          </label>
-          <p className="mt-2 text-[13px] text-ink-muted">{t('tresor.orderHint')}</p>
-          <p className="mt-1 text-[13px] text-ink-muted">{t('tresor.hawalaHint')}</p>
-          <p className="mt-1 text-[13px] text-ink-muted">{t('tresor.saveFolderHint')}</p>
           {showDevPrint && (
             <div className="mt-3 border border-dashed border-amber-600/50 bg-amber-50/40 p-3 dark:bg-amber-950/20">
               <h3 className="mb-1 text-sm font-semibold text-ink">
@@ -686,128 +636,195 @@ export function TresorDossierPage() {
           )}
         </section>
 
-        <section className="max-w-3xl border border-desk p-3">
-          <h2 className="mb-2 text-sm font-semibold text-ink">{t('tresor.slicesTitle')}</h2>
-          <p className="mb-2 text-[13px] text-ink-muted">{t('tresor.selectionPersistHint')}</p>
+        <section className="max-w-3xl rounded-sm border border-strong bg-desk-raised p-4 shadow-sm">
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-navy">{t('tresor.slicesTitle')}</h2>
+            {slices.length > 0 && (
+              <span className="inline-flex items-center rounded-sm border border-strong bg-desk-chrome px-2 py-0.5 text-[12px] font-semibold tabular-nums text-navy">
+                {slices.filter((s) => selected[s.id]).length} / {slices.length}
+              </span>
+            )}
+          </div>
           {slices.length === 0 ? (
             <p className="text-ink-muted">{t('tresor.noSlices')}</p>
           ) : (
             <>
               <div className="mb-3 grid gap-2 sm:grid-cols-2">
-                <div className="rounded border border-desk/70 p-2">
-                  <div className="mb-1 text-[13px] font-semibold text-ink">
+                <div className="rounded-sm border border-desk bg-desk-chrome px-3 py-2">
+                  <div className="mb-1.5 text-[12px] font-semibold text-navy">
                     {t('tresor.filterKind')}
                   </div>
-                  <Checkbox
-                    checked={kindFilter.titulaire}
-                    onChange={(e) => setKindSelected('titulaire', e.target.checked)}
-                    label={t('tresor.kindTitulaire')}
-                  />
-                  <Checkbox
-                    checked={kindFilter.contractuel}
-                    onChange={(e) => setKindSelected('contractuel', e.target.checked)}
-                    label={t('tresor.kindContractuel')}
-                  />
+                  <div className="flex flex-wrap gap-x-4 gap-y-1">
+                    <Checkbox
+                      checked={kindFilter.titulaire}
+                      onChange={(e) => setKindSelected('titulaire', e.target.checked)}
+                      label={t('tresor.kindTitulaire')}
+                    />
+                    <Checkbox
+                      checked={kindFilter.contractuel}
+                      onChange={(e) => setKindSelected('contractuel', e.target.checked)}
+                      label={t('tresor.kindContractuel')}
+                    />
+                  </div>
                 </div>
-                <div className="rounded border border-desk/70 p-2">
-                  <div className="mb-1 text-[13px] font-semibold text-ink">
+                <div className="rounded-sm border border-desk bg-desk-chrome px-3 py-2">
+                  <div className="mb-1.5 text-[12px] font-semibold text-navy">
                     {t('tresor.filterChannel')}
                   </div>
-                  <Checkbox
-                    checked={channelFilter.CCP}
-                    onChange={(e) => setChannelSelected('CCP', e.target.checked)}
-                    label={t('tresor.channelCcp')}
-                  />
-                  <Checkbox
-                    checked={channelFilter.TRESOR}
-                    onChange={(e) => setChannelSelected('TRESOR', e.target.checked)}
-                    label={t('tresor.channelTresor')}
-                  />
-                  <Checkbox
-                    checked={channelFilter.BANKS}
-                    onChange={(e) => setChannelSelected('BANKS', e.target.checked)}
-                    label={t('tresor.channelBanks')}
-                  />
+                  <div className="flex flex-wrap gap-x-4 gap-y-1">
+                    <Checkbox
+                      checked={channelFilter.CCP}
+                      onChange={(e) => setChannelSelected('CCP', e.target.checked)}
+                      label={t('tresor.channelCcp')}
+                    />
+                    <Checkbox
+                      checked={channelFilter.TRESOR}
+                      onChange={(e) => setChannelSelected('TRESOR', e.target.checked)}
+                      label={t('tresor.channelTresor')}
+                    />
+                    <Checkbox
+                      checked={channelFilter.BANKS}
+                      onChange={(e) => setChannelSelected('BANKS', e.target.checked)}
+                      label={t('tresor.channelBanks')}
+                    />
+                  </div>
                 </div>
               </div>
-              <ul className="space-y-1">
-                {slices.map((s) => (
-                  <li key={s.id}>
-                    <Checkbox
-                      checked={!!selected[s.id]}
-                      onChange={() => toggleSlice(s.id)}
-                      label={
-                        <span>
-                          <span className="font-medium text-ink">
-                            {uiLocale === 'fr' ? s.label_fr : s.label_ar}
-                          </span>{' '}
-                          <span className="text-ink-muted">
-                            ({t('tresor.headcount', { count: s.headcount })})
-                          </span>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {slices.map((s) => {
+                  const isOn = !!selected[s.id];
+                  return (
+                    <label
+                      key={s.id}
+                      className={`flex cursor-pointer items-center justify-between gap-2 rounded-sm border px-3 py-2 transition-colors ${
+                        isOn
+                          ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                          : 'border-desk bg-desk-raised hover:bg-[var(--control-hover)]'
+                      }`}
+                    >
+                      <span className="flex min-w-0 items-center gap-2">
+                        <input
+                          type="checkbox"
+                          className="h-4 w-4 shrink-0 accent-[var(--accent)]"
+                          checked={isOn}
+                          onChange={() => toggleSlice(s.id)}
+                        />
+                        <span className={`truncate text-[13px] ${isOn ? 'font-semibold text-navy' : 'font-medium text-ink'}`}>
+                          {uiLocale === 'fr' ? s.label_fr : s.label_ar}
                         </span>
-                      }
-                    />
-                  </li>
-                ))}
-              </ul>
+                      </span>
+                      <span className="shrink-0 rounded-sm border border-desk bg-desk-raised px-2 py-0.5 text-[12px] font-semibold tabular-nums text-ink-secondary">
+                        {t('tresor.headcount', { count: s.headcount })}
+                      </span>
+                    </label>
+                  );
+                })}
+              </div>
             </>
           )}
 
-          <div className="mt-3 border-t border-desk pt-3">
-            <h3 className="mb-1 font-semibold text-ink">{t('tresor.reportsTitle')}</h3>
-            <p className="mb-2 text-[13px] text-ink-muted">{t('tresor.reportsHint')}</p>
-            <div className="grid gap-1 sm:grid-cols-2">
-              {REPORT_KEYS.map(({ key, labelKey }) => (
-                <Checkbox
-                  key={key}
-                  checked={!!reports[key]}
-                  onChange={(e) =>
-                    setReports((prev) => ({ ...prev, [key]: e.target.checked }))
+          <div className="mt-4 border-t border-desk pt-3">
+            <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[13px] font-semibold text-navy">{t('tresor.reportsTitle')}</h3>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  icon={Icons.selectAll}
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() =>
+                    setReports({
+                      ...DEFAULT_TRESOR_REPORTS,
+                      includeR3CnasDetail: showCnasDetailReport()
+                        ? DEFAULT_TRESOR_REPORTS.includeR3CnasDetail
+                        : false,
+                    })
                   }
-                  label={t(labelKey)}
-                />
-              ))}
+                >
+                  {t('tresor.reportsAll')}
+                </Button>
+                <Button
+                  icon={Icons.selectNone}
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() =>
+                    setReports({
+                      includeR1: false,
+                      includeR2: false,
+                      includeR4: false,
+                      includeR5: false,
+                      includeR6: false,
+                      includeR3Cnas: false,
+                      includeR3CnasDetail: false,
+                      includeR3CosGlobal: false,
+                      includeR3Cos: false,
+                      includeRIrg: false,
+                    })
+                  }
+                >
+                  {t('tresor.reportsNone')}
+                </Button>
+              </div>
             </div>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button icon={Icons.selectAll}
-                variant="ghost"
-                disabled={busy}
-                onClick={() =>
-                  setReports({
-                    ...DEFAULT_TRESOR_REPORTS,
-                    includeR3CnasDetail: showCnasDetailReport()
-                      ? DEFAULT_TRESOR_REPORTS.includeR3CnasDetail
-                      : false,
-                  })
-                }
-              >
-                {t('tresor.reportsAll')}
-              </Button>
-              <Button icon={Icons.selectNone}
-                variant="ghost"
-                disabled={busy}
-                onClick={() =>
-                  setReports({
-                    includeR1: false,
-                    includeR2: false,
-                    includeR4: false,
-                    includeR5: false,
-                    includeR6: false,
-                    includeR3Cnas: false,
-                    includeR3CnasDetail: false,
-                    includeR3CosGlobal: false,
-                    includeR3Cos: false,
-                    includeRIrg: false,
-                  })
-                }
-              >
-                {t('tresor.reportsNone')}
-              </Button>
+            <p className="mb-2 text-[12px] text-ink-muted">{t('tresor.reportsHint')}</p>
+            <div className="grid gap-1.5 sm:grid-cols-2">
+              {REPORT_KEYS.map(({ key, labelKey }) => {
+                const isOn = !!reports[key];
+                return (
+                  <label
+                    key={key}
+                    className={`flex cursor-pointer items-center gap-2 rounded-sm border px-2.5 py-1.5 text-[13px] transition-colors ${
+                      isOn
+                        ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-navy'
+                        : 'border-desk bg-desk-raised text-ink hover:bg-[var(--control-hover)]'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+                      checked={isOn}
+                      onChange={(e) =>
+                        setReports((prev) => ({ ...prev, [key]: e.target.checked }))
+                      }
+                    />
+                    <span className="truncate">{t(labelKey)}</span>
+                  </label>
+                );
+              })}
             </div>
           </div>
 
-          <div className="mt-3 border-t border-desk pt-3">
-            <h3 className="mb-2 font-semibold text-ink">{t('tresor.group7Title')}</h3>
+          <div className="mt-4 border-t border-desk pt-3">
+            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-[13px] font-semibold text-navy">{t('tresor.group7Title')}</h3>
+              <div className="flex flex-wrap items-center gap-1.5">
+                <Button
+                  icon={Icons.selectAll}
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    setIncludeCnas14100(true);
+                    setIncludeCnas25Sanad(true);
+                    setIncludeCnas25Bayan(true);
+                    setIncludeHawalaTable(true);
+                  }}
+                >
+                  {t('tresor.group7All')}
+                </Button>
+                <Button
+                  icon={Icons.selectNone}
+                  variant="ghost"
+                  disabled={busy}
+                  onClick={() => {
+                    setIncludeCnas14100(false);
+                    setIncludeCnas25Sanad(false);
+                    setIncludeCnas25Bayan(false);
+                    setIncludeHawalaTable(false);
+                  }}
+                >
+                  {t('tresor.group7None')}
+                </Button>
+              </div>
+            </div>
             <Checkbox
               checked={includeCnas14100}
               onChange={(e) => setIncludeCnas14100(e.target.checked)}
@@ -832,32 +849,6 @@ export function TresorDossierPage() {
               label={t('tresor.hawalaTable')}
             />
             <p className="mt-1 text-[13px] text-ink-muted">{t('tresor.hawalaTableHint')}</p>
-            <div className="mt-2 flex flex-wrap gap-2">
-              <Button icon={Icons.selectAll}
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  setIncludeCnas14100(true);
-                  setIncludeCnas25Sanad(true);
-                  setIncludeCnas25Bayan(true);
-                  setIncludeHawalaTable(true);
-                }}
-              >
-                {t('tresor.group7All')}
-              </Button>
-              <Button icon={Icons.selectNone}
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  setIncludeCnas14100(false);
-                  setIncludeCnas25Sanad(false);
-                  setIncludeCnas25Bayan(false);
-                  setIncludeHawalaTable(false);
-                }}
-              >
-                {t('tresor.group7None')}
-              </Button>
-            </div>
           </div>
         </section>
       </div>
