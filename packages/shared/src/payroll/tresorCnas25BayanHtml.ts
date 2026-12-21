@@ -47,6 +47,9 @@ const L = {
     hawalaCol: 'رقم الحوالة',
     accountCol: 'حساب الدفع',
     amountCol: 'المبلغ',
+    beneficiaryCol: 'المستفيد',
+    beneficiaryVal: 'هيئة ضمان اجتماعي',
+    subNotePrefix: 'اشتراك ضمان اجتماعي لشهر',
     total: 'المجموع',
     stopAt: 'أُوقف هذا البيان على مبلغ',
     ordonnateurSign: 'الآمر بالصرف',
@@ -69,6 +72,9 @@ const L = {
     hawalaCol: 'N° mandat',
     accountCol: 'Compte de paiement',
     amountCol: 'Montant',
+    beneficiaryCol: 'Bénéficiaire',
+    beneficiaryVal: 'Organisme de sécurité sociale',
+    subNotePrefix: 'Cotisation sécurité sociale du mois',
     total: 'Total',
     stopAt: 'Arrêté le présent état à',
     ordonnateurSign: 'Ordonnateur',
@@ -232,13 +238,23 @@ export function buildTresorCnas25BayanHtml(
 
   const comptRows = tresorIdentityBodyHtml(m, locale, esc);
 
+  const monthLabel = `${fr ? payrollMonthNameFr(doc.month) : payrollMonthNameAr(doc.month)} ${doc.year}`;
+  const subNote = `${t.subNotePrefix} ${monthLabel}`;
+
+  const n = Math.max(1, doc.lines.length);
   const rows = doc.lines
-    .map((r) => {
+    .map((r, i) => {
       const acc = fr ? r.label_fr : r.label_ar;
       return `<tr>
         <td class="c">${esc(r.hawalaNo)}</td>
         <td>${esc(acc)}</td>
-        <td class="num">${esc(fmtDa(r.patronal))}</td>
+        <td class="num">${esc(fmtDa(r.patronal))}</td>${
+          i === 0
+            ? `
+        <td class="c" rowspan="${n}">${esc(t.beneficiaryVal)}</td>
+        <td class="c" rowspan="${n}">${esc(subNote)}</td>`
+            : ''
+        }
       </tr>`;
     })
     .join('\n');
@@ -271,6 +287,8 @@ export function buildTresorCnas25BayanHtml(
           <th>${esc(t.hawalaCol)}</th>
           <th>${esc(t.accountCol)}</th>
           <th>${esc(t.amountCol)}</th>
+          <th>${esc(t.beneficiaryCol)}</th>
+          <th></th>
         </tr>
       </thead>
       <tbody>
@@ -278,6 +296,7 @@ export function buildTresorCnas25BayanHtml(
         <tr class="tot">
           <td colspan="2">${esc(t.total)}</td>
           <td class="num">${esc(fmtDa(doc.totalPatronal))}</td>
+          <td colspan="2"></td>
         </tr>
       </tbody>
     </table>
@@ -287,14 +306,6 @@ export function buildTresorCnas25BayanHtml(
   </div>
   <div class="signs">
     <div class="stamp" aria-hidden="true"></div>
-    <div>
-      <div class="lab">${esc(t.accountantSign)} :</div>
-      <div class="line"></div>
-    </div>
-    <div>
-      <div class="lab">${esc(recap.fiscalYear)} ${esc(String(doc.year))}</div>
-      <div class="line"></div>
-    </div>
   </div>
 </section>
 </body>

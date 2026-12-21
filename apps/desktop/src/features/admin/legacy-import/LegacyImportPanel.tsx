@@ -23,7 +23,7 @@ import {
   type RepairableEmployeeRow,
 } from '@paie/shared';
 import { Button, ConfirmDialog, Select, TextField, Icons } from '../../../components/ui';
-import { desktopBootstrap } from '../../../config/env';
+import { isBddImportAllowed } from '../../../config/env';
 import { encodeFieldValue } from '../../../crypto/fieldCrypto';
 import { execSql, queryAll } from '../../../db/client';
 
@@ -98,7 +98,7 @@ async function buildResolvers() {
 
 export function LegacyImportPanel() {
   const { t } = useTranslation();
-  const allowBddImport = desktopBootstrap.allowBddImport;
+  const allowBddImport = isBddImportAllowed();
   const [source, setSource] = useState<ImportSource>('paradox');
   const [server, setServer] = useState('localhost');
   const [database, setDatabase] = useState('personnel');

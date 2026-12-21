@@ -7,6 +7,7 @@ import {
   shouldQueueOutbox,
   type DeployMode,
 } from '@paie/shared';
+import { getDevOptionOverride } from './devOptions';
 
 /**
  * Bootstrap config from Vite env (`apps/desktop/.env` / `.env.production`).
@@ -102,6 +103,8 @@ export const desktopBootstrap = loadDesktopBootstrapConfig();
  * Visible in Vite DEV, when `VITE_OJOR_SHOW_ADVANCED_TOOLS=true`, or for hidden super username.
  */
 export function showAdvancedAdminTools(username?: string | null): boolean {
+  const override = getDevOptionOverride('showAdvancedTools');
+  if (override !== undefined) return override;
   if (import.meta.env.DEV) return true;
   if (desktopBootstrap.showAdvancedTools) return true;
   return isHiddenSuperUsername(username);
@@ -112,6 +115,8 @@ export function showAdvancedAdminTools(username?: string | null): boolean {
  * Hidden by default; enable with `VITE_OJOR_SHOW_REGULATORY_PAGES=true`.
  */
 export function showRegulatoryPayrollPages(): boolean {
+  const override = getDevOptionOverride('showRegulatoryPages');
+  if (override !== undefined) return override;
   return desktopBootstrap.showRegulatoryPages;
 }
 
@@ -120,7 +125,18 @@ export function showRegulatoryPayrollPages(): boolean {
  * Hidden by default; enable with `VITE_OJOR_SHOW_CNAS_DETAIL=true`.
  */
 export function showCnasDetailReport(): boolean {
+  const override = getDevOptionOverride('showCnasDetailReport');
+  if (override !== undefined) return override;
   return desktopBootstrap.showCnasDetailReport;
+}
+
+/**
+ * Paradox + SQL Server BDD import gate.
+ */
+export function isBddImportAllowed(): boolean {
+  const override = getDevOptionOverride('allowBddImport');
+  if (override !== undefined) return override;
+  return desktopBootstrap.allowBddImport;
 }
 
 /** Hidden / super login (`ojor_super` or `VITE_OJOR_HIDDEN_ADMIN_USERNAME`) — local-only control plane. */

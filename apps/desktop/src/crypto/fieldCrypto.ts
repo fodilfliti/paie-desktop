@@ -56,6 +56,23 @@ export async function encodeFieldValue(plain: string | number): Promise<string> 
 }
 
 /**
+ * Encode a text field, but keep the stored value when the plain text is unchanged:
+ * re-encrypting yields a new ciphertext, which would look like an edit (pending pay change, sync churn).
+ */
+export async function encodeFieldValueIfChanged(
+  plain: string | null | undefined,
+  existingEnc: string | null | undefined,
+): Promise<string | null> {
+  const text = (plain ?? '').trim();
+  if (!text) return null;
+  if (existingEnc) {
+    const old = await toPlainFieldValue(existingEnc);
+    if ((old ?? '').trim() === text) return existingEnc;
+  }
+  return encodeFieldValue(text);
+}
+
+/**
  * Encode a known-plain value into the target local mode (used by migrator / pull normalize).
  */
 export async function encodePlainForLocalMode(

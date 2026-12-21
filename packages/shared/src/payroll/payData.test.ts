@@ -32,6 +32,16 @@ describe('diffPayFields', () => {
     assert.equal(diffPayFields({ echelon: '5' }, { echelon: 5 }).length, 0);
   });
 
+  it('ignores re-spelling of the same value (Paradox codes vs form values)', () => {
+    assert.equal(diffPayFields({ marital_status: 'M' }, { marital_status: 'متزوج' }).length, 0);
+    assert.equal(diffPayFields({ marital_status: 'C' }, { marital_status: 'أعزب' }).length, 0);
+    assert.equal(diffPayFields({ employment_type: 'Titulaire' }, { employment_type: 'titulaire' }).length, 0);
+    assert.equal(diffPayFields({ employment_type: 'مرسم' }, { employment_type: 'titulaire' }).length, 0);
+    assert.equal(diffPayFields({ filiere_code: 'Technique' }, { filiere_code: 'technique' }).length, 0);
+    assert.equal(diffPayFields({ marital_status: 'M' }, { marital_status: 'مطلق' }).length, 1);
+    assert.equal(diffPayFields({ employment_type: 'titulaire' }, { employment_type: 'contractuel' }).length, 1);
+  });
+
   it('readPayFields fills missing fields with null', () => {
     const v = readPayFields({ category_no: 3 });
     assert.equal(v.category_no, 3);

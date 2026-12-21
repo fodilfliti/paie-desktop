@@ -26,8 +26,10 @@ import { AdminBackupPage } from './features/admin/AdminBackupPage';
 import { AutoBackupHost } from './features/admin/AutoBackupHost';
 import { AdminOrgPage } from './features/admin/AdminOrgPage';
 import { AccessGateHost } from './features/access';
+import { useDevOptions } from './config/devOptions';
 
 function Router() {
+  useDevOptions();
   const { user, locked, nav, go, canAccess } = useAuth();
 
   useEffect(() => {

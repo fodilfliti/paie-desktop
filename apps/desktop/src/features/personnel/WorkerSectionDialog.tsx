@@ -17,7 +17,7 @@ import {
   TextField,
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
-import { encodeFieldValue, toPlainFieldValue } from '../../crypto/fieldCrypto';
+import { encodeFieldValueIfChanged, toPlainFieldValue } from '../../crypto/fieldCrypto';
 import { normalizeEmpType, pickArFr } from '../../lib/labels';
 import { scheduleAfterMutation } from '../sync';
 import type { AttendanceDialogWorker } from './WorkerAttendanceDialog';
@@ -360,7 +360,7 @@ export function WorkerSectionDialog({
         await updateEmployee(['phone', 'address'], [row.phone, row.address]);
       } else if (section === 'payment') {
         const accountTrim = bankAccount.trim();
-        const enc = accountTrim ? await encodeFieldValue(accountTrim) : null;
+        const enc = await encodeFieldValueIfChanged(accountTrim, row.bank_account_enc);
         await updateEmployee(
           ['bank_id', 'payment_method_id', 'bank_account_enc'],
           [row.bank_id, row.payment_method_id, enc],

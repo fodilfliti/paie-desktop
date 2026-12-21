@@ -208,7 +208,7 @@ tr.tot td { font-weight: 700; }
 .words { margin-top: 8mm; font-size: 16pt; font-weight: 700; }
 .signs {
   display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
+  grid-template-columns: 1fr;
   gap: 8mm;
   margin-top: auto;
   padding-top: 12mm;
@@ -293,7 +293,7 @@ export function buildTresorCnas14100Html(
       <tbody>
         <tr>
           <td class="c">${esc(line?.imputation ?? '')}</td>
-          <td>${esc(beneficiary)}</td>
+          <td class="c">${esc(beneficiary)}</td>
           <td class="c acc">${esc(line?.beneficiaryAccount ?? '')}</td>
           <td class="num">${esc(fmtDa(amount))}</td>
           <td>${esc(note)}</td>
@@ -309,14 +309,6 @@ export function buildTresorCnas14100Html(
   </div>
   <div class="signs">
     <div class="stamp" aria-hidden="true"></div>
-    <div>
-      <div class="lab">${esc(t.accountantSign)} :</div>
-      <div class="line"></div>
-    </div>
-    <div>
-      <div class="lab">${esc(t.payDate)} :</div>
-      <div class="line"></div>
-    </div>
   </div>
 </section>
 </body>

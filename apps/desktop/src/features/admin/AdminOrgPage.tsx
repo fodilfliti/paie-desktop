@@ -229,6 +229,9 @@ export function AdminOrgPage() {
       for (const field of TRESOR_FIELDS) {
         await upsertSetting(field.key, tresorDraft[field.key] ?? '');
       }
+      for (const field of LOLF_FIELDS) {
+        await upsertSetting(field.key, tresorDraft[field.key] ?? '');
+      }
       setLoadedOrg({ ...orgDraft });
       setLoadedTresor({ ...tresorDraft });
       setMsg(t('admin.saved'));

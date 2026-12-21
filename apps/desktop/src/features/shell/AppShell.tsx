@@ -14,7 +14,9 @@ import { Button, Dialog, Icons } from '../../components/ui';
 import { useAuth, type AppPage } from '../auth/types';
 import { PAYROLL_REPORTS } from '../payroll/payrollReports';
 import { RENDEMENT_REPORTS } from '../payroll/rendementReports';
-import { showInNav, SHOW_HELP_MENU } from '../../config/navVisibility';
+import { isHelpMenuVisible, showInNav } from '../../config/navVisibility';
+import { useDevOptions } from '../../config/devOptions';
+import { DevOptionsDialog } from './DevOptionsDialog';
 
 function reportMenuItem(
   id: string,
@@ -34,6 +36,8 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { openPayrollReport, openRendementReport, openPersonnelReport, personnelReports } =
     usePayrollReport();
   const [aboutOpen, setAboutOpen] = useState(false);
+  const [devOptionsOpen, setDevOptionsOpen] = useState(false);
+  useDevOptions();
   const [deployMode, setDeployMode] = useState<DeployMode>(desktopBootstrap.deployMode);
   const [lastSyncHint, setLastSyncHint] = useState('');
   const [conflictUnread, setConflictUnread] = useState(0);
@@ -660,7 +664,7 @@ export function AppShell({ children }: { children: ReactNode }) {
           } satisfies MenuGroup,
         ]
       : []),
-    ...(SHOW_HELP_MENU
+    ...(isHelpMenuVisible()
       ? [
           {
             id: 'help',
@@ -675,6 +679,17 @@ export function AppShell({ children }: { children: ReactNode }) {
               },
             ],
           },
+        ]
+      : []),
+    ...(import.meta.env.DEV || isHiddenSuper || isAdmin
+      ? [
+          {
+            id: 'dev-options',
+            label: lang === 'fr' ? 'Options Dev' : 'خيارات المطور',
+            icon: Icons.test,
+            items: [],
+            onClick: () => setDevOptionsOpen(true),
+          } satisfies MenuGroup,
         ]
       : []),
   ];
@@ -788,6 +803,10 @@ export function AppShell({ children }: { children: ReactNode }) {
           </div>
         </div>
       </Dialog>
+      <DevOptionsDialog
+        open={devOptionsOpen}
+        onClose={() => setDevOptionsOpen(false)}
+      />
     </div>
   );
 }

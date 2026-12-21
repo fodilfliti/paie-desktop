@@ -42,6 +42,10 @@ interface RawPending {
   diffs: PayFieldDiff[];
 }
 
+function normalizeAccount(v: string | null | undefined): string {
+  return (v ?? '').replace(/\s+/g, '');
+}
+
 async function loadRawPending(onlyIds?: readonly string[]): Promise<RawPending[]> {
   const [live, snaps, names] = await Promise.all([
     queryAll<PlainRow>(
@@ -63,7 +67,17 @@ async function loadRawPending(onlyIds?: readonly string[]): Promise<RawPending[]
     if (only && !only.has(id)) continue;
     const snap = snapBy.get(id);
     if (!snap) continue; // no snapshot yet → payroll uses live data, nothing pending
-    const diffs = diffPayFields(snap, l);
+    let diffs = diffPayFields(snap, l);
+    if (diffs.some((d) => d.key === 'bank_account_enc')) {
+      // Ciphertext differs on every encryption — compare the decrypted account number instead.
+      const [before, after] = await Promise.all([
+        toPlainFieldValue(snap.bank_account_enc as string | null),
+        toPlainFieldValue(l.bank_account_enc as string | null),
+      ]);
+      if (normalizeAccount(before) === normalizeAccount(after)) {
+        diffs = diffs.filter((d) => d.key !== 'bank_account_enc');
+      }
+    }
     if (diffs.length === 0) continue;
     const n = nameBy.get(id);
     out.push({

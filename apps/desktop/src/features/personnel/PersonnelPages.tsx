@@ -58,7 +58,7 @@ import {
   paymentChannelOf,
   type CategoryScaleRow,
 } from '@paie/shared';
-import { encodeFieldValue, toPlainFieldValue } from '../../crypto/fieldCrypto';
+import { encodeFieldValueIfChanged, toPlainFieldValue } from '../../crypto/fieldCrypto';
 import { usePayrollReport } from '../payroll/PayrollReportProvider';
 import {
   confirmPayChanges,
@@ -1214,7 +1214,7 @@ function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | nu
       (!!worker.spouse_unemployed ||
         deps.some((d) => d.relation_type === 'spouse' && d.is_unemployed));
     const accountTrim = bankAccount.trim();
-    const bankAccountEnc = accountTrim ? await encodeFieldValue(accountTrim) : null;
+    const bankAccountEnc = await encodeFieldValueIfChanged(accountTrim, worker.bank_account_enc);
     const now = new Date().toISOString();
     await runSql(
       `UPDATE employees SET matricule=?, last_name_ar=?, first_name_ar=?, last_name_fr=?,

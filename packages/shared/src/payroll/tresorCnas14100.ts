@@ -47,10 +47,10 @@ export function buildTresorCnas14100Document(opts: {
   const account = meta.cnas_beneficiary_account || '4418100000';
   const monthAr = payrollSubjectAr('', opts.month, opts.year).trim();
   const monthFr = payrollSubjectFr('', opts.month, opts.year).trim();
-  const subject_ar = `دفع مستحقات هيئة الضمان الاجتماعي مرتب شهر ${monthAr} سلك متواصل للعمال المرسمين و المتعاقدين`;
+  const subject_ar = `دفع مستحقات هيئة الضمان الاجتماعي مرتب شهر ${monthAr}`;
   const subject_fr = `Paiement cotisations sécurité sociale — salaires ${monthFr} (titulaires et contractuels)`;
   const note_ar = payrollSubjectAr(
-    'دفع المساهمة للضمان الاجتماعي مرتب لشهر ',
+    'دفع المساهمة للضمان الاجتماعي مرتب شهر ',
     opts.month,
     opts.year,
   );

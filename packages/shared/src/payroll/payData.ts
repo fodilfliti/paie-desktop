@@ -6,6 +6,8 @@
  * "pending" while live differs from the snapshot.
  */
 
+import { normalizeMaritalStatus } from './engine';
+
 export const PAYROLL_SNAPSHOT_TABLE = 'employee_payroll_snapshot';
 export const PAYROLL_CHANGE_LOG_TABLE = 'payroll_change_log';
 
@@ -73,6 +75,15 @@ export function readPayFields(row: Partial<Record<string, unknown>> | null | und
   return out;
 }
 
+function normalizeEmploymentTypeForCompare(raw: string): string {
+  const s = raw.toLowerCase();
+  if (s.includes('contrat') || s.includes('متعاق')) return 'contractuel';
+  if (s.includes('titul') || s.includes('employ') || s.includes('مرسم') || s === '1') {
+    return 'titulaire';
+  }
+  return s;
+}
+
 function normalizeForCompare(def: PayFieldDef, v: PayFieldValue | undefined): string {
   if (v === null || v === undefined || v === '') return def.nullAsZero ? '0' : '';
   if (typeof v === 'number') return String(v);
@@ -81,6 +92,16 @@ function normalizeForCompare(def: PayFieldDef, v: PayFieldValue | undefined): st
   if (def.kind === 'int' || def.kind === 'bool') {
     const n = Number(trimmed);
     if (Number.isFinite(n)) return String(n);
+  }
+  // Same meaning, different spelling (Paradox codes vs form values) must not count as an edit.
+  if (def.key === 'marital_status') {
+    return normalizeMaritalStatus(trimmed) ?? trimmed;
+  }
+  if (def.key === 'employment_type') {
+    return normalizeEmploymentTypeForCompare(trimmed);
+  }
+  if (def.key === 'filiere_code') {
+    return trimmed.toLowerCase();
   }
   return trimmed;
 }

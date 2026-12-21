@@ -1,6 +1,6 @@
 @import 'tailwindcss';
-@config '../../tailwind.config.js';
 @import './palette-legacy-navy.css';
+@config '../../tailwind.config.js';
 
 /*
   OjorDesk color schema — palette 4A «أزرق بنكي ناصع (Ultra-Crisp)»:
