@@ -1,4 +1,4 @@
-import type { ReactNode, MouseEvent } from 'react';
+import { useEffect, useRef, type ReactNode, type MouseEvent } from 'react';
 
 export interface DataGridColumn<T> {
   key: string;
@@ -31,6 +31,21 @@ export function DataGrid<T extends { id: string }>({
   rowNumbers?: boolean;
   rowNumberHeader?: ReactNode;
 }) {
+  const selectedRowRef = useRef<HTMLTableRowElement | null>(null);
+  const lastScrolledId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (!selectedId) {
+      lastScrolledId.current = null;
+      return;
+    }
+    if (lastScrolledId.current === selectedId) return;
+    if (selectedRowRef.current) {
+      lastScrolledId.current = selectedId;
+      selectedRowRef.current.scrollIntoView({ block: 'center', behavior: 'auto' });
+    }
+  }, [selectedId, rows.length]);
+
   function onCellClick(e: MouseEvent, col: DataGridColumn<T>, row: T) {
     if (col.stopRowClick) {
       e.stopPropagation();
@@ -75,6 +90,7 @@ export function DataGrid<T extends { id: string }>({
             return (
               <tr
                 key={row.id}
+                ref={selected ? selectedRowRef : undefined}
                 className={`desk-row border-b border-desk ${
                   onSelect ? 'cursor-pointer' : ''
                 } ${selected ? 'bg-row-selected' : 'hover:bg-row-hover'}`}

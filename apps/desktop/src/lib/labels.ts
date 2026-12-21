@@ -1,4 +1,5 @@
 /** Localized labels for stored codes (employment_type, filiere_code). */
+import { payrollMonthNameAr, payrollMonthNameFr } from '@paie/shared';
 
 export type EmpTypeCode = 'titulaire' | 'contractuel';
 export type FiliereCode = 'administratif' | 'technique' | 'contractuel';
@@ -48,4 +49,14 @@ export function pickArFr(
 ): string {
   if (lang === 'ar') return (ar || fr || '—').trim();
   return (fr || ar || '—').trim();
+}
+
+/** e.g. `01 - جانفي` (AR) or `01 - Janvier` (FR) for month dropdowns. */
+export function formatMonthOption(month: number, lang: string): string {
+  const num = String(month).padStart(2, '0');
+  if (lang.startsWith('fr')) {
+    const fr = payrollMonthNameFr(month);
+    return `${num} - ${fr.charAt(0).toUpperCase()}${fr.slice(1)}`;
+  }
+  return `${num} - ${payrollMonthNameAr(month)}`;
 }

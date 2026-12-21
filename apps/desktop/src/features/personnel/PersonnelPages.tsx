@@ -34,6 +34,16 @@ import {
   type AttendanceDialogMode,
   type AttendanceTabKind,
 } from './WorkerAttendanceDialog';
+import {
+  WorkerCareerDialog,
+  type CareerDialogMode,
+  type SidebarCareerSummary,
+} from './WorkerCareerDialog';
+import {
+  WORKER_SECTION_TITLE_KEYS,
+  WorkerSectionDialog,
+  type WorkerSectionKind,
+} from './WorkerSectionDialog';
 import { useCanEditPersonnel } from '../auth/personnelEditAccess';
 import { scheduleAfterMutation } from '../sync';
 import {
@@ -255,6 +265,10 @@ export function PersonnelListPage() {
     leaves: 0,
     sick: 0,
   });
+  const [currentCareer, setCurrentCareer] = useState<SidebarCareerSummary | null>(null);
+  const [careerPopup, setCareerPopup] = useState<CareerDialogMode | null>(null);
+  const [careerRev, setCareerRev] = useState(0);
+  const [sectionPopup, setSectionPopup] = useState<WorkerSectionKind | null>(null);
   const [archiveTarget, setArchiveTarget] = useState<WorkerRow | null>(null);
   const [archiveCareer, setArchiveCareer] = useState('démissioné');
   const [archiveSepDate, setArchiveSepDate] = useState('');
@@ -288,6 +302,31 @@ export function PersonnelListPage() {
       cancelled = true;
     };
   }, [selectedId, attendancePopup]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setCurrentCareer(null);
+      return;
+    }
+    let cancelled = false;
+    void (async () => {
+      const rows = await queryAll<SidebarCareerSummary>(
+        `SELECT c.id, c.grade_id, g.name_ar AS grade_name_ar, g.name_fr AS grade_name_fr,
+                c.category_no, c.echelon, c.section, c.base_index, c.echelon_index,
+                c.poste_superieur_index, c.effective_from, c.effective_to
+         FROM employee_career c
+         LEFT JOIN ref_grade g ON g.id = c.grade_id AND g.is_deleted=0
+         WHERE c.employee_id=? AND c.is_deleted=0
+         ORDER BY c.effective_from DESC, c.created_at DESC
+         LIMIT 1`,
+        [selectedId],
+      );
+      if (!cancelled) setCurrentCareer(rows[0] ?? null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedId, careerRev]);
 
   // Restore list selection when returning from detail / payroll
   useEffect(() => {
@@ -533,7 +572,10 @@ export function PersonnelListPage() {
                 cell: (r) => (
                   <Button icon={Icons.open}
                     variant="link"
-                    onClick={() => go({ page: 'personnel-detail', workerId: r.id })}
+                    onClick={() => {
+                      setSelectedId(r.id);
+                      go({ page: 'personnel', workerId: r.id });
+                    }}
                   >
                     {t('common.open')}
                   </Button>
@@ -608,6 +650,62 @@ export function PersonnelListPage() {
                       : t('personnel.paymentChannelNone')}
                   </dd>
                 </dl>
+                <div className="mt-3 border-t border-desk pt-2.5">
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <span className="font-semibold text-navy">{t('personnel.currentPost')}</span>
+                    {canEdit && (
+                      <div className="flex flex-wrap gap-1">
+                        <Button
+                          icon={Icons.add}
+                          variant="secondary"
+                          onClick={() => setCareerPopup('upgrade')}
+                        >
+                          {t('personnel.upgradePost')}
+                        </Button>
+                        {currentCareer && (
+                          <Button
+                            icon={Icons.edit}
+                            variant="ghost"
+                            onClick={() => setCareerPopup('edit')}
+                          >
+                            {t('personnel.editCurrentPost')}
+                          </Button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                  {currentCareer ? (
+                    <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
+                      <dt className="text-admin-500">{t('personnel.careerGrade')}</dt>
+                      <dd>{pickArFr(lang, currentCareer.grade_name_ar, currentCareer.grade_name_fr)}</dd>
+                      <dt className="text-admin-500">{t('personnel.careerCategory')}</dt>
+                      <dd className="font-mono">{currentCareer.category_no ?? '—'}</dd>
+                      <dt className="text-admin-500">{t('personnel.careerEchelon')}</dt>
+                      <dd className="font-mono">{currentCareer.echelon ?? '—'}</dd>
+                      <dt className="text-admin-500">{t('personnel.careerBaseIndex')}</dt>
+                      <dd className="font-mono">{currentCareer.base_index ?? '—'}</dd>
+                      <dt className="text-admin-500">{t('personnel.careerEchelonIndex')}</dt>
+                      <dd className="font-mono">{currentCareer.echelon_index ?? '—'}</dd>
+                      {currentCareer.poste_superieur_index != null &&
+                        currentCareer.poste_superieur_index > 0 && (
+                          <>
+                            <dt className="text-admin-500">{t('personnel.careerPsIndex')}</dt>
+                            <dd className="font-mono">{currentCareer.poste_superieur_index}</dd>
+                          </>
+                        )}
+                      <dt className="font-semibold text-navy">{t('personnel.careerTotalIndex')}</dt>
+                      <dd className="font-mono font-semibold text-navy">
+                        {(currentCareer.base_index ?? 0) +
+                          (currentCareer.echelon_index ?? 0) +
+                          (currentCareer.poste_superieur_index ?? 0)}
+                      </dd>
+                      <dt className="text-admin-500">{t('personnel.careerFrom')}</dt>
+                      <dd className="font-mono">{(currentCareer.effective_from || '').slice(0, 10)}</dd>
+                    </dl>
+                  ) : (
+                    <p className="text-admin-400">—</p>
+                  )}
+                </div>
                 <div className="mt-3 divide-y divide-desk border-y border-desk">
                   {(
                     [
@@ -656,6 +754,33 @@ export function PersonnelListPage() {
                 </div>
                 <div className="mt-2.5 border-t border-desk pt-2.5">
                   <div className="mb-1.5 text-[13px] font-medium text-admin-500">
+                    {t('personnel.editFile')}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        { id: 'names', icon: Icons.edit },
+                        { id: 'status', icon: Icons.list },
+                        { id: 'contact', icon: Icons.edit },
+                        { id: 'payment', icon: Icons.edit },
+                        { id: 'family', icon: Icons.workers },
+                        { id: 'dates', icon: Icons.edit },
+                        { id: 'admin', icon: Icons.list },
+                      ] as const
+                    ).map((sec) => (
+                      <Button
+                        key={sec.id}
+                        icon={sec.icon}
+                        variant="secondary"
+                        onClick={() => setSectionPopup(sec.id)}
+                      >
+                        {t(WORKER_SECTION_TITLE_KEYS[sec.id])}
+                      </Button>
+                    ))}
+                  </div>
+                </div>
+                <div className="mt-2.5 border-t border-desk pt-2.5">
+                  <div className="mb-1.5 text-[13px] font-medium text-admin-500">
                     {t('personnel.printMenu')}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
@@ -687,6 +812,23 @@ export function PersonnelListPage() {
         worker={selected}
         canEdit={canEdit}
         onClose={() => setAttendancePopup(null)}
+      />
+      <WorkerCareerDialog
+        open={careerPopup !== null}
+        mode={careerPopup ?? 'upgrade'}
+        worker={selected}
+        current={currentCareer}
+        canEdit={canEdit}
+        onClose={() => setCareerPopup(null)}
+        onSaved={() => setCareerRev((n) => n + 1)}
+      />
+      <WorkerSectionDialog
+        open={sectionPopup !== null}
+        section={sectionPopup ?? 'names'}
+        worker={selected}
+        canEdit={canEdit}
+        onClose={() => setSectionPopup(null)}
+        onSaved={() => void reload()}
       />
       <Dialog
         open={createOpen}
@@ -810,7 +952,10 @@ export function PersonnelDetailPage() {
   );  const id = nav.workerId;
   const [tab, setTab] = useState<
     'identity' | 'career' | 'dependents' | 'absences' | 'leaves' | 'sick'
-  >('identity');
+  >(nav.workerTab ?? 'identity');
+  useEffect(() => {
+    if (nav.workerTab) setTab(nav.workerTab);
+  }, [nav.workerTab]);
   const [worker, setWorker] = useState<WorkerRow | null>(null);
   const [career, setCareer] = useState<CareerRow[]>([]);
   const [deps, setDeps] = useState<DepRow[]>([]);

@@ -1,5 +1,6 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatMonthOption } from '../../lib/labels';
 import {
   Button,
   Checkbox,
@@ -120,7 +121,7 @@ type SlipListAdjDraft = {
 };
 
 export function PayrollPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { flash } = useFlash();
   const { openPayrollReport, setPayrollPagePrefill } = usePayrollReport();
   const { go, hasRole, nav, user } = useAuth();
@@ -356,7 +357,10 @@ export function PayrollPage() {
   const focusedSlip = focusWorkerId
     ? slips.find((s) => s.employee_id === focusWorkerId) ?? null
     : null;
-  const selectedSlipId = focusedSlip?.id ?? null;
+  const lastWorkerId = typeof nav.workerId === 'string' && nav.workerId ? nav.workerId : null;
+  const selectedSlipId =
+    focusedSlip?.id ??
+    (lastWorkerId ? (slips.find((s) => s.employee_id === lastWorkerId)?.id ?? null) : null);
 
   function openSlip(s: SlipRow) {
     go({
@@ -855,7 +859,7 @@ export function PayrollPage() {
             ))}
           </ToolbarSelect>
           <ToolbarSelect
-            className="!w-28"
+            className="!w-44"
             value={String(viewMonth)}
             onChange={(e) => onMonthChange(Number(e.target.value))}
             aria-label={t('common.month')}
@@ -864,7 +868,7 @@ export function PayrollPage() {
               const r = runs.find((x) => x.year === viewYear && x.month === m);
               return (
                 <option key={m} value={m}>
-                  {String(m).padStart(2, '0')}
+                  {formatMonthOption(m, i18n.language)}
                   {r ? ` · ${payrollStatusLabel(r.status, t)}` : ''}
                 </option>
               );
@@ -2020,7 +2024,7 @@ export function PayslipDetailPage() {
               const has = workerMonths.some((w) => w.year === viewYear && w.month === m);
               return (
                 <option key={m} value={m}>
-                  {String(m).padStart(2, '0')}
+                  {formatMonthOption(m, i18n.language)}
                   {has ? ' ●' : ''}
                 </option>
               );

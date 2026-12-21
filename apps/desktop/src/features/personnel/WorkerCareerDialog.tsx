@@ -1,0 +1,378 @@
+import { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
+import { echelonPointsFromScale, type CategoryScaleRow } from '@paie/shared';
+import { Button, Dialog, Icons, Select, TextField } from '../../components/ui';
+import { queryAll, runSql } from '../../db/client';
+import { pickArFr } from '../../lib/labels';
+import { scheduleAfterMutation } from '../sync';
+import type { AttendanceDialogWorker } from './WorkerAttendanceDialog';
+
+export type CareerDialogMode = 'upgrade' | 'edit';
+
+export interface SidebarCareerSummary {
+  id: string;
+  grade_id: string | null;
+  grade_name_ar: string | null;
+  grade_name_fr: string | null;
+  category_no: number | null;
+  echelon: number | null;
+  section: string | null;
+  base_index: number | null;
+  echelon_index: number | null;
+  poste_superieur_index: number | null;
+  effective_from: string;
+  effective_to: string | null;
+}
+
+interface CategoryScaleUi extends CategoryScaleRow {
+  category_no: number;
+  base_index: number;
+}
+
+interface GradeRef {
+  id: string;
+  name_ar: string;
+  name_fr: string | null;
+}
+
+interface PosteRef {
+  id: string;
+  name_ar: string;
+  name_fr: string | null;
+  points: number;
+  scale_code: string;
+}
+
+interface CareerDraft {
+  grade_id: string | null;
+  category_no: number;
+  echelon: number;
+  section: string;
+  base_index: number | null;
+  echelon_index: number | null;
+  poste_superieur_index: number | null;
+  effective_from: string;
+  effective_to: string;
+}
+
+export function WorkerCareerDialog({
+  open,
+  mode,
+  worker,
+  current,
+  canEdit,
+  onClose,
+  onSaved,
+}: {
+  open: boolean;
+  mode: CareerDialogMode;
+  worker: AttendanceDialogWorker | null;
+  current: SidebarCareerSummary | null;
+  canEdit: boolean;
+  onClose: () => void;
+  onSaved: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const lang = i18n.language;
+  const [categories, setCategories] = useState<CategoryScaleUi[]>([]);
+  const [grades, setGrades] = useState<GradeRef[]>([]);
+  const [postes, setPostes] = useState<PosteRef[]>([]);
+  const [draft, setDraft] = useState<CareerDraft>({
+    grade_id: null,
+    category_no: 1,
+    echelon: 1,
+    section: '',
+    base_index: null,
+    echelon_index: null,
+    poste_superieur_index: null,
+    effective_from: new Date().toISOString().slice(0, 10),
+    effective_to: '',
+  });
+  const [error, setError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    let cancelled = false;
+    void (async () => {
+      const [cats, grds, psts] = await Promise.all([
+        queryAll<CategoryScaleUi>(
+          `SELECT category_no, base_index, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12
+           FROM ref_category_scale WHERE is_deleted=0 ORDER BY category_no`,
+        ),
+        queryAll<GradeRef>(
+          `SELECT id, name_ar, name_fr FROM ref_grade WHERE is_deleted=0 ORDER BY name_ar`,
+        ),
+        queryAll<PosteRef>(
+          `SELECT id, name_ar, name_fr, points, scale_code
+           FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY points DESC, name_ar`,
+        ),
+      ]);
+      if (cancelled) return;
+      setCategories(cats);
+      setGrades(grds);
+      setPostes(psts);
+
+      const today = new Date().toISOString().slice(0, 10);
+      if (mode === 'edit' && current) {
+        setDraft({
+          grade_id: current.grade_id,
+          category_no: current.category_no ?? 1,
+          echelon: current.echelon ?? 1,
+          section: current.section ?? '',
+          base_index: current.base_index,
+          echelon_index: current.echelon_index,
+          poste_superieur_index: current.poste_superieur_index,
+          effective_from: (current.effective_from || today).slice(0, 10),
+          effective_to: (current.effective_to || '').slice(0, 10),
+        });
+      } else {
+        const catNo = current?.category_no ?? 1;
+        const echelon = current?.echelon ?? 0;
+        const scale = cats.find((c) => c.category_no === catNo) ?? null;
+        setDraft({
+          grade_id: current?.grade_id ?? null,
+          category_no: catNo,
+          echelon,
+          section: current?.section ?? '',
+          base_index: current?.base_index ?? scale?.base_index ?? null,
+          echelon_index: current?.echelon_index ?? echelonPointsFromScale(scale, echelon),
+          poste_superieur_index: current?.poste_superieur_index ?? null,
+          effective_from: today,
+          effective_to: '',
+        });
+      }
+      setError(null);
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [open, mode, current, worker?.id]);
+
+  function onCategoryChange(catNo: number) {
+    const scale = categories.find((c) => c.category_no === catNo) ?? null;
+    setDraft((prev) => ({
+      ...prev,
+      category_no: catNo,
+      base_index: scale?.base_index ?? null,
+      echelon_index: echelonPointsFromScale(scale, prev.echelon),
+    }));
+  }
+
+  function onEchelonChange(echelon: number) {
+    const scale = categories.find((c) => c.category_no === draft.category_no) ?? null;
+    setDraft((prev) => ({
+      ...prev,
+      echelon,
+      echelon_index: echelonPointsFromScale(scale, echelon),
+    }));
+  }
+
+  function posteSelectValue(): string {
+    const pts = draft.poste_superieur_index;
+    if (pts == null || pts === 0) return '';
+    const candidates = postes.filter((p) => p.points === pts);
+    if (!candidates.length) return `__pts:${pts}`;
+    return candidates[0]!.id;
+  }
+
+  async function save() {
+    if (!canEdit || !worker?.id || saving) return;
+    if (!draft.category_no || !draft.echelon || !draft.effective_from) {
+      setError(t('personnel.validationCareer'));
+      return;
+    }
+    if (draft.echelon < 1 || draft.echelon > 12) {
+      setError(t('personnel.validationCareer'));
+      return;
+    }
+    if (draft.effective_to && draft.effective_to < draft.effective_from) {
+      setError(t('personnel.validationCareerDates'));
+      return;
+    }
+    setSaving(true);
+    try {
+      const now = new Date().toISOString();
+      if (mode === 'edit' && current) {
+        await runSql(
+          `UPDATE employee_career SET grade_id=?, category_no=?, echelon=?, section=?, base_index=?, echelon_index=?,
+            poste_superieur_index=?, effective_from=?, effective_to=?, updated_at=?, is_synced=0 WHERE id=?`,
+          [
+            draft.grade_id,
+            draft.category_no,
+            draft.echelon,
+            draft.section || null,
+            draft.base_index,
+            draft.echelon_index,
+            draft.poste_superieur_index,
+            draft.effective_from,
+            draft.effective_to || null,
+            now,
+            current.id,
+          ],
+        );
+        scheduleAfterMutation('employee_career', current.id);
+      } else {
+        if (current) {
+          await runSql(
+            `UPDATE employee_career SET effective_to=?, updated_at=?, is_synced=0 WHERE id=?`,
+            [draft.effective_from, now, current.id],
+          );
+          scheduleAfterMutation('employee_career', current.id);
+        }
+        const newId = crypto.randomUUID();
+        await runSql(
+          `INSERT INTO employee_career (
+            id, employee_id, grade_id, category_no, echelon, section, base_index, echelon_index,
+            poste_superieur_index, effective_from, effective_to, created_at, updated_at, is_deleted, is_synced
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+          [
+            newId,
+            worker.id,
+            draft.grade_id,
+            draft.category_no,
+            draft.echelon,
+            draft.section || null,
+            draft.base_index,
+            draft.echelon_index,
+            draft.poste_superieur_index,
+            draft.effective_from,
+            draft.effective_to || null,
+            now,
+            now,
+          ],
+        );
+        scheduleAfterMutation('employee_career', newId);
+      }
+      onSaved();
+      onClose();
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const workerName = worker
+    ? `${worker.last_name_ar ?? ''} ${worker.first_name_ar ?? ''} (${worker.matricule ?? ''})`.trim()
+    : '';
+  const titlePrefix =
+    mode === 'edit' ? t('personnel.editCurrentPost') : t('personnel.upgradePost');
+
+  return (
+    <Dialog
+      open={open && !!worker}
+      wide
+      title={`${titlePrefix} — ${workerName}`}
+      onClose={onClose}
+      footer={
+        <>
+          <Button icon={Icons.cancel} variant="secondary" onClick={onClose}>
+            {t('common.cancel')}
+          </Button>
+          {canEdit && (
+            <Button icon={Icons.save} variant="primary" disabled={saving} onClick={() => void save()}>
+              {mode === 'edit' ? t('common.edit') : t('common.save')}
+            </Button>
+          )}
+        </>
+      }
+    >
+      <div className="space-y-2">
+        {error && (
+          <div className="rounded-sm border border-red-300 bg-red-50 px-2.5 py-1.5 text-xs text-red-700">
+            {error}
+          </div>
+        )}
+        <div className="grid gap-1.5 sm:grid-cols-3">
+          <Select
+            label={t('personnel.careerGrade')}
+            className="sm:col-span-2"
+            disabled={!canEdit}
+            value={draft.grade_id ?? ''}
+            onChange={(e) => setDraft({ ...draft, grade_id: e.target.value || null })}
+          >
+            <option value="">—</option>
+            {grades.map((g) => (
+              <option key={g.id} value={g.id}>
+                {pickArFr(lang, g.name_ar, g.name_fr)}
+              </option>
+            ))}
+          </Select>
+          <Select
+            label={t('personnel.careerCategory')}
+            disabled={!canEdit}
+            value={String(draft.category_no)}
+            onChange={(e) => onCategoryChange(Number(e.target.value) || 1)}
+          >
+            {categories.map((c) => (
+              <option key={c.category_no} value={c.category_no}>
+                {c.category_no} ({c.base_index})
+              </option>
+            ))}
+          </Select>
+          <Select
+            label={t('personnel.careerEchelon')}
+            disabled={!canEdit}
+            value={String(draft.echelon)}
+            onChange={(e) => onEchelonChange(Number(e.target.value) || 1)}
+          >
+            {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </Select>
+          <TextField
+            label={t('personnel.careerBaseIndex')}
+            type="number"
+            disabled={!canEdit}
+            value={String(draft.base_index ?? '')}
+            onChange={(e) =>
+              setDraft({ ...draft, base_index: e.target.value ? Number(e.target.value) : null })
+            }
+          />
+          <TextField
+            label={t('personnel.careerEchelonIndex')}
+            type="number"
+            disabled={!canEdit}
+            value={String(draft.echelon_index ?? '')}
+            onChange={(e) =>
+              setDraft({ ...draft, echelon_index: e.target.value ? Number(e.target.value) : null })
+            }
+          />
+          <Select
+            label={t('personnel.careerPoste')}
+            className="sm:col-span-2"
+            disabled={!canEdit}
+            value={posteSelectValue()}
+            onChange={(e) => {
+              const val = e.target.value;
+              const pts = !val ? null : (postes.find((p) => p.id === val)?.points ?? null);
+              setDraft({ ...draft, poste_superieur_index: pts });
+            }}
+          >
+            <option value="">—</option>
+            {postes.map((p) => (
+              <option key={p.id} value={p.id}>
+                {pickArFr(lang, p.name_ar, p.name_fr)} ({p.points})
+              </option>
+            ))}
+            {draft.poste_superieur_index != null &&
+              draft.poste_superieur_index > 0 &&
+              !postes.some((p) => p.points === draft.poste_superieur_index) && (
+                <option value={`__pts:${draft.poste_superieur_index}`}>
+                  {draft.poste_superieur_index}
+                </option>
+              )}
+          </Select>
+          <TextField
+            label={t('personnel.careerFrom')}
+            type="date"
+            disabled={!canEdit}
+            value={draft.effective_from}
+            onChange={(e) => setDraft({ ...draft, effective_from: e.target.value })}
+          />
+        </div>
+      </div>
+    </Dialog>
+  );
+}

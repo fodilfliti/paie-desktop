@@ -18,6 +18,7 @@ import { Checkbox, Select, TextField } from './FormControls';
 import type { DocumentLocale } from '../../types/printTemplate';
 import type { ReportFieldId } from '../../features/payroll/payrollReports';
 import { matchesWorkerSearch } from '../../lib/workerSearch';
+import { formatMonthOption } from '../../lib/labels';
 
 import { Icons } from './icons';
 export interface ReportRunOption {
@@ -252,7 +253,7 @@ export function ReportOptionsDialog({
             key: `${r.year}-${r.month}`,
             year: r.year,
             month: r.month,
-            label: `${r.year}-${String(r.month).padStart(2, '0')} (${statusLabel(r.status)})`,
+            label: `${r.year} · ${formatMonthOption(r.month, i18n.language)} (${statusLabel(r.status)})`,
           }))
         : Array.from({ length: 12 }, (_, i) => {
             const m = i + 1;
@@ -260,7 +261,7 @@ export function ReportOptionsDialog({
               key: `${year}-${m}`,
               year,
               month: m,
-              label: `${year}-${String(m).padStart(2, '0')}`,
+              label: `${year} · ${formatMonthOption(m, i18n.language)}`,
             };
           });
     const key = `${year}-${month}`;
@@ -270,7 +271,7 @@ export function ReportOptionsDialog({
           key,
           year,
           month,
-          label: `${year}-${String(month).padStart(2, '0')}`,
+          label: `${year} · ${formatMonthOption(month, i18n.language)}`,
         },
         ...fromRuns,
       ];
@@ -375,7 +376,7 @@ export function ReportOptionsDialog({
           >
             {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
               <option key={m} value={m}>
-                {String(m).padStart(2, '0')}
+                {formatMonthOption(m, i18n.language)}
               </option>
             ))}
           </Select>

@@ -39,6 +39,8 @@ export interface NavState {
   runId?: string | null;
   /** Payslip under view. `null` clears (month opened with no slip yet). */
   payslipId?: string | null;
+  /** Target tab when opening a worker's detail page from the sidebar. */
+  workerTab?: 'identity' | 'career' | 'dependents' | 'absences' | 'leaves' | 'sick';
   /** Target tab when opening References page from menu shortcuts. */
   refTab?: RefTab;
   /** Optional immediate action on References page (e.g. open "new" dialog). */

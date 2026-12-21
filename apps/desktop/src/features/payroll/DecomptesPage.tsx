@@ -3,6 +3,7 @@
  */
 import { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { formatMonthOption } from '../../lib/labels';
 import {
   buildMandatDecDocuments,
   buildSettlement0711NvDocuments,
@@ -116,7 +117,7 @@ interface LineRow {
 type AmountField = keyof SettlementDecompteAmounts;
 
 export function DecomptesPage() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const { flash } = useFlash();
   const { hasRole } = useAuth();
   const canEdit = hasRole('accountant', 'admin');
@@ -969,14 +970,14 @@ export function DecomptesPage() {
             onChange={(e) => setYear(Number(e.target.value))}
           />
           <ToolbarSelect
-            className="!w-28"
+            className="!w-40"
             value={String(month)}
             onChange={(e) => setMonth(Number(e.target.value))}
             aria-label={t('common.month')}
           >
             {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
               <option key={m} value={m}>
-                {String(m).padStart(2, '0')}
+                {formatMonthOption(m, i18n.language)}
               </option>
             ))}
           </ToolbarSelect>
