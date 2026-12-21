@@ -15,6 +15,7 @@ export function DataGrid<T extends { id: string }>({
   rows,
   selectedId,
   onSelect,
+  onOpen,
   empty = '—',
   framed = true,
   rowNumbers = false,
@@ -24,6 +25,8 @@ export function DataGrid<T extends { id: string }>({
   rows: T[];
   selectedId?: string | null;
   onSelect?: (row: T) => void;
+  /** Double-click on a row. */
+  onOpen?: (row: T) => void;
   empty?: ReactNode;
   /** Outer border + radius (off inside SplitPane panes that already frame). */
   framed?: boolean;
@@ -94,6 +97,7 @@ export function DataGrid<T extends { id: string }>({
                 className={`desk-row border-b border-desk ${
                   onSelect ? 'cursor-pointer' : ''
                 } ${selected ? 'bg-row-selected' : 'hover:bg-row-hover'}`}
+                onDoubleClick={onOpen ? () => onOpen(row) : undefined}
               >
                 {rowNumbers ? (
                   <td

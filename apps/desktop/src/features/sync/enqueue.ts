@@ -14,6 +14,7 @@ import { desktopBootstrap } from '../../config/env';
 import { resolveE2eeAesKey } from '../../secrets/keyring';
 import { queryAll, runSql } from '../../db/client';
 import { resolveRuntimeSyncConfig } from './runtimeConfig';
+import { notifyDataChanged } from '../windows/detailEvents';
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -168,6 +169,7 @@ export async function afterMutation(
 
 /** Non-blocking afterMutation for UI call sites. */
 export function scheduleAfterMutation(table: string, entityId: string, op?: SyncOp): void {
+  notifyDataChanged(table, entityId);
   void afterMutation(table, entityId, op).catch((e) => {
     console.warn('[OjorDesk] afterMutation failed', table, entityId, e);
   });

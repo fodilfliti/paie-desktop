@@ -65,6 +65,13 @@ import {
 import { matchesWorkerSearch } from '../../lib/workerSearch';
 import { scheduleAfterMutation } from '../sync';
 import { PaieWorkspaceTabs } from './PaieWorkspaceTabs';
+import {
+  closeCurrentDetailWindow,
+  isDetailWindow,
+  setDetailWindowTitle,
+} from '../windows/detailEvents';
+import { openSlipWindow } from '../windows/detailWindows';
+import { useDetailWindowRefresh } from '../windows/useDetailWindowRefresh';
 
 interface AddCandidate {
   id: string;
@@ -206,6 +213,14 @@ export function PayrollPage() {
   useEffect(() => {
     void reloadRuns();
   }, []);
+
+  const [detailRefreshTick, setDetailRefreshTick] = useState(0);
+  useDetailWindowRefresh(() => {
+    void reloadRuns();
+    // Do not wipe unsaved inline adjustments in the list.
+    if (runId && !adjDirty) void reloadSlips(runId);
+    setDetailRefreshTick((n) => n + 1);
+  });
 
   useEffect(() => {
     if (!runId) {
@@ -363,12 +378,9 @@ export function PayrollPage() {
     (lastWorkerId ? (slips.find((s) => s.employee_id === lastWorkerId)?.id ?? null) : null);
 
   function openSlip(s: SlipRow) {
-    go({
-      page: 'payroll-slip',
-      runId,
-      payslipId: s.id,
-      workerId: s.employee_id,
-    });
+    // Keep the opened worker highlighted in this list.
+    go({ page: 'payroll', runId, workerId: s.employee_id });
+    void openSlipWindow(go, { runId, payslipId: s.id, workerId: s.employee_id });
   }
 
   function adjFieldValue(
@@ -665,12 +677,7 @@ export function PayrollPage() {
         await reloadRuns();
       }
       await reloadSlips(runId);
-      go({
-        page: 'payroll-slip',
-        runId,
-        payslipId: slipId,
-        workerId: focusWorkerId,
-      });
+      void openSlipWindow(go, { runId, payslipId: slipId, workerId: focusWorkerId });
       flash(t('payroll.slipCreated'));
     } catch (e) {
       flash(e instanceof Error ? e.message : String(e), 'error');
@@ -1106,7 +1113,7 @@ export function PayrollPage() {
         </CommandBar>
       }
     >
-      <PendingPayBanner refreshKey={runId} />
+      <PendingPayBanner refreshKey={`${runId}|${detailRefreshTick}`} />
       {focusWorkerId && runId && !focusedSlip && (
         <p className="mb-2 flex flex-wrap items-center gap-2 rounded-sm border border-strong bg-[var(--warning-soft)] px-2 py-1.5 text-[13px] font-medium text-[var(--warning)]">
           <span className="flex-1">{t('payroll.noSlipForWorker')}</span>
@@ -1146,6 +1153,7 @@ export function PayrollPage() {
       <DataGrid
         rows={displaySlips}
         selectedId={selectedSlipId}
+        onOpen={openSlip}
         rowNumbers
         empty={
           focusWorkerId && !focusedSlip
@@ -1474,6 +1482,14 @@ export function PayslipDetailPage() {
 
   const immutable = meta?.run_status === 'imported' || meta?.run_status === 'closed';
   const workerId = meta?.employee_id ?? (typeof nav.workerId === 'string' ? nav.workerId : null);
+
+  useEffect(() => {
+    if (!meta?.matricule) return;
+    const name = `${meta.last_name_ar ?? ''} ${meta.first_name_ar ?? ''}`.trim();
+    const period =
+      meta.year && meta.month ? ` · ${meta.year}-${String(meta.month).padStart(2, '0')}` : '';
+    void setDetailWindowTitle(`${meta.matricule} — ${name}${period}`);
+  }, [meta?.matricule, meta?.last_name_ar, meta?.first_name_ar, meta?.year, meta?.month]);
 
   async function loadWorkerMonthIndex(employeeId: string) {
     const rows = await queryAll<{
@@ -1978,18 +1994,27 @@ export function PayslipDetailPage() {
       }
       command={
         <CommandBar>
-          <Button icon={Icons.back}
-            variant="secondary"
-            onClick={() =>
-              go({
-                page: 'payroll',
-                runId: meta?.run_id ?? nav.runId,
-                workerId: workerId,
-              })
-            }
-          >
-            {t('payroll.back')}
-          </Button>
+          {isDetailWindow() ? (
+            <Button icon={Icons.cancel}
+              variant="secondary"
+              onClick={() => void closeCurrentDetailWindow()}
+            >
+              {t('common.closeWindow')}
+            </Button>
+          ) : (
+            <Button icon={Icons.back}
+              variant="secondary"
+              onClick={() =>
+                go({
+                  page: 'payroll',
+                  runId: meta?.run_id ?? nav.runId,
+                  workerId: workerId,
+                })
+              }
+            >
+              {t('payroll.back')}
+            </Button>
+          )}
           <CommandSep />
           <Button icon={Icons.prev}
             variant="secondary"

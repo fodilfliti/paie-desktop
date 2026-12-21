@@ -12,6 +12,21 @@ import { isHiddenSuperUsername, showRegulatoryPayrollPages } from '../../config/
 import { openLocalDb, queryAll } from '../../db/client';
 import { verifyPassword } from './password';
 import {
+  DETAIL_WINDOW_LABEL,
+  EV_ACTIVITY,
+  EV_NAVIGATE_MAIN,
+  EV_SESSION,
+  MAIN_WINDOW_LABEL,
+  closeCurrentDetailWindow,
+  currentDetailKind,
+  detailPageOf,
+  emitToWindow,
+  listenHere,
+  navFromDetailHash,
+  type SessionEventPayload,
+} from '../windows/detailEvents';
+import { consumeSessionHandoff } from '../windows/detailWindows';
+import {
   AuthContext,
   IDLE_MS,
   NAV_KEY,
@@ -108,12 +123,37 @@ function mergeNav(prev: NavState, next: NavState): NavState {
   return out;
 }
 
-export function AuthProvider({ children }: { children: ReactNode }) {
+function sendToDetailWindows(payload: SessionEventPayload): void {
+  for (const label of Object.values(DETAIL_WINDOW_LABEL)) {
+    void emitToWindow(label, EV_SESSION, payload);
+  }
+}
+
+const ACTIVITY_FORWARD_MS = 30_000;
+
+/**
+ * `mode="detail"`: worker / payslip window. Session comes from the main window
+ * (one-shot handoff), no sync worker, no own idle timer — activity is forwarded
+ * to main, and lock / logout follow main.
+ */
+export function AuthProvider({
+  children,
+  mode = 'main',
+}: {
+  children: ReactNode;
+  mode?: 'main' | 'detail';
+}) {
+  const isDetail = mode === 'detail';
+  const detailKind = isDetail ? currentDetailKind() : null;
   const [user, setUser] = useState<AuthUser | null>(null);
   const [locked, setLocked] = useState(false);
-  const [nav, setNav] = useState<NavState>(() =>
-    typeof sessionStorage !== 'undefined' ? readStoredNav() : { page: 'home' },
-  );
+  const [nav, setNav] = useState<NavState>(() => {
+    if (isDetail) {
+      const fromHash = navFromDetailHash();
+      if (fromHash) return fromHash;
+    }
+    return typeof sessionStorage !== 'undefined' ? readStoredNav() : { page: 'home' };
+  });
   const [dbReady, setDbReady] = useState(false);
   const lastTouch = useRef(Date.now());
   const pendingPassword = useRef<string | null>(null);
@@ -127,6 +167,16 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       } catch (e) {
         console.warn('[OjorDesk] local field crypto seed failed', e);
       }
+      if (isDetail) {
+        const handed = consumeSessionHandoff();
+        if (handed) {
+          try {
+            sessionStorage.setItem(SESSION_KEY, handed);
+          } catch {
+            /* ignore */
+          }
+        }
+      }
       setDbReady(true);
       try {
         const raw = sessionStorage.getItem(SESSION_KEY);
@@ -134,13 +184,15 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         const parsed = JSON.parse(raw) as AuthUser;
         if (parsed?.id && parsed.username) {
           setUser(parsed);
-          void import('../sync').then((m) => m.startSyncWorker()).catch(() => {});
+          if (!isDetail) {
+            void import('../sync').then((m) => m.startSyncWorker()).catch(() => {});
+          }
         }
       } catch {
         /* ignore */
       }
     })();
-  }, []);
+  }, [isDetail]);
 
   const persist = useCallback((u: AuthUser | null) => {
     if (!u) {
@@ -166,7 +218,34 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, [user]);
 
   useEffect(() => {
-    if (!user || locked) return;
+    if (!isDetail || !user || locked) return;
+    let lastSent = 0;
+    const onActivity = () => {
+      const now = Date.now();
+      if (now - lastSent < ACTIVITY_FORWARD_MS) return;
+      lastSent = now;
+      void emitToWindow(MAIN_WINDOW_LABEL, EV_ACTIVITY, {});
+    };
+    window.addEventListener('pointerdown', onActivity);
+    window.addEventListener('keydown', onActivity);
+    return () => {
+      window.removeEventListener('pointerdown', onActivity);
+      window.removeEventListener('keydown', onActivity);
+    };
+  }, [isDetail, user, locked]);
+
+  // Main: tell detail windows when the session locks / unlocks.
+  const prevLocked = useRef(false);
+  useEffect(() => {
+    if (isDetail) return;
+    if (locked !== prevLocked.current) {
+      sendToDetailWindows({ kind: locked ? 'lock' : 'unlock' });
+      prevLocked.current = locked;
+    }
+  }, [isDetail, locked]);
+
+  useEffect(() => {
+    if (isDetail || !user || locked) return;
     const id = window.setInterval(() => {
       if (Date.now() - lastTouch.current >= IDLE_MS) setLocked(true);
     }, 30_000);
@@ -180,7 +259,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       window.removeEventListener('pointerdown', onActivity);
       window.removeEventListener('keydown', onActivity);
     };
-  }, [user, locked]);
+  }, [isDetail, user, locked]);
 
   const login = useCallback(
     async (username: string, password: string): Promise<string | null> => {
@@ -229,6 +308,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    if (isDetail) {
+      void emitToWindow(MAIN_WINDOW_LABEL, EV_SESSION, { kind: 'logout' });
+      void closeCurrentDetailWindow();
+      return;
+    }
+    sendToDetailWindows({ kind: 'logout' });
     void (async () => {
       try {
         const { runAutoBackupOnClose } = await import('../admin/dbBackup');
@@ -244,7 +329,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       setNav({ page: 'home' });
       persistNav({ page: 'home' });
     })();
-  }, [persist, persistNav]);
+  }, [isDetail, persist, persistNav]);
 
   const unlock = useCallback(
     async (password: string) => {
@@ -258,15 +343,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       pendingPassword.current = password;
       setLocked(false);
       touch();
+      if (isDetail) void emitToWindow(MAIN_WINDOW_LABEL, EV_SESSION, { kind: 'unlock' });
       return true;
     },
-    [user, touch],
+    [isDetail, user, touch],
   );
 
   const go = useCallback(
     (next: NavState) => {
       if (!user) return;
       if (!pageAllowed(user.roles, next.page)) return;
+      // Detail windows are pinned to one page; anything else is shown by main.
+      if (detailKind && next.page !== detailPageOf(detailKind)) {
+        void emitToWindow(MAIN_WINDOW_LABEL, EV_NAVIGATE_MAIN, next).then(() =>
+          closeCurrentDetailWindow(),
+        );
+        return;
+      }
       setNav((prev) => {
         const merged = mergeNav(prev, next);
         persistNav(merged);
@@ -274,8 +367,47 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       });
       touch();
     },
-    [user, touch, persistNav],
+    [user, touch, persistNav, detailKind],
   );
+
+  const goRef = useRef(go);
+  goRef.current = go;
+  const logoutRef = useRef(logout);
+  logoutRef.current = logout;
+
+  useEffect(() => {
+    const unlisteners: Promise<() => void>[] = [];
+    if (isDetail) {
+      unlisteners.push(
+        listenHere<SessionEventPayload>(EV_SESSION, (p) => {
+          if (p.kind === 'lock') setLocked(true);
+          else if (p.kind === 'unlock') setLocked(false);
+          else if (p.kind === 'logout') void closeCurrentDetailWindow();
+        }),
+      );
+    } else {
+      unlisteners.push(
+        listenHere(EV_ACTIVITY, () => {
+          lastTouch.current = Date.now();
+        }),
+        listenHere<SessionEventPayload>(EV_SESSION, (p) => {
+          if (p.kind === 'unlock') {
+            lastTouch.current = Date.now();
+            setLocked(false);
+          } else if (p.kind === 'logout') logoutRef.current();
+        }),
+        listenHere<NavState>(EV_NAVIGATE_MAIN, (next) => {
+          goRef.current(next);
+          void import('@tauri-apps/api/window')
+            .then((m) => m.getCurrentWindow().setFocus())
+            .catch(() => {});
+        }),
+      );
+    }
+    return () => {
+      for (const p of unlisteners) void p.then((off) => off()).catch(() => {});
+    };
+  }, [isDetail]);
 
   const hasRole = useCallback(
     (...roles: RoleCode[]) => !!user && roles.some((r) => user.roles.includes(r)),

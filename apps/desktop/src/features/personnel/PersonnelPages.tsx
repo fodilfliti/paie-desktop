@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
@@ -68,6 +68,14 @@ import {
 } from '../payroll/payChanges';
 import { WorkerPendingNotice } from '../payroll/WorkerPendingNotice';
 import type { PersonnelReportKind } from './personnelReports';
+import {
+  closeCurrentDetailWindow,
+  isDetailWindow,
+  registerDetailDirtyCheck,
+  setDetailWindowTitle,
+} from '../windows/detailEvents';
+import { openSlipWindow, openWorkerWindow } from '../windows/detailWindows';
+import { useDetailWindowRefresh } from '../windows/useDetailWindowRefresh';
 import {
   personnelReportsForListPage,
   personnelReportsForWorkerPage,
@@ -301,7 +309,7 @@ export function PersonnelListPage() {
     return () => {
       cancelled = true;
     };
-  }, [selectedId, attendancePopup]);
+  }, [selectedId, attendancePopup, careerRev]);
 
   useEffect(() => {
     if (!selectedId) {
@@ -362,6 +370,11 @@ export function PersonnelListPage() {
 
   const filtered = useMemo(() => {
     const s = q.trim().toLowerCase();
+  useDetailWindowRefresh(() => {
+    void reload();
+    setCareerRev((n) => n + 1);
+  });
+
     return rows.filter((r) => {
       if (typeFilter) {
         const n = normalizeEmpType(r.employment_type);
@@ -419,7 +432,9 @@ export function PersonnelListPage() {
     );
     scheduleAfterMutation('employees', id);
     setCreateOpen(false);
-    go({ page: 'personnel-detail', workerId: id });
+    await reload();
+    setSelectedId(id);
+    void openWorkerWindow(go, id);
   }
 
   function openArchiveDialog(row: WorkerRow) {
@@ -534,6 +549,10 @@ export function PersonnelListPage() {
             }}
             empty={t('personnel.empty')}
             columns={[
+            onOpen={(r) => {
+              setSelectedId(r.id);
+              void openWorkerWindow(go, r.id);
+            }}
               {
                 key: 'mat',
                 header: t('personnel.colMatricule'),
@@ -600,7 +619,7 @@ export function PersonnelListPage() {
                   <div className="flex shrink-0 flex-wrap justify-end gap-1">
                     <Button icon={Icons.edit}
                       variant="primary"
-                      onClick={() => go({ page: 'personnel-detail', workerId: selected.id })}
+                      onClick={() => void openWorkerWindow(go, selected.id)}
                     >
                       {t('personnel.editFile')}
                     </Button>
@@ -950,6 +969,12 @@ export function PersonnelDetailPage() {
       ),
     [personnelReports],
   );  const id = nav.workerId;
+/** Identity-form fields compared for the detail window's unsaved-edit guard. */
+function identitySnapshot(w: WorkerRow | null, bankAccount: string): string | null {
+  if (!w) return null;
+  return JSON.stringify({ ...w, bank_account_enc: null, bankAccount: bankAccount.trim() });
+}
+
   const [tab, setTab] = useState<
     'identity' | 'career' | 'dependents' | 'absences' | 'leaves' | 'sick'
   >(nav.workerTab ?? 'identity');
@@ -993,6 +1018,25 @@ export function PersonnelDetailPage() {
     const channel = paymentChannelOf(code);
     if (channel === 'CCP') return t('payroll.channelCcp');
     if (channel === 'TRESOR') return t('payroll.channelTresor');
+  const savedIdentity = useRef<string | null>(null);
+  const identityState = useRef({ worker, bankAccount, canEdit });
+  identityState.current = { worker, bankAccount, canEdit };
+
+  useEffect(() => {
+    if (!isDetailWindow()) return;
+    registerDetailDirtyCheck(() => {
+      const s = identityState.current;
+      if (!s.canEdit || !s.worker || savedIdentity.current === null) return false;
+      return identitySnapshot(s.worker, s.bankAccount) !== savedIdentity.current;
+    });
+    return () => registerDetailDirtyCheck(null);
+  }, []);
+
+  useEffect(() => {
+    if (!worker) return;
+    const name = `${worker.last_name_ar ?? ''} ${worker.first_name_ar ?? ''}`.trim();
+    void setDetailWindowTitle(`${worker.matricule ?? ''} — ${name}`);
+  }, [worker?.matricule, worker?.last_name_ar, worker?.first_name_ar]);
     return t('payroll.channelBanks');
   }, [banks, selectedBank?.pm_code, worker?.payment_method_id, t]);
 
@@ -1049,6 +1093,7 @@ export function PersonnelDetailPage() {
         [id],
       ),
     );
+    savedIdentity.current = identitySnapshot(row, plain ?? '');
     setDeps(
       await queryAll<DepRow>(
         `SELECT id, full_name, birth_date, gender, in_school, relation_type, is_unemployed
@@ -1224,12 +1269,13 @@ export function PersonnelDetailPage() {
       ],
     );
     scheduleAfterMutation('employees', worker.id);
-    setWorker({
+    const savedWorker = {
       ...worker,
       marital_status: marital,
       spouse_unemployed: spouseFlag,
       bank_account_enc: bankAccountEnc,
-    });
+    };
+    setWorker(savedWorker);
     setBankAccount(accountTrim);
     const warnPay = !worker.payment_method_id;
     flash(
@@ -1245,6 +1291,7 @@ export function PersonnelDetailPage() {
 
   /** Admin / accountant: ask whether to apply pay-affecting edits now or keep pending. RH never sees this. */
   async function promptPayApplyIfNeeded() {
+    savedIdentity.current = identitySnapshot(savedWorker, accountTrim);
     setPendingTick((n) => n + 1);
     if (!canConfirmPay || !id) return;
     const lang: 'ar' | 'fr' = i18n.language?.startsWith('fr') ? 'fr' : 'ar';
@@ -1976,9 +2023,7 @@ export function PersonnelDetailPage() {
   if (!id) {
     return (
       <PageFrame title={t('personnel.title')}>
-        <div className="p-3">
-          <Button icon={Icons.back} onClick={() => go({ page: 'personnel' })}>{t('personnel.backList')}</Button>
-        </div>
+        <div className="p-3">{backButton()}</div>
       </PageFrame>
     );
   }
@@ -1987,11 +2032,42 @@ export function PersonnelDetailPage() {
     <PageFrame
       title={`${worker?.last_name_ar ?? ''} ${worker?.first_name_ar ?? ''}`}
       subtitle={worker?.matricule ?? id}
+  const inDetailWindow = isDetailWindow();
+  const backButton = (variant?: 'ghost') =>
+    inDetailWindow ? (
+      <Button icon={Icons.cancel} variant={variant} onClick={() => void closeCurrentDetailWindow()}>
+        {t('common.closeWindow')}
+      </Button>
+    ) : (
+      <Button icon={Icons.back} variant={variant} onClick={() => go({ page: 'personnel' })}>
+        {t('personnel.backList')}
+      </Button>
+    );
+
+  async function goPayroll() {
+    if (!id) return;
+    if (!inDetailWindow) {
+      go({ page: 'payroll', workerId: id });
+      return;
+    }
+    const latest = await queryAll<{ run_id: string; payslip_id: string }>(
+      `SELECT r.id AS run_id, p.id AS payslip_id
+       FROM payslips p JOIN payroll_runs r ON r.id = p.run_id
+       WHERE p.employee_id=? AND p.is_deleted=0 AND r.is_deleted=0
+       ORDER BY r.year DESC, r.month DESC LIMIT 1`,
+      [id],
+    );
+    const row = latest[0];
+    if (!row) {
+      go({ page: 'payroll', workerId: id });
+      return;
+    }
+    await openSlipWindow(go, { runId: row.run_id, payslipId: row.payslip_id, workerId: id });
+  }
+
       command={
         <CommandBar>
-          <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'personnel' })}>
-            {t('personnel.backList')}
-          </Button>
+          {backButton('ghost')}
           <CommandSep />
           {tab === 'identity' && canEdit && (
             <>
@@ -2024,7 +2100,7 @@ export function PersonnelDetailPage() {
           {hasRole('accountant', 'admin') && id && (
             <Button icon={Icons.payroll}
               variant="secondary"
-              onClick={() => go({ page: 'payroll', workerId: id })}
+              onClick={() => void goPayroll()}
             >
               {t('personnel.goPayroll')}
             </Button>

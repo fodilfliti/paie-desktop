@@ -2,6 +2,8 @@ import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import App from './App';
 import { PrintPreviewPage } from './features/print/PrintPreviewPage';
+import { DetailWindowApp } from './features/windows/DetailWindowApp';
+import { isDetailWindow } from './features/windows/detailEvents';
 import './locales/i18n';
 import './styles/index.css';
 
@@ -14,6 +16,6 @@ const isPrintMode =
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    {isPrintMode ? <PrintPreviewPage /> : <App />}
+    {isPrintMode ? <PrintPreviewPage /> : isDetailWindow() ? <DetailWindowApp /> : <App />}
   </StrictMode>,
 );

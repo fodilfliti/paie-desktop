@@ -921,7 +921,10 @@
     "searchWorker": "Rechercher matricule ou nom…",
     "pageErrorTitle": "Erreur de page",
     "pageErrorHint": "Une erreur s’est produite sur cet écran. Revenez à l’accueil et réessayez.",
-    "pageErrorRetry": "Retour à l’accueil"
+    "pageErrorRetry": "Retour à l’accueil",
+    "closeWindow": "Fermer la fenêtre",
+    "unsavedConfirm": "Des modifications ne sont pas enregistrées. Les abandonner ?",
+    "sessionMissing": "Session expirée. Fermez cette fenêtre et rouvrez-la depuis la fenêtre principale."
   },
   "print": {
     "preview": "Aperçu d'impression",
