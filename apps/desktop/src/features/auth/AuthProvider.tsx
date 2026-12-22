@@ -19,13 +19,15 @@ import {
   MAIN_WINDOW_LABEL,
   closeCurrentDetailWindow,
   currentDetailKind,
+  detailKindOfPage,
   detailPageOf,
   emitToWindow,
+  isTauriRuntime,
   listenHere,
   navFromDetailHash,
   type SessionEventPayload,
 } from '../windows/detailEvents';
-import { consumeSessionHandoff } from '../windows/detailWindows';
+import { consumeSessionHandoff, openDetailWindow } from '../windows/detailWindows';
 import {
   AuthContext,
   IDLE_MS,
@@ -360,14 +362,25 @@ export function AuthProvider({
         );
         return;
       }
-      setNav((prev) => {
-        const merged = mergeNav(prev, next);
-        persistNav(merged);
-        return merged;
-      });
-      touch();
+      const applyNav = () => {
+        setNav((prev) => {
+          const merged = mergeNav(prev, next);
+          persistNav(merged);
+          return merged;
+        });
+        touch();
+      };
+      // Trésor dossier always opens in its own window (menu, home tile, payroll button).
+      if (!isDetail && isTauriRuntime() && detailKindOfPage(next.page) === 'tresor') {
+        touch();
+        void openDetailWindow('tresor', next).then((ok) => {
+          if (!ok) applyNav();
+        });
+        return;
+      }
+      applyNav();
     },
-    [user, touch, persistNav, detailKind],
+    [user, touch, persistNav, detailKind, isDetail],
   );
 
   const goRef = useRef(go);

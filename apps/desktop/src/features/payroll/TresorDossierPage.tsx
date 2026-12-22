@@ -3,7 +3,7 @@
  * TX4: load/persist رقم الحوالة counter from Admin settings.
  * Folder export: dated tree with PDFs per worker-type × payment channel.
  */
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { padTresorMandatNo } from '@paie/shared';
 import {
@@ -20,6 +20,11 @@ import {
 } from '../../components/ui';
 import { showAdvancedAdminTools, showCnasDetailReport } from '../../config/env';
 import { useAuth } from '../auth/types';
+import {
+  closeCurrentDetailWindow,
+  isDetailWindow,
+  registerDetailDirtyCheck,
+} from '../windows/detailEvents';
 import { loadPrintLocale, savePrintLocale } from '../print/openDecomptePrint';
 import { loadTresorHawala } from '../print/loadTresorMeta';
 import type { DocumentLocale } from '../../types/printTemplate';
@@ -107,6 +112,13 @@ export function TresorDossierPage() {
   );
   const [busy, setBusy] = useState(false);
   const { setMsg, setMsgTone } = useFlashMsg();
+  const busyRef = useRef(false);
+  busyRef.current = busy;
+  useEffect(() => {
+    if (!isDetailWindow()) return;
+    registerDetailDirtyCheck(() => busyRef.current, 'common.busyCloseConfirm');
+    return () => registerDetailDirtyCheck(null);
+  }, []);
   const [includeHawalaTable, setIncludeHawalaTable] = useState(
     () => savedSel?.group7.includeHawalaTable ?? DEFAULT_TRESOR_GROUP7.includeHawalaTable,
   );
@@ -524,9 +536,15 @@ export function TresorDossierPage() {
       subtitle={t('tresor.pageSubtitle')}
       command={
         <CommandBar>
-          <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'payroll' })}>
-            {t('menu.openPayroll')}
-          </Button>
+          {isDetailWindow() ? (
+            <Button icon={Icons.cancel} variant="ghost" onClick={() => void closeCurrentDetailWindow()}>
+              {t('common.closeWindow')}
+            </Button>
+          ) : (
+            <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'payroll' })}>
+              {t('menu.openPayroll')}
+            </Button>
+          )}
           <CommandSep />
           <Button icon={Icons.print}
             variant="primary"

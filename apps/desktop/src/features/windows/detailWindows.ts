@@ -52,9 +52,17 @@ export function consumeSessionHandoff(): string | null {
 const DEFAULT_TITLE: Record<DetailKind, string> = {
   worker: 'ملف العامل',
   slip: 'تفاصيل الأجر',
+  tresor: 'دوسية الخزينة',
 };
 
-async function openDetailWindow(kind: DetailKind, nav: NavState): Promise<boolean> {
+const WINDOW_SIZE: Record<DetailKind, { width: number; height: number }> = {
+  worker: { width: 1100, height: 850 },
+  slip: { width: 1100, height: 850 },
+  tresor: { width: 1280, height: 900 },
+};
+
+/** Open (or focus) the window for `kind`. Resolves false when windows are unavailable. */
+export async function openDetailWindow(kind: DetailKind, nav: NavState): Promise<boolean> {
   if (!isTauriRuntime()) return false;
   const label = DETAIL_WINDOW_LABEL[kind];
   try {
@@ -79,8 +87,7 @@ async function openDetailWindow(kind: DetailKind, nav: NavState): Promise<boolea
       url: u.toString(),
       title: DEFAULT_TITLE[kind],
       parent: MAIN_WINDOW_LABEL,
-      width: 1100,
-      height: 850,
+      ...WINDOW_SIZE[kind],
       minWidth: 760,
       minHeight: 520,
       resizable: true,

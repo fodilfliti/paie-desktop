@@ -1,14 +1,22 @@
 /**
  * Cross-window events between the main shell and the detail windows
- * (worker dossier / payslip). Tauri only — every helper is a no-op in the browser.
+ * (worker dossier / payslip / Trésor dossier). Tauri only — every helper is a
+ * no-op in the browser.
  */
 import type { NavState } from '../auth/types';
 
-export type DetailKind = 'worker' | 'slip';
+export type DetailKind = 'worker' | 'slip' | 'tresor';
 
 export const DETAIL_WINDOW_LABEL: Record<DetailKind, string> = {
   worker: 'worker-detail',
   slip: 'payroll-slip',
+  tresor: 'tresor-dossier',
+};
+
+const DETAIL_PAGE: Record<DetailKind, NavState['page']> = {
+  worker: 'personnel-detail',
+  slip: 'payroll-slip',
+  tresor: 'payroll-tresor',
 };
 
 export const MAIN_WINDOW_LABEL = 'main';
@@ -41,13 +49,20 @@ export function isTauriRuntime(): boolean {
   return typeof window !== 'undefined' && '__TAURI_INTERNALS__' in window;
 }
 
-/** Detail kind from the window hash (`#worker?...` / `#slip?...`), else null. */
+/** Detail kind from the window hash (`#worker?...` / `#slip?...` / `#tresor`), else null. */
 export function currentDetailKind(): DetailKind | null {
   if (typeof window === 'undefined') return null;
   const hash = window.location.hash;
-  if (hash === '#worker' || hash.startsWith('#worker?')) return 'worker';
-  if (hash === '#slip' || hash.startsWith('#slip?')) return 'slip';
+  for (const kind of Object.keys(DETAIL_PAGE) as DetailKind[]) {
+    if (hash === `#${kind}` || hash.startsWith(`#${kind}?`)) return kind;
+  }
   return null;
+}
+
+/** Detail kind that owns `page`, if that page lives in its own window. */
+export function detailKindOfPage(page: NavState['page']): DetailKind | null {
+  const hit = (Object.keys(DETAIL_PAGE) as DetailKind[]).find((k) => DETAIL_PAGE[k] === page);
+  return hit ?? null;
 }
 
 export function isDetailWindow(): boolean {
@@ -56,7 +71,7 @@ export function isDetailWindow(): boolean {
 
 /** Page each detail window is pinned to. */
 export function detailPageOf(kind: DetailKind): NavState['page'] {
-  return kind === 'worker' ? 'personnel-detail' : 'payroll-slip';
+  return DETAIL_PAGE[kind];
 }
 
 /** Nav params encoded in the detail window hash. */
@@ -72,7 +87,7 @@ export function navFromDetailHash(): NavState | null {
   if (kind === 'worker') {
     const tab = p.get('tab');
     if (tab) nav.workerTab = tab as NavState['workerTab'];
-  } else {
+  } else if (kind === 'slip') {
     const runId = p.get('runId');
     const payslipId = p.get('payslipId');
     if (runId) nav.runId = runId;
@@ -86,7 +101,7 @@ export function detailHash(kind: DetailKind, nav: NavState): string {
   if (nav.workerId) p.set('workerId', nav.workerId);
   if (kind === 'worker') {
     if (nav.workerTab) p.set('tab', nav.workerTab);
-  } else {
+  } else if (kind === 'slip') {
     if (nav.runId) p.set('runId', nav.runId);
     if (nav.payslipId) p.set('payslipId', nav.payslipId);
   }
@@ -153,10 +168,23 @@ export function notifyDataChanged(table: string, entityId: string): void {
 }
 
 let dirtyChecker: (() => boolean) | null = null;
+let dirtyMessageKey: string | null = null;
 
-/** Detail pages register a check for unsaved edits (close / switch guard). */
-export function registerDetailDirtyCheck(check: (() => boolean) | null): void {
+/**
+ * Detail pages register a check for unsaved edits / running work (close / switch
+ * guard). `messageKey` overrides the default "unsaved edits" prompt.
+ */
+export function registerDetailDirtyCheck(
+  check: (() => boolean) | null,
+  messageKey?: string,
+): void {
   dirtyChecker = check;
+  dirtyMessageKey = check ? (messageKey ?? null) : null;
+}
+
+/** i18n key for the close / switch prompt of the current detail page. */
+export function detailDirtyMessageKey(): string {
+  return dirtyMessageKey ?? 'common.unsavedConfirm';
 }
 
 export function isDetailDirty(): boolean {

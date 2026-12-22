@@ -7,6 +7,7 @@ import { Button, FlashProvider, Icons, PageErrorBoundary } from '../../component
 import { PersonnelDetailPage } from '../personnel/PersonnelPages';
 import { PayslipDetailPage } from '../payroll/PayrollPages';
 import { PayrollReportProvider } from '../payroll/PayrollReportProvider';
+import { TresorDossierPage } from '../payroll/TresorDossierPage';
 import {
   EV_DETAIL_CLOSED,
   EV_DETAIL_LOAD,
@@ -14,6 +15,7 @@ import {
   closeCurrentDetailWindow,
   confirmDiscardIfDirty,
   currentDetailKind,
+  detailDirtyMessageKey,
   emitToWindow,
   isTauriRuntime,
   listenHere,
@@ -34,7 +36,7 @@ function DetailRouter() {
   useEffect(() => {
     const off = listenHere<NavState>(EV_DETAIL_LOAD, (next) => {
       void (async () => {
-        if (!(await confirmDiscardIfDirty(tRef.current('common.unsavedConfirm')))) return;
+        if (!(await confirmDiscardIfDirty(tRef.current(detailDirtyMessageKey())))) return;
         goRef.current(next);
       })();
     });
@@ -50,7 +52,7 @@ function DetailRouter() {
     let cancelled = false;
     void import('@tauri-apps/api/window').then(async ({ getCurrentWindow }) => {
       const unlisten = await getCurrentWindow().onCloseRequested(async (e) => {
-        if (!(await confirmDiscardIfDirty(tRef.current('common.unsavedConfirm')))) {
+        if (!(await confirmDiscardIfDirty(tRef.current(detailDirtyMessageKey())))) {
           e.preventDefault();
           return;
         }
@@ -81,8 +83,10 @@ function DetailRouter() {
   const page =
     kind === 'worker' ? (
       <PersonnelDetailPage key={nav.workerId ?? ''} />
-    ) : (
+    ) : kind === 'slip' ? (
       <PayslipDetailPage key={nav.workerId ?? nav.payslipId ?? ''} />
+    ) : (
+      <TresorDossierPage />
     );
 
   return (
@@ -100,7 +104,7 @@ function DetailRouter() {
   );
 }
 
-/** Root of the `#worker` / `#slip` windows (no shell, no sync, no auto-backup). */
+/** Root of the `#worker` / `#slip` / `#tresor` windows (no shell, no sync, no auto-backup). */
 export function DetailWindowApp() {
   return (
     <div className="h-full">

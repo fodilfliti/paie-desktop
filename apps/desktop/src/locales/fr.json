@@ -949,6 +949,7 @@
     "preview": "Aperçu d'impression",
     "calibrate": "Calibrage des coordonnées",
     "payslip": "Bulletin de paie",
+    "busyCloseConfirm": "Une opération est en cours (impression ou export). Fermer quand même ?",
     "thermal": "Ticket thermique"
   },
   "legacy": {
