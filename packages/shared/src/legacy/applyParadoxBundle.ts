@@ -141,14 +141,22 @@ async function ensureRefs(
       hooks.registerService?.(code, existingId);
       continue;
     }
+    // Same id as earlier imports: a stale (e.g. cp850-garbled) name never matches by
+    // label, so refresh it on conflict instead of silently ignoring the row.
     const id = newUuidFromLegacy('px-svc', code);
+    const refresh = !name.startsWith('Service ');
     await hooks.exec(
-      `INSERT OR IGNORE INTO ref_service (
+      `INSERT INTO ref_service (
         id, name_ar, name_fr, created_at, updated_at, is_deleted, is_synced
       ) VALUES (
         ${sqlStr(id)}, ${sqlStr(name)}, ${sqlStr(name)},
         ${sqlStr(now)}, ${sqlStr(now)}, 0, 0
-      )`,
+      ) ON CONFLICT(id) DO ${
+        refresh
+          ? `UPDATE SET name_ar=excluded.name_ar, name_fr=excluded.name_fr,
+              updated_at=excluded.updated_at, is_deleted=0, is_synced=0`
+          : 'NOTHING'
+      }`,
     );
     hooks.registerService?.(code, id);
     stats.refsInserted++;
@@ -163,19 +171,23 @@ async function ensureRefs(
       hooks.registerBank?.(code, seed.id);
       continue;
     }
-    // Already registered (e.g. prior alias) — do not invent a stub
-    if (hooks.ctxExtras.resolveBankId(code)) continue;
-
     const id = newUuidFromLegacy('px-bank', code);
+    // Already registered to another bank (e.g. prior alias) — do not invent a stub.
+    // Our own stub from an earlier import still gets its label refreshed below.
+    const resolved = hooks.ctxExtras.resolveBankId(code);
+    if (resolved && resolved !== id) continue;
+
     await hooks.exec(
-      `INSERT OR IGNORE INTO ref_bank (
+      `INSERT INTO ref_bank (
         id, code, abr_fr, abr_ar, legacy_code, payment_method_id,
         created_at, updated_at, is_deleted, is_synced
       ) VALUES (
         ${sqlStr(id)}, ${sqlStr(code)}, ${sqlStr(name)}, ${sqlStr(name)}, ${sqlStr(code)}, NULL,
         ${sqlStr(now)}, ${sqlStr(now)}, 0, 0
-      )`,
+      ) ON CONFLICT(id) DO UPDATE SET abr_fr=excluded.abr_fr, abr_ar=excluded.abr_ar,
+        updated_at=excluded.updated_at, is_synced=0`,
     );
+    if (resolved) continue;
     hooks.registerBank?.(code, id);
     stats.refsInserted++;
   }
