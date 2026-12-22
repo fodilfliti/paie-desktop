@@ -78,9 +78,9 @@ import {
   slipAdjFromRow,
   type SlipAdj,
 } from './payrollCalc';
-import { listPayrollRuns } from './runPayrollReport';
+import { listPayrollRuns, pickDefaultPayrollRun } from './runPayrollReport';
 
-export { listPayrollRuns };
+export { listPayrollRuns, pickDefaultPayrollRun };
 
 interface SlipRow {
   id: string;

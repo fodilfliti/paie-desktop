@@ -14,7 +14,11 @@ import {
   CommandSep,
   DataGrid,
   Dialog,
+  FilterCount,
+  FilterSearch,
+  GridFilterBar,
   PageFrame,
+  Section,
   Select,
   useFlashMsg,
   TextField,
@@ -50,8 +54,6 @@ import {
   type SyncProgress,
 } from '../sync';
 import { AdminAccessPanel } from '../access';
-import { PrinterPrefsPanel } from './PrinterPrefsPanel';
-
 const ROLE_IDS = {
   admin: '11111111-1111-4111-8111-111111111101',
   accountant: '11111111-1111-4111-8111-111111111102',
@@ -109,6 +111,7 @@ export function AdminUsersPage() {
   const [resetId, setResetId] = useState<string | null>(null);
   const [resetPwd, setResetPwd] = useState('');
   const [resetErr, setResetErr] = useState<string | null>(null);
+  const [createOpen, setCreateOpen] = useState(false);
   const [userSearch, setUserSearch] = useState('');
 
   function flash(text: string, tone: 'ok' | 'error' = 'ok') {
@@ -174,6 +177,7 @@ export function AdminUsersPage() {
       scheduleAfterMutation('users', id);
       scheduleAfterMutation('user_roles', roleLinkId);
       clearForm();
+      setCreateOpen(false);
       flash(t('admin.userCreated'));
       await reload();
     } catch (e) {
@@ -246,72 +250,73 @@ export function AdminUsersPage() {
             {t('admin.title')}
           </Button>
           <CommandSep />
-          <ToolbarField
-            className="!min-w-[140px] flex-1"
-            placeholder={t('admin.searchUser')}
-            value={userSearch}
-            onChange={(e) => setUserSearch(e.target.value)}
-          />
-          <CommandSep />
-          <ToolbarField
-            className="!w-32"
-            placeholder={t('auth.username')}
-            value={username}
-            onChange={(e) => setUsername(e.target.value)}
-          />
-          <ToolbarField
-            className="!w-36"
-            type="password"
-            placeholder={t('auth.password')}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-          <ToolbarSelect
-            className="!w-32"
-            value={role}
-            onChange={(e) => setRole(e.target.value as RolePick)}
-            title={t('admin.role')}
-          >
-            <option value="personnel">{t('admin.rolePersonnel')}</option>
-            <option value="accountant">{t('admin.roleAccountant')}</option>
-            <option value="admin">{t('admin.roleAdmin')}</option>
-          </ToolbarSelect>
-          <Button icon={Icons.addWorker} variant="primary" onClick={() => void createUser()}>
-            {t('admin.create')}
-          </Button>
-          <Button icon={Icons.clear}
-            variant="ghost"
+          <Button
+            icon={Icons.addWorker}
+            variant="primary"
             onClick={() => {
               clearForm();
-              setMsg('');
-              setMsgTone('ok');
+              setCreateOpen(true);
             }}
           >
-            {t('admin.clearForm')}
+            {t('admin.create')}
           </Button>
         </CommandBar>
       }
     >
       <DataGrid
         rows={displayUsers}
+        rowNumbers
+        toolbar={
+          <GridFilterBar>
+            <FilterSearch
+              placeholder={t('admin.searchUser')}
+              value={userSearch}
+              onChange={setUserSearch}
+            />
+            <FilterCount
+              label={t('common.rowsShown')}
+              shown={displayUsers.length}
+              total={users.length}
+            />
+          </GridFilterBar>
+        }
         columns={[
-          { key: 'u', header: t('auth.username'), cell: (u) => <strong>{u.username}</strong> },
-          { key: 'd', header: t('personnel.colName'), cell: (u) => u.display_name },
+          {
+            key: 'u',
+            header: t('auth.username'),
+            cell: (u) => <span className="font-mono font-semibold text-navy">{u.username}</span>,
+          },
+          {
+            key: 'd',
+            header: t('personnel.colName'),
+            cell: (u) => <span className="font-medium">{u.display_name}</span>,
+          },
           {
             key: 'a',
             header: t('personnel.status'),
-            width: '70px',
-            cell: (u) => (u.is_active ? t('common.yes') : t('common.no')),
+            width: '100px',
+            cell: (u) => (
+              <span
+                className={`inline-flex items-center rounded-sm border px-2 py-0.5 text-[12px] font-semibold ${
+                  u.is_active
+                    ? 'border-emerald-700/30 bg-emerald-50 text-emerald-800'
+                    : 'border-desk bg-desk-chrome text-ink-muted'
+                }`}
+              >
+                {u.is_active ? t('common.yes') : t('common.no')}
+              </span>
+            ),
           },
           {
             key: 'x',
             header: t('common.actions'),
-            width: '200px',
+            width: '240px',
             stopRowClick: true,
             cell: (u) => (
-              <span className="inline-flex flex-wrap gap-1">
-                <Button icon={Icons.resetPassword}
-                  variant="link"
+              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
+                <Button
+                  icon={Icons.resetPassword}
+                  variant="secondary"
                   onClick={() => {
                     setResetErr(null);
                     setResetPwd('');
@@ -320,7 +325,11 @@ export function AdminUsersPage() {
                 >
                   {t('admin.resetPassword')}
                 </Button>
-                <Button icon={Icons.deactivate} variant="link" onClick={() => void toggleActive(u.id, u.is_active)}>
+                <Button
+                  icon={Icons.deactivate}
+                  variant="ghost"
+                  onClick={() => void toggleActive(u.id, u.is_active)}
+                >
                   {u.is_active ? t('admin.deactivateUser') : t('admin.activateUser')}
                 </Button>
               </span>
@@ -328,6 +337,46 @@ export function AdminUsersPage() {
           },
         ]}
       />
+      <Dialog
+        open={createOpen}
+        title={t('admin.create')}
+        onClose={() => setCreateOpen(false)}
+        footer={
+          <>
+            <Button icon={Icons.cancel} variant="secondary" onClick={() => setCreateOpen(false)}>
+              {t('common.cancel')}
+            </Button>
+            <Button icon={Icons.addWorker} variant="primary" onClick={() => void createUser()}>
+              {t('admin.create')}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <TextField
+            label={t('auth.username')}
+            value={username}
+            onChange={(e) => setUsername(e.target.value)}
+            dir="ltr"
+          />
+          <TextField
+            label={t('auth.password')}
+            type="password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+            dir="ltr"
+          />
+          <Select
+            label={t('admin.role')}
+            value={role}
+            onChange={(e) => setRole(e.target.value as RolePick)}
+          >
+            <option value="personnel">{t('admin.rolePersonnel')}</option>
+            <option value="accountant">{t('admin.roleAccountant')}</option>
+            <option value="admin">{t('admin.roleAdmin')}</option>
+          </Select>
+        </div>
+      </Dialog>
       <Dialog
         open={!!resetId}
         title={t('admin.resetPassword')}
@@ -783,7 +832,9 @@ export function AdminSettingsPage() {
     >
       <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
         <div className="max-w-3xl space-y-4">
-          <div className="max-w-md space-y-3">
+          <div className="max-w-2xl space-y-3">
+            <Section>
+            <div className="space-y-3">
             <div className="space-y-1.5">
               <div className="flex flex-wrap items-end gap-2">
                 <div className="min-w-0 flex-1">
@@ -843,19 +894,60 @@ export function AdminSettingsPage() {
             ) : (
               <p className="text-[13px] text-ink-muted">{t('admin.syncUrlHiddenStandalone')}</p>
             )}
+            </div>
+            </Section>
             {showCloudSync ? (
-              <div className="border border-dashed border-desk p-2">
-                <h2 className="mb-1 font-semibold">{t('admin.syncTitle')}</h2>
+              <Section
+                title={t('admin.syncTitle')}
+                hint={t('admin.syncHint')}
+                actions={
+                  <>
+                    {syncActive ? (
+                      <Button icon={Icons.stop}
+                        variant="secondary"
+                        disabled={syncCancelling}
+                        onClick={() => {
+                          requestCancelSyncDrain();
+                          setSyncProgress(getSyncProgress());
+                          setMsg(t('admin.syncCancelRequested'));
+                          setMsgTone('ok');
+                        }}
+                      >
+                        {syncCancelling ? t('admin.syncStopping') : t('admin.syncStop')}
+                      </Button>
+                    ) : (
+                      <Button icon={Icons.syncNow}
+                        variant="primary"
+                        disabled={syncBusy || !liveSync}
+                        onClick={() => void onSyncNow()}
+                      >
+                        {t('admin.syncNow')}
+                      </Button>
+                    )}
+                    {isHiddenSuper ? (
+                      <Button icon={Icons.syncDownload}
+                        variant="ghost"
+                        disabled={syncBusy || syncActive}
+                        onClick={() => void onBootstrapConnect()}
+                      >
+                        {t('admin.syncBootstrap')}
+                      </Button>
+                    ) : null}
+                    <Button icon={Icons.rehydrate}
+                      variant="ghost"
+                      disabled={syncBusy || syncActive || !liveSync}
+                      onClick={() => void onRehydrate()}
+                    >
+                      {t('admin.syncRehydrate')}
+                    </Button>
+                  </>
+                }
+              >
                 {mode === 'cloud_pending' ? (
                   <p className="mb-2 rounded border border-amber-600/35 bg-amber-50 px-2 py-1.5 text-[13px] text-amber-900">
                     {t('admin.deployModeHint_cloud_pending')}
                   </p>
                 ) : null}
-                <p className="mb-2 text-[13px] text-ink-secondary">
-                  {t('admin.syncHint', {
-                    pending: syncProgress.pending || pendingOutbox,
-                  })}
-                </p>
 
                 <div
                   className={`mb-2 rounded border px-2 py-1.5 text-[13px] ${
@@ -1015,59 +1107,16 @@ export function AdminSettingsPage() {
                     </>
                   )}
                 </div>
-                <div className="mb-3 rounded border border-desk-border bg-desk-panel px-2 py-2">
-                  <Checkbox
-                    checked={acctEditPersonnel}
-                    onChange={(e) => void onToggleAcctEditPersonnel(e.target.checked)}
-                    label={t('admin.acctEditPersonnelLabel')}
-                  />
-                  <p className="mt-1 text-[13px] text-ink-secondary">
-                    {t('admin.acctEditPersonnelHint')}
-                  </p>
-                </div>
-                <div className="flex flex-wrap gap-2">
-                  {syncActive ? (
-                    <Button icon={Icons.stop}
-                      variant="secondary"
-                      disabled={syncCancelling}
-                      onClick={() => {
-                        requestCancelSyncDrain();
-                        setSyncProgress(getSyncProgress());
-                        setMsg(t('admin.syncCancelRequested'));
-                        setMsgTone('ok');
-                      }}
-                    >
-                      {syncCancelling ? t('admin.syncStopping') : t('admin.syncStop')}
-                    </Button>
-                  ) : (
-                    <Button icon={Icons.syncNow}
-                      variant="secondary"
-                      disabled={syncBusy || !liveSync}
-                      onClick={() => void onSyncNow()}
-                    >
-                      {t('admin.syncNow')}
-                    </Button>
-                  )}
-                  {isHiddenSuper ? (
-                    <Button icon={Icons.syncDownload}
-                      variant="ghost"
-                      disabled={syncBusy || syncActive}
-                      onClick={() => void onBootstrapConnect()}
-                    >
-                      {t('admin.syncBootstrap')}
-                    </Button>
-                  ) : null}
-                  <Button icon={Icons.rehydrate}
-                    variant="ghost"
-                    disabled={syncBusy || syncActive || !liveSync}
-                    onClick={() => void onRehydrate()}
-                  >
-                    {t('admin.syncRehydrate')}
-                  </Button>
-                </div>
-              </div>
+              </Section>
             ) : null}
-            <PrinterPrefsPanel />
+            <Section title={t('admin.acctPermsTitle')}>
+              <Checkbox
+                checked={acctEditPersonnel}
+                onChange={(e) => void onToggleAcctEditPersonnel(e.target.checked)}
+                label={t('admin.acctEditPersonnelLabel')}
+              />
+              <p className="mt-1 text-[13px] text-ink-secondary">{t('admin.acctEditPersonnelHint')}</p>
+            </Section>
             <SyncConflictReviewPanel />
             <AdminAccessPanel />
           </div>

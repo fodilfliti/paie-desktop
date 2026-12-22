@@ -37,6 +37,7 @@ import {
 import { exportTresorDossierFolder } from './exportTresorDossierFolder';
 import {
   listPayrollRuns,
+  pickDefaultPayrollRun,
   previewTresorSlices,
   runTresorDossier,
   type TresorDossierOptions,
@@ -81,9 +82,9 @@ const REPORT_KEYS = REPORT_KEYS_ALL.filter(
   (r) => r.key !== 'includeR3CnasDetail' || showCnasDetailReport(),
 );
 
-export function TresorDossierPage() {
 const CARD = 'rounded-sm border border-strong bg-desk-raised p-3 shadow-sm';
 
+export function TresorDossierPage() {
   const { t, i18n } = useTranslation();
   const { go, user } = useAuth();
   const showDevPrint = showAdvancedAdminTools(user?.username);
@@ -113,7 +114,6 @@ const CARD = 'rounded-sm border border-strong bg-desk-raised p-3 shadow-sm';
     },
   );
   const [busy, setBusy] = useState(false);
-  const { setMsg, setMsgTone } = useFlashMsg();
   const busyRef = useRef(false);
   busyRef.current = busy;
   useEffect(() => {
@@ -121,6 +121,7 @@ const CARD = 'rounded-sm border border-strong bg-desk-raised p-3 shadow-sm';
     registerDetailDirtyCheck(() => busyRef.current, 'common.busyCloseConfirm');
     return () => registerDetailDirtyCheck(null);
   }, []);
+  const { setMsg, setMsgTone } = useFlashMsg();
   const [includeHawalaTable, setIncludeHawalaTable] = useState(
     () => savedSel?.group7.includeHawalaTable ?? DEFAULT_TRESOR_GROUP7.includeHawalaTable,
   );
@@ -151,8 +152,9 @@ const CARD = 'rounded-sm border border-strong bg-desk-raised p-3 shadow-sm';
     void (async () => {
       const list = await listPayrollRuns();
       setRuns(list);
-      if (list[0]) {
-        setRunKey(`${list[0].year}-${list[0].month}`);
+      const def = pickDefaultPayrollRun(list);
+      if (def) {
+        setRunKey(`${def.year}-${def.month}`);
       }
     })();
   }, []);
@@ -799,9 +801,9 @@ const CARD = 'rounded-sm border border-strong bg-desk-raised p-3 shadow-sm';
               </div>
             </>
           )}
+        </section>
 
         <section className={CARD}>
-        </section>
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-sm font-semibold text-navy">{t('tresor.reportsTitle')}</h2>
               <div className="flex flex-wrap items-center gap-1.5">
@@ -870,10 +872,10 @@ const CARD = 'rounded-sm border border-strong bg-desk-raised p-3 shadow-sm';
               })}
             </div>
         </section>
+        </div>
+        </div>
       </div>
       <ConfirmDialog
-        </div>
-        </div>
         open={confirmAutoPrint}
         title={t('tresor.autoPrintConfirmTitle')}
         message={

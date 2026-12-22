@@ -22,6 +22,7 @@ export {
 } from './FormControls';
 export { MenuBar, AppTitleBar, type MenuGroup, type MenuAction } from './MenuBar';
 export { PageFrame } from './PageFrame';
+export { Section } from './Section';
 export { SplitPane } from './SplitPane';
 export { TabStrip, type TabItem } from './TabStrip';
 export { ToolbarMenu, type ToolbarMenuItem } from './ToolbarMenu';

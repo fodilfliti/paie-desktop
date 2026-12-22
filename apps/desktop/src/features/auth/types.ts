@@ -56,7 +56,7 @@ export interface AuthContextValue {
   dbReady: boolean;
   /** True when logged-in username is the hidden super (`ojor_super`). */
   isHiddenSuper: boolean;
-  login: (username: string, password: string) => Promise<string | null>;
+  login: (username: string, password: string, rememberMe?: boolean) => Promise<string | null>;
   logout: () => void;
   unlock: (password: string) => Promise<boolean>;
   lock: () => void;
@@ -75,5 +75,6 @@ export function useAuth(): AuthContextValue {
 }
 
 export const SESSION_KEY = 'ojordesk.session.v1';
+export const REMEMBER_KEY = 'ojordesk.remember.v1';
 export const NAV_KEY = 'ojordesk.nav.v1';
 export const IDLE_MS = 15 * 60 * 1000;

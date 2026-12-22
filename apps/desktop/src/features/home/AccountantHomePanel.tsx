@@ -55,8 +55,8 @@ export function AccountantHomePanel({ stats }: { stats: AccountantHomeStats }) {
   const pendingCount = usePendingPayCount();
 
   return (
-    <section className="space-y-2 rounded-sm border border-desk bg-desk p-2.5">
-      <h2 className="text-xs font-semibold text-navy">{t('home.panelAccountant')}</h2>
+    <section className="space-y-2 rounded-sm border border-[var(--accent-mid)] bg-[var(--accent-soft)] p-3">
+      <h2 className="text-[13px] font-bold text-navy">{t('home.panelAccountant')}</h2>
       <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
         <MetricTile
           label={t('home.activeWorkers')}

@@ -57,9 +57,11 @@ export interface DesktopBootstrapConfig {
   cloudSyncEnabled: boolean;
 }
 
+// Must stay a literal `import.meta.env` — Vite only inlines it in prod builds when written this way.
+const VITE_ENV = import.meta.env as unknown as Record<string, string | undefined>;
+
 function env(key: string): string | undefined {
-  const meta = import.meta as ImportMeta & { env?: Record<string, string | undefined> };
-  return meta.env?.[key];
+  return VITE_ENV[key];
 }
 
 function boolEnv(key: string, fallback: boolean): boolean {

@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { createPortal } from 'react-dom';
 import { ICON_SIZE, type LucideIcon } from './icons';
 
 export interface ToolbarMenuItem {
@@ -10,10 +11,16 @@ export interface ToolbarMenuItem {
   disabled?: boolean;
   separator?: boolean;
   onClick?: () => void;
+  /** Cascade flyout, same behaviour as the navigation menu. Items inside are flat. */
+  submenu?: ToolbarMenuItem[];
 }
+
+const ROW_CLASS =
+  'flex w-full items-center justify-between gap-3 px-3 py-1.5 text-start text-xs text-ink hover:bg-navy hover:text-ink-on disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink';
 
 /**
  * Dense CommandBar dropdown (Print / Export) — Windows toolbar style.
+ * Items with `submenu` open a flyout on hover/click, like the navigation menu.
  */
 export function ToolbarMenu({
   label,
@@ -33,8 +40,13 @@ export function ToolbarMenu({
 }) {
   const [open, setOpen] = useState(false);
   const [shiftX, setShiftX] = useState(0);
+  const [openSubId, setOpenSubId] = useState<string | null>(null);
+  const [flyoutPos, setFlyoutPos] = useState<{ top: number; left?: number; right?: number } | null>(
+    null,
+  );
   const rootRef = useRef<HTMLDivElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
+  const flyoutRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
     if (!open) {
@@ -55,9 +67,14 @@ export function ToolbarMenu({
   }, [open, items.length]);
 
   useEffect(() => {
-    if (!open) return;
+    if (!open) {
+      setOpenSubId(null);
+      return;
+    }
     function onDoc(e: MouseEvent) {
-      if (!rootRef.current?.contains(e.target as Node)) setOpen(false);
+      const target = e.target as Node;
+      if (rootRef.current?.contains(target) || flyoutRef.current?.contains(target)) return;
+      setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
       if (e.key === 'Escape') setOpen(false);
@@ -69,6 +86,15 @@ export function ToolbarMenu({
       document.removeEventListener('keydown', onKey);
     };
   }, [open]);
+
+  function openFlyout(id: string, el: HTMLElement) {
+    const r = el.getBoundingClientRect();
+    const rtl = rootRef.current ? getComputedStyle(rootRef.current).direction === 'rtl' : true;
+    setFlyoutPos(rtl ? { top: r.top, right: window.innerWidth - r.left } : { top: r.top, left: r.right });
+    setOpenSubId(id);
+  }
+
+  const openItem = openSubId ? items.find((i) => i.id === openSubId) : undefined;
 
   return (
     <div ref={rootRef} className="relative shrink-0">
@@ -102,18 +128,32 @@ export function ToolbarMenu({
           {header != null && (
             <div className="border-b border-desk px-2 py-1.5">{header}</div>
           )}
-          {items.map((item) =>
-            item.separator ? (
-              <div key={item.id} className="my-0.5 border-t border-desk" />
-            ) : (
+          {items.map((item) => {
+            if (item.separator) {
+              return <div key={item.id} className="my-0.5 border-t border-desk" />;
+            }
+            const hasSub = (item.submenu?.length ?? 0) > 0;
+            const subOpen = hasSub && openSubId === item.id;
+            return (
               <button
                 key={item.id}
                 type="button"
                 role="menuitem"
                 disabled={item.disabled}
-                className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-start text-xs text-ink hover:bg-navy hover:text-ink-on disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink"
-                onClick={() => {
+                aria-haspopup={hasSub ? 'menu' : undefined}
+                aria-expanded={hasSub ? subOpen : undefined}
+                className={`${ROW_CLASS} ${subOpen ? 'bg-navy text-ink-on' : ''}`}
+                onMouseEnter={(e) => {
+                  if (hasSub) openFlyout(item.id, e.currentTarget);
+                  else setOpenSubId(null);
+                }}
+                onClick={(e) => {
                   if (item.disabled) return;
+                  if (hasSub) {
+                    if (subOpen) setOpenSubId(null);
+                    else openFlyout(item.id, e.currentTarget);
+                    return;
+                  }
                   item.onClick?.();
                   setOpen(false);
                 }}
@@ -124,19 +164,76 @@ export function ToolbarMenu({
                   ) : null}
                   {item.label}
                 </span>
-                {item.hint ? (
-                  <span
-                    className="shrink-0 rounded-sm border border-desk bg-control px-1 py-px font-mono text-[12px] font-semibold tracking-wide opacity-90"
-                    aria-hidden
-                  >
-                    {item.hint}
-                  </span>
-                ) : null}
+                <span className="inline-flex items-center gap-2">
+                  {item.hint ? (
+                    <span
+                      className="shrink-0 rounded-sm border border-desk bg-control px-1 py-px font-mono text-[12px] font-semibold tracking-wide opacity-90"
+                      aria-hidden
+                    >
+                      {item.hint}
+                    </span>
+                  ) : null}
+                  {hasSub ? (
+                    <span className="text-[12px] opacity-80 rtl:rotate-180" aria-hidden>
+                      ›
+                    </span>
+                  ) : null}
+                </span>
               </button>
-            ),
-          )}
+            );
+          })}
         </div>
       )}
+      {open && openItem?.submenu && flyoutPos
+        ? createPortal(
+            <div
+              ref={flyoutRef}
+              role="menu"
+              style={{
+                position: 'fixed',
+                top: flyoutPos.top,
+                left: flyoutPos.left,
+                right: flyoutPos.right,
+              }}
+              className="z-[60] max-h-[70vh] min-w-[220px] overflow-y-auto border border-strong bg-desk-raised py-0.5 shadow-menu"
+            >
+              {openItem.submenu.map((sub) =>
+                sub.separator ? (
+                  <div key={sub.id} className="my-0.5 border-t border-desk" />
+                ) : (
+                  <button
+                    key={sub.id}
+                    type="button"
+                    role="menuitem"
+                    disabled={sub.disabled}
+                    className={ROW_CLASS}
+                    onClick={() => {
+                      if (sub.disabled) return;
+                      sub.onClick?.();
+                      setOpen(false);
+                    }}
+                  >
+                    <span className="inline-flex items-center gap-2">
+                      {sub.icon ? (
+                        <sub.icon size={ICON_SIZE.menu} aria-hidden className="shrink-0 opacity-80" />
+                      ) : null}
+                      {sub.label}
+                    </span>
+                    {sub.hint ? (
+                      <span
+                        className="shrink-0 rounded-sm border border-desk bg-control px-1 py-px font-mono text-[12px] font-semibold tracking-wide opacity-90"
+                        aria-hidden
+                      >
+                        {sub.hint}
+                      </span>
+                    ) : null}
+                  </button>
+                ),
+              )}
+            </div>,
+            document.body,
+          )
+        : null}
     </div>
   );
 }

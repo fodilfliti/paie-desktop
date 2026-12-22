@@ -338,8 +338,8 @@ export function AdminOrgPage() {
       }
     >
       <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
-        <section className="mb-3 max-w-3xl border border-desk p-3">
-          <h2 className="mb-0.5 text-sm font-semibold text-ink">{t('admin.orgHeaderTitle')}</h2>
+        <section className="mb-3 max-w-3xl rounded-sm border border-strong bg-desk-raised p-4 shadow-sm">
+          <h2 className="mb-1 text-sm font-semibold text-navy">{t('admin.orgHeaderTitle')}</h2>
           <p className="mb-3 text-[13px] text-ink-muted">{t('admin.orgHeaderHint')}</p>
           <div className="space-y-3">
             {ORG_FIELD_PAIRS.map((pair) => (
@@ -373,8 +373,8 @@ export function AdminOrgPage() {
           </div>
         </section>
 
-        <section className="mb-3 max-w-3xl border border-desk p-3">
-          <h2 className="mb-0.5 text-sm font-semibold text-ink">G50 — Données d'inspection</h2>
+        <section className="mb-3 max-w-3xl rounded-sm border border-strong bg-desk-raised p-4 shadow-sm">
+          <h2 className="mb-1 text-sm font-semibold text-navy">G50 — Données d'inspection</h2>
           <p className="mb-3 text-[13px] text-ink-muted">Inspection, recette, NIF et activité utilisés dans la déclaration G50.</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {G50_FIELDS.map((field) => (
@@ -394,8 +394,8 @@ export function AdminOrgPage() {
           </div>
         </section>
 
-        <section className="mb-3 max-w-3xl border border-desk p-3">
-          <h2 className="mb-0.5 text-sm font-semibold text-ink">التصنيف حسب النشاط — Classification budgétaire (LOLF)</h2>
+        <section className="mb-3 max-w-3xl rounded-sm border border-strong bg-desk-raised p-4 shadow-sm">
+          <h2 className="mb-1 text-sm font-semibold text-navy">التصنيف حسب النشاط — Classification budgétaire (LOLF)</h2>
           <p className="mb-3 text-[13px] text-ink-muted">محفظة البرامج، البرنامج، البرنامج الفرعي، النشاط، النشاط الفرعي — تظهر في كل التقارير</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {LOLF_FIELDS.map((field) => (
@@ -415,8 +415,8 @@ export function AdminOrgPage() {
           </div>
         </section>
 
-        <section className="max-w-3xl border border-desk p-3">
-          <h2 className="mb-0.5 text-sm font-semibold text-ink">{t('admin.tresorTitle')}</h2>
+        <section className="max-w-3xl rounded-sm border border-strong bg-desk-raised p-4 shadow-sm">
+          <h2 className="mb-1 text-sm font-semibold text-navy">{t('admin.tresorTitle')}</h2>
           <p className="mb-3 text-[13px] text-ink-muted">{t('admin.tresorHint')}</p>
           <div className="grid gap-2 sm:grid-cols-2">
             {TRESOR_FIELDS.map((field) => (

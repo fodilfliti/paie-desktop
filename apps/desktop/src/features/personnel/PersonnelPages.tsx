@@ -82,6 +82,7 @@ import { openSlipWindow, openWorkerWindow } from '../windows/detailWindows';
 import { useDetailWindowRefresh } from '../windows/useDetailWindowRefresh';
 import type { PersonnelReportKind } from './personnelReports';
 import {
+  PERSONNEL_LIST_REPORT_GROUPS,
   personnelReportsForListPage,
   personnelReportsForWorkerPage,
 } from './personnelReports';
@@ -118,6 +119,7 @@ export interface WorkerRow {
   hire_date: string | null;
   marital_status: string | null;
   spouse_unemployed: number | null;
+  is_handicapped: number | null;
   children_count: number | null;
   children_over_10: number | null;
   gender: string | null;
@@ -565,13 +567,33 @@ export function PersonnelListPage() {
             ))}
           </ToolbarSelect>
           <CommandSep />
-          <ToolbarMenu icon={Icons.print}
+          <ToolbarMenu
+            icon={Icons.print}
             label={t('personnel.printMenu')}
-            items={personnelReportsForListPage().map((r) => ({
-              id: r.kind,
-              label: t(r.labelKey),
-              onClick: () => openPersonnelReport(r.kind),
-            }))}
+            items={(() => {
+              const byKind = new Map(
+                personnelReportsForListPage().map((r) => [r.kind, r]),
+              );
+              return PERSONNEL_LIST_REPORT_GROUPS.flatMap((grp) => {
+                const submenu = grp.kinds
+                  .map((k) => byKind.get(k))
+                  .filter((r): r is NonNullable<typeof r> => r != null)
+                  .map((r) => ({
+                    id: r.kind,
+                    label: t(r.labelKey),
+                    onClick: () => openPersonnelReport(r.kind),
+                  }));
+                if (submenu.length === 0) return [];
+                return [
+                  {
+                    id: grp.id,
+                    label: t(grp.labelKey),
+                    icon: Icons[grp.iconKey],
+                    submenu,
+                  },
+                ];
+              });
+            })()}
           />
           {canEdit && (
             <Button
@@ -1175,7 +1197,7 @@ export function PersonnelDetailPage() {
     const rows = await queryAll<WorkerRow>(
       `SELECT id, matricule, last_name_ar, first_name_ar, last_name_fr, first_name_fr,
               employment_type, status_code, career_state, separation_date, filiere_code, phone, nin, hire_date,
-              marital_status, spouse_unemployed,
+              marital_status, spouse_unemployed, is_handicapped,
               children_count, children_over_10, gender, address, cnas_number, service_id,
               nomination_date, exit_code, budget_code, fonction_code,
               mutuelle_number, mutuelle_code, father_name, mother_name, name_ar_full,
@@ -1328,7 +1350,7 @@ export function PersonnelDetailPage() {
     await runSql(
       `UPDATE employees SET matricule=?, last_name_ar=?, first_name_ar=?, last_name_fr=?,
         first_name_fr=?, employment_type=?, filiere_code=?, phone=?, nin=?, hire_date=?,
-        address=?, cnas_number=?, marital_status=?, spouse_unemployed=?,
+        address=?, cnas_number=?, marital_status=?, spouse_unemployed=?, is_handicapped=?,
         children_count=?, children_over_10=?, gender=?, career_state=?, separation_date=?,
         nomination_date=?, exit_code=?, budget_code=?, fonction_code=?,
         mutuelle_number=?, mutuelle_code=?, father_name=?, mother_name=?, name_ar_full=?,
@@ -1353,6 +1375,7 @@ export function PersonnelDetailPage() {
         worker.cnas_number,
         marital,
         spouseFlag,
+        worker.is_handicapped ? 1 : 0,
         worker.children_count ?? 0,
         worker.children_over_10 ?? 0,
         worker.gender,
@@ -2383,6 +2406,14 @@ export function PersonnelDetailPage() {
                 <option value="Revocation">{t('personnel.exitRevocation')}</option>
               </Select>
               <p className="sm:col-span-2 text-[13px] text-ink-muted">{t('personnel.careerStateHint')}</p>
+              <Checkbox
+                label={t('personnel.isHandicapped')}
+                disabled={!canEdit}
+                checked={!!worker.is_handicapped}
+                onChange={(e) =>
+                  setWorker({ ...worker, is_handicapped: e.target.checked ? 1 : 0 })
+                }
+              />
               <div className="sm:col-span-2 rounded-sm border border-desk bg-desk-chrome px-2 py-1.5 text-[13px]">
                 <strong>{t('personnel.workforceFilter')}: </strong>
                 {isWorkforceActive(worker.status_code)

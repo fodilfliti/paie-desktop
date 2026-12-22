@@ -21,7 +21,7 @@ import {
 } from '../print/printPaperPrefs';
 import type { PrintPageKind } from '@paie/shared';
 
-export function PrinterPrefsPanel() {
+export function PrinterPrefsPanel({ embedded = false }: { embedded?: boolean }) {
   const { t, i18n } = useTranslation();
   const ar = !i18n.language?.startsWith('fr');
   const [printers, setPrinters] = useState<string[]>([]);
@@ -72,15 +72,31 @@ export function PrinterPrefsPanel() {
   };
 
   return (
-    <div className="border border-dashed border-desk p-2">
-      <h2 className="mb-1 font-semibold">{t('admin.printerPrefsTitle')}</h2>
-      <p className="mb-2 text-[13px] text-ink-secondary">{t('admin.printerPrefsHint')}</p>
+    <div className={embedded ? '' : 'rounded-sm border border-strong bg-desk-raised p-4 shadow-sm'}>
+      {embedded ? (
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <p className="text-[13px] text-ink-secondary">{t('admin.printerPrefsHint')}</p>
+          <Button icon={Icons.save} variant="primary" type="button" onClick={onSave}>
+            {t('admin.printerPrefsSave')}
+          </Button>
+        </div>
+      ) : (
+        <>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-navy">{t('admin.printerPrefsTitle')}</h2>
+            <Button icon={Icons.save} variant="primary" type="button" onClick={onSave}>
+              {t('admin.printerPrefsSave')}
+            </Button>
+          </div>
+          <p className="mb-3 text-[13px] text-ink-secondary">{t('admin.printerPrefsHint')}</p>
+        </>
+      )}
       {loading ? (
         <p className="mb-2 text-[13px] text-ink-muted">{t('admin.printerPrefsLoading')}</p>
       ) : printers.length === 0 ? (
         <p className="mb-2 text-[13px] text-danger">{t('admin.printerPrefsEmpty')}</p>
       ) : null}
-      <div className="max-h-64 space-y-1.5 overflow-auto rounded border border-desk bg-surface p-2">
+      <div className="max-h-72 space-y-1.5 overflow-auto rounded-sm border border-desk bg-desk-chrome p-2">
         {PRINT_PRINTER_KINDS.map((row) => {
           const paperChoices = paperChoicesForKind(row.kind);
           return (
@@ -124,11 +140,6 @@ export function PrinterPrefsPanel() {
             </div>
           );
         })}
-      </div>
-      <div className="mt-2 flex flex-wrap items-center gap-2">
-        <Button icon={Icons.save} variant="primary" type="button" onClick={onSave}>
-          {t('admin.printerPrefsSave')}
-        </Button>
       </div>
     </div>
   );

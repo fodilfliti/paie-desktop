@@ -319,24 +319,25 @@ pub fn backup_prune_dated(dir: String, keep: u32) -> Result<u32, String> {
 }
 
 /// Consistent snapshot via `VACUUM INTO` (safe while DB is open).
+/// Async command so Tauri runs it off the main UI thread.
 #[tauri::command]
-pub fn db_backup(
+pub async fn db_backup(
     app: AppHandle,
     state: State<'_, DbState>,
     dest_path: String,
 ) -> Result<(), String> {
-    let dest = dest_path.trim();
+    let dest = dest_path.trim().to_string();
     if dest.is_empty() {
         return Err("dest_path empty".into());
     }
-    if let Some(parent) = std::path::Path::new(dest).parent() {
+    if let Some(parent) = std::path::Path::new(&dest).parent() {
         if !parent.as_os_str().is_empty() {
             std::fs::create_dir_all(parent).map_err(|e| format!("create dest dir: {e}"))?;
         }
     }
     // Remove existing target so VACUUM INTO does not fail on overwrite.
-    if std::path::Path::new(dest).exists() {
-        std::fs::remove_file(dest).map_err(|e| format!("remove existing backup: {e}"))?;
+    if std::path::Path::new(&dest).exists() {
+        std::fs::remove_file(&dest).map_err(|e| format!("remove existing backup: {e}"))?;
     }
     let escaped = dest.replace('\'', "''");
     with_conn(&state, &app, |conn| {

@@ -64,13 +64,13 @@ export type BackupSettings = {
 
 export function loadBackupSettings(): BackupSettings {
   if (typeof localStorage === 'undefined') {
-    return { rootPath: '', autoOnOpen: true, autoOnClose: true, lastOpenDay: '' };
+    return { rootPath: '', autoOnOpen: false, autoOnClose: true, lastOpenDay: '' };
   }
   const autoOpenRaw = localStorage.getItem(LS_AUTO_OPEN);
   const autoCloseRaw = localStorage.getItem(LS_AUTO_CLOSE);
   return {
     rootPath: localStorage.getItem(LS_ROOT) ?? '',
-    autoOnOpen: autoOpenRaw == null ? true : autoOpenRaw === '1',
+    autoOnOpen: autoOpenRaw == null ? false : autoOpenRaw === '1',
     autoOnClose: autoCloseRaw == null ? true : autoCloseRaw === '1',
     lastOpenDay: localStorage.getItem(LS_LAST_OPEN_DAY) ?? '',
   };
@@ -158,6 +158,27 @@ export type AutoBackupResult =
   | { status: 'skipped'; reason: 'disabled' | 'no-root' | 'already-today' | 'not-tauri' }
   | { status: 'error'; error: string };
 
+export type AutoBackupPhase = 'open' | 'close' | null;
+
+const busyListeners = new Set<(phase: AutoBackupPhase) => void>();
+let currentBusyPhase: AutoBackupPhase = null;
+
+function setBusyPhase(phase: AutoBackupPhase): void {
+  currentBusyPhase = phase;
+  for (const fn of busyListeners) fn(phase);
+}
+
+/** Subscribe to active open/close auto-backup progress (null when idle). */
+export function subscribeAutoBackupBusy(
+  cb: (phase: AutoBackupPhase) => void,
+): () => void {
+  busyListeners.add(cb);
+  cb(currentBusyPhase);
+  return () => {
+    busyListeners.delete(cb);
+  };
+}
+
 export async function runAutoBackupOnOpen(): Promise<AutoBackupResult> {
   if (!isTauri()) return { status: 'skipped', reason: 'not-tauri' };
   const s = loadBackupSettings();
@@ -165,12 +186,15 @@ export async function runAutoBackupOnOpen(): Promise<AutoBackupResult> {
   if (!s.rootPath.trim()) return { status: 'skipped', reason: 'no-root' };
   const day = todayStamp();
   if (s.lastOpenDay === day) return { status: 'skipped', reason: 'already-today' };
+  setBusyPhase('open');
   try {
     const path = await backupToConfiguredFolder();
     saveBackupSettings({ lastOpenDay: day });
     return { status: 'ok', path };
   } catch (e) {
     return { status: 'error', error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    setBusyPhase(null);
   }
 }
 
@@ -179,6 +203,7 @@ export async function runAutoBackupOnClose(): Promise<AutoBackupResult> {
   const s = loadBackupSettings();
   if (!s.autoOnClose) return { status: 'skipped', reason: 'disabled' };
   if (!s.rootPath.trim()) return { status: 'skipped', reason: 'no-root' };
+  setBusyPhase('close');
   try {
     const path = await Promise.race([
       backupToConfiguredFolder(),
@@ -189,6 +214,8 @@ export async function runAutoBackupOnClose(): Promise<AutoBackupResult> {
     return { status: 'ok', path };
   } catch (e) {
     return { status: 'error', error: e instanceof Error ? e.message : String(e) };
+  } finally {
+    setBusyPhase(null);
   }
 }
 

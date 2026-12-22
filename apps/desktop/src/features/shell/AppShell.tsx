@@ -17,6 +17,7 @@ import { RENDEMENT_REPORTS } from '../payroll/rendementReports';
 import { isHelpMenuVisible, showInNav } from '../../config/navVisibility';
 import { useDevOptions } from '../../config/devOptions';
 import { DevOptionsDialog } from './DevOptionsDialog';
+import { PrinterPrefsPanel } from '../admin/PrinterPrefsPanel';
 
 function reportMenuItem(
   id: string,
@@ -37,6 +38,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     usePayrollReport();
   const [aboutOpen, setAboutOpen] = useState(false);
   const [devOptionsOpen, setDevOptionsOpen] = useState(false);
+  const [printersOpen, setPrintersOpen] = useState(false);
   useDevOptions();
   const [deployMode, setDeployMode] = useState<DeployMode>(desktopBootstrap.deployMode);
   const [lastSyncHint, setLastSyncHint] = useState('');
@@ -681,6 +683,13 @@ export function AppShell({ children }: { children: ReactNode }) {
           },
         ]
       : []),
+    {
+      id: 'printer-prefs',
+      label: lang === 'fr' ? 'Imprimantes' : 'الطابعات',
+      icon: Icons.print,
+      items: [],
+      onClick: () => setPrintersOpen(true),
+    } satisfies MenuGroup,
     ...(import.meta.env.DEV || isHiddenSuper || isAdmin
       ? [
           {
@@ -802,6 +811,14 @@ export function AppShell({ children }: { children: ReactNode }) {
             </Button>
           </div>
         </div>
+      </Dialog>
+      <Dialog
+        open={printersOpen}
+        title={t('admin.printerPrefsTitle')}
+        onClose={() => setPrintersOpen(false)}
+        wide
+      >
+        <PrinterPrefsPanel embedded />
       </Dialog>
       <DevOptionsDialog
         open={devOptionsOpen}

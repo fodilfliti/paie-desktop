@@ -47,6 +47,7 @@ import {
   type WorkerScope,
 } from '@paie/shared';
 import { PendingPayBanner } from './PendingPayBanner';
+import { pickDefaultPayrollRun } from './runPayrollReport';
 import {
   calcForWorker,
   decodeFieldValue,
@@ -134,7 +135,7 @@ export function PayrollPage() {
   const { t, i18n } = useTranslation();
   const { flash } = useFlash();
   const { openPayrollReport, setPayrollPagePrefill } = usePayrollReport();
-  const { go, hasRole, nav, user } = useAuth();
+  const { go, hasRole, canAccess, nav, user } = useAuth();
   const canCalc = hasRole('accountant', 'admin');
   const showDevTools = showAdvancedAdminTools(user?.username);
   const [runs, setRuns] = useState<RunRow[]>([]);
@@ -175,10 +176,11 @@ export function PayrollPage() {
        ORDER BY year DESC, month DESC`,
     );
     setRuns(r);
-    if (!runId && r[0]) {
-      go({ page: 'payroll', runId: r[0].id, workerId: focusWorkerId });
-    } else if (runId && !r.some((x) => x.id === runId) && r[0]) {
-      go({ page: 'payroll', runId: r[0].id, workerId: focusWorkerId });
+    const def = pickDefaultPayrollRun(r);
+    if (!runId && def) {
+      go({ page: 'payroll', runId: def.id, workerId: focusWorkerId });
+    } else if (runId && !r.some((x) => x.id === runId) && def) {
+      go({ page: 'payroll', runId: def.id, workerId: focusWorkerId });
     }
     return r;
   }
@@ -986,25 +988,75 @@ export function PayrollPage() {
             </>
           )}
           <CommandSep />
-          <ToolbarMenu icon={Icons.print}
+          <ToolbarMenu
+            icon={Icons.print}
             label={t('payroll.printMenu')}
-            items={PAYROLL_REPORTS.filter(
-              (r) =>
-                r.group === 'print' &&
-                (r.kind !== 'print-cnas-detail' || showCnasDetailReport()),
-            ).flatMap((r) => {
-              const row = {
-                id: r.kind,
-                label: t(r.labelKey),
-                hint: r.code,
-                onClick: () => openReport(r.kind),
-              };
-              // Visual groups: slips/mandats | paie lists | remaining lists
-              if (r.kind === 'print-paie-list' || r.kind === 'print-compte-emp') {
-                return [{ id: `sep-${r.kind}`, label: '', separator: true as const }, row];
-              }
-              return [row];
-            })}
+            items={(() => {
+              const byKind = new Map(
+                PAYROLL_REPORTS.filter(
+                  (r) =>
+                    r.group === 'print' &&
+                    (r.kind !== 'print-cnas-detail' || showCnasDetailReport()),
+                ).map((r) => [r.kind, r]),
+              );
+              const groups: {
+                id: string;
+                labelKey: string;
+                icon: typeof Icons.print;
+                kinds: PayrollReportKind[];
+              }[] = [
+                {
+                  id: 'print-grp-slips',
+                  labelKey: 'payroll.printGroupSlips',
+                  icon: Icons.print,
+                  kinds: ['print-decompte', 'print-bulletin', 'print-bulletin-all', 'print-mandat'],
+                },
+                {
+                  id: 'print-grp-lists',
+                  labelKey: 'payroll.printGroupLists',
+                  icon: Icons.reports,
+                  kinds: [
+                    'print-paie-list',
+                    'print-paie-global',
+                    'print-compte-emp',
+                    'print-allocation',
+                    'print-prelevements',
+                  ],
+                },
+                {
+                  id: 'print-grp-cnas',
+                  labelKey: 'payroll.printGroupCnas',
+                  icon: Icons.cnas,
+                  kinds: ['print-cnas', 'print-cnas-detail', 'print-cos'],
+                },
+                {
+                  id: 'print-grp-tresor',
+                  labelKey: 'payroll.printGroupTresor',
+                  icon: Icons.tresor,
+                  kinds: ['print-tresor-avis', 'print-tresor-sosial', 'print-tresor-cnas25'],
+                },
+              ];
+              return groups.flatMap((grp) => {
+                const submenu = grp.kinds
+                  .map((k) => byKind.get(k))
+                  .filter((r): r is NonNullable<typeof r> => r != null)
+                  .map((r) => ({
+                    id: r.kind,
+                    label: t(r.labelKey),
+                    hint: r.code,
+                    onClick: () => openReport(r.kind),
+                  }));
+                if (submenu.length === 0) return [];
+                return [
+                  {
+                    id: grp.id,
+                    label: t(grp.labelKey),
+                    icon: grp.icon,
+                    submenu,
+                  },
+                ];
+              });
+            })()}
           />
           {canCalc && (
             <ToolbarMenu icon={Icons.export}
@@ -1022,6 +1074,19 @@ export function PayrollPage() {
               <CommandSep />
               <Button icon={Icons.add} variant="successOutline" onClick={() => void createFocusedSlip()}>
                 {t('payroll.createSlip')}
+              </Button>
+            </>
+          )}
+          {canAccess('payroll-tresor') && (
+            <>
+              <CommandSep />
+              <Button
+                icon={Icons.tresor}
+                variant="secondary"
+                className="shrink-0 whitespace-nowrap !h-auto min-h-7 py-1"
+                onClick={() => go({ page: 'payroll-tresor' })}
+              >
+                {t('menu.openTresorDossier')}
               </Button>
             </>
           )}

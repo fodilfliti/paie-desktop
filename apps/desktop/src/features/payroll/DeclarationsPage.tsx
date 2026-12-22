@@ -17,6 +17,7 @@ import { loadPrintLocale, savePrintLocale } from '../print/openDecomptePrint';
 import type { DocumentLocale } from '../../types/printTemplate';
 import {
   listPayrollRuns,
+  pickDefaultPayrollRun,
   runDeclaration,
   type DeclarationKind,
   type DeclarationOutput,
@@ -54,9 +55,10 @@ export function DeclarationsPage() {
     void (async () => {
       const list = await listPayrollRuns();
       setRuns(list);
-      if (list[0]) {
-        setRunKey(`${list[0].year}-${list[0].month}`);
-        setYearOnly(list[0].year);
+      const def = pickDefaultPayrollRun(list);
+      if (def) {
+        setRunKey(`${def.year}-${def.month}`);
+        setYearOnly(def.year);
       }
     })();
   }, []);

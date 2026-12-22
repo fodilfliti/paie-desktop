@@ -11,6 +11,7 @@ import {
   ConfirmDialog,
   Dialog,
   PageFrame,
+  Section,
   useFlashMsg,
   Icons,
 } from '../../components/ui';
@@ -332,101 +333,91 @@ export function AdminBackupPage() {
       }
     >
       <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
-        <div className="max-w-lg space-y-4">
-          <div className="border border-desk bg-desk-raised p-3">
-            <h2 className="mb-2 font-semibold text-navy">{t('admin.backupNowTitle')}</h2>
-            <div className="space-y-2.5">
-              <div>
-                <p className="mb-0.5 text-[13px] font-semibold">{t('admin.backupSaveTitle')}</p>
-                <p className="mb-1.5 text-[13px] text-ink-muted">{t('admin.backupSaveHint')}</p>
-                <Button icon={Icons.backup}
-                  variant="primary"
-                  disabled={backupBusy || !settings.rootPath.trim()}
-                  onClick={() => void onCopyNow()}
-                >
-                  {t('admin.autoBackupCopyNow')}
-                </Button>
-              </div>
-              <div className="border-t border-desk pt-2.5">
-                <p className="mb-0.5 text-[13px] font-semibold">{t('admin.backupSaveAsTitle')}</p>
-                <p className="mb-1.5 text-[13px] text-ink-muted">{t('admin.backupSaveAsHint')}</p>
-                <Button icon={Icons.save}
-                  variant="secondary"
-                  disabled={backupBusy}
-                  onClick={() => void onBackupSaveAs()}
-                >
-                  {t('admin.backupSaveAs')}
-                </Button>
-              </div>
+        <div className="max-w-2xl space-y-3">
+          <Section title={t('admin.autoBackupTitle')} hint={t('admin.autoBackupHint')}>
+            <div className="mb-1 text-[13px] font-semibold text-ink">
+              {t('admin.autoBackupFolderLabel')}
             </div>
-          </div>
-
-          <div className="border border-dashed border-desk p-3">
-            <h2 className="mb-1 font-semibold">{t('admin.autoBackupTitle')}</h2>
-            <p className="mb-2 text-[13px] text-ink-secondary">{t('admin.autoBackupHint')}</p>
-            <p className="mb-2 text-[13px] font-medium text-ink">
-              {resolvedDir
-                ? t('admin.autoBackupCurrent', { path: resolvedDir })
-                : t('admin.autoBackupNoRoot')}
-            </p>
-            <div className="mb-2 flex flex-wrap gap-2">
-              {probe.documents ? (
-                <Button icon={Icons.folder}
-                  variant="secondary"
-                  disabled={backupBusy}
-                  onClick={() => chooseRoot(probe.documents!)}
-                >
-                  {t('admin.autoBackupDocuments')}
-                </Button>
-              ) : null}
-              {probe.drives.map((drive) => (
-                <Button icon={Icons.drive}
-                  key={drive}
-                  variant="secondary"
-                  disabled={backupBusy}
-                  onClick={() => chooseRoot(drive)}
-                >
-                  {t('admin.autoBackupDrive', { drive })}
-                </Button>
-              ))}
-              <Button icon={Icons.folder} variant="ghost" disabled={backupBusy} onClick={() => void onBrowseRoot()}>
+            <div className="mb-3 flex flex-wrap items-center gap-2">
+              <div
+                className="desk-control flex h-7 min-w-0 flex-1 items-center truncate px-2 font-mono text-[13px]"
+                dir="ltr"
+                title={resolvedDir || undefined}
+              >
+                {resolvedDir || '—'}
+              </div>
+              <Button
+                icon={Icons.folder}
+                variant="secondary"
+                className="shrink-0 whitespace-nowrap"
+                disabled={backupBusy}
+                onClick={() => void onBrowseRoot()}
+              >
                 {t('admin.autoBackupBrowse')}
               </Button>
             </div>
-            <label className="mb-1 flex items-center gap-2 text-[13px]">
-              <input
-                type="checkbox"
-                checked={settings.autoOnOpen}
-                onChange={(e) => patchSettings({ autoOnOpen: e.target.checked })}
-              />
-              {t('admin.autoBackupOnOpen')}
-            </label>
-            <label className="mb-2 flex items-center gap-2 text-[13px]">
-              <input
-                type="checkbox"
-                checked={settings.autoOnClose}
-                onChange={(e) => patchSettings({ autoOnClose: e.target.checked })}
-              />
-              {t('admin.autoBackupOnClose')}
-            </label>
-            <p className="mt-2 text-[13px] text-ink-muted">{t('admin.autoBackupKeyringNote')}</p>
-            <p className="mt-1 text-[13px] text-ink-muted">{t('admin.upgradeHint')}</p>
-          </div>
+            <div className="flex flex-wrap gap-x-5 gap-y-1 border-t border-desk pt-2">
+              <label className="flex items-center gap-2 text-[13px] font-medium">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-[var(--accent)]"
+                  checked={settings.autoOnOpen}
+                  disabled={!settings.rootPath.trim()}
+                  onChange={(e) => patchSettings({ autoOnOpen: e.target.checked })}
+                />
+                {t('admin.autoBackupOnOpen')}
+              </label>
+              <label className="flex items-center gap-2 text-[13px] font-medium">
+                <input
+                  type="checkbox"
+                  className="h-4 w-4 accent-[var(--accent)]"
+                  checked={settings.autoOnClose}
+                  disabled={!settings.rootPath.trim()}
+                  onChange={(e) => patchSettings({ autoOnClose: e.target.checked })}
+                />
+                {t('admin.autoBackupOnClose')}
+              </label>
+            </div>
+          </Section>
 
-          {isAdmin ? (
-            <div className="border border-dashed border-desk p-2">
-              <h2 className="mb-1 font-semibold">{t('admin.backupRestore')}</h2>
-              <p className="mb-2 text-[13px] text-ink-secondary">{t('admin.backupHint')}</p>
-              <Button icon={Icons.restore} variant="ghost" disabled={backupBusy} onClick={() => setRestoreOpen(true)}>
-                {t('admin.backupRestore')}
+          <Section title={t('admin.backupNowTitle')}>
+            <div className="flex flex-wrap gap-2">
+              <Button icon={Icons.backup}
+                variant="primary"
+                title={t('admin.backupSaveHint')}
+                disabled={backupBusy || !settings.rootPath.trim()}
+                onClick={() => void onCopyNow()}
+              >
+                {t('admin.autoBackupCopyNow')}
+              </Button>
+              <Button icon={Icons.save}
+                variant="secondary"
+                title={t('admin.backupSaveAsHint')}
+                disabled={backupBusy}
+                onClick={() => void onBackupSaveAs()}
+              >
+                {t('admin.backupSaveAs')}
               </Button>
             </div>
+            {!settings.rootPath.trim() ? (
+              <p className="mt-2 text-[13px] text-[var(--warning)]">{t('admin.autoBackupNoRoot')}</p>
+            ) : null}
+          </Section>
+
+          {isAdmin ? (
+            <Section
+              title={t('admin.backupRestore')}
+              hint={t('admin.backupHint')}
+              actions={
+                <Button icon={Icons.restore} variant="secondary" disabled={backupBusy} onClick={() => setRestoreOpen(true)}>
+                  {t('admin.backupRestore')}
+                </Button>
+              }
+            />
           ) : null}
 
           {isHiddenSuper ? (
-            <div className="border border-dashed border-desk p-2">
-              <h2 className="mb-1 font-semibold">{t('admin.sqlcipherTitle')}</h2>
-              <p className="text-[13px] text-ink-secondary">{t('admin.sqlcipherHint')}</p>
+            <Section title={t('admin.sqlcipherTitle')} hint={t('admin.sqlcipherHint')}>
               {keyringInfo ? (
                 <p className="mt-1 text-[13px] font-medium text-admin-600">{keyringInfo}</p>
               ) : null}
@@ -488,17 +479,20 @@ export function AdminBackupPage() {
                   <p className="mt-1 text-[13px] text-ink-muted">{t('admin.migrateE2eeHint')}</p>
                 </div>
               ) : null}
-            </div>
+            </Section>
           ) : null}
 
           {isHiddenSuper ? (
-            <div className="border border-dashed border-desk p-2">
-              <h2 className="mb-1 font-semibold text-danger">{t('admin.factoryResetTitle')}</h2>
-              <p className="mb-2 text-[13px] text-ink-secondary">{t('admin.factoryResetHint')}</p>
-              <Button icon={Icons.danger} variant="danger" disabled={backupBusy} onClick={() => setFactoryOpen(true)}>
-                {t('admin.factoryResetBtn')}
-              </Button>
-            </div>
+            <Section
+              danger
+              title={t('admin.factoryResetTitle')}
+              hint={t('admin.factoryResetHint')}
+              actions={
+                <Button icon={Icons.danger} variant="danger" disabled={backupBusy} onClick={() => setFactoryOpen(true)}>
+                  {t('admin.factoryResetBtn')}
+                </Button>
+              }
+            />
           ) : null}
         </div>
       </div>

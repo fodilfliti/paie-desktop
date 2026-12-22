@@ -198,6 +198,9 @@ function resolveRuntime(flags, { defaultEnv = 'dev' } = {}) {
   if (ojorEnv === 'prod') {
     overlay.NODE_ENV = 'production';
     overlay.VITE_OJOR_SHOW_ADVANCED_TOOLS = 'false';
+    // Vite inlines every VITE_* into the bundle; keep the super password out of shipped builds.
+    // A space (trimmed to '' in env.ts) because Windows drops empty env vars and .env.production would win.
+    overlay.VITE_OJOR_HIDDEN_ADMIN_PASSWORD = ' ';
   } else {
     if (!overlay.NODE_ENV) overlay.NODE_ENV = 'development';
   }

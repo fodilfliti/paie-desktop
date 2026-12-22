@@ -153,9 +153,9 @@ export function SyncConflictReviewPanel() {
   ];
 
   return (
-    <div className="border border-dashed border-desk p-2">
-      <h2 className="mb-1 font-semibold">{t('admin.conflictTitle')}</h2>
-      <p className="mb-2 text-[13px] text-ink-secondary">{t('admin.conflictHint')}</p>
+    <div className="rounded-sm border border-strong bg-desk-raised p-4 shadow-sm">
+      <h2 className="mb-2 text-sm font-semibold text-navy">{t('admin.conflictTitle')}</h2>
+      <p className="mb-3 text-[13px] text-ink-secondary">{t('admin.conflictHint')}</p>
       {unread > 0 ? (
         <p className="mb-2 text-[13px] font-medium text-admin-600">
           {t('admin.conflictUnread', { count: unread })}

@@ -19,6 +19,7 @@ import type { DocumentLocale } from '../../types/printTemplate';
 import { loadTresorMeta } from '../print/loadTresorMeta';
 import {
   listPayrollRuns,
+  pickDefaultPayrollRun,
   runEtatsMatrices,
   type MatrixReportKind,
 } from './runEtatsMatrices';
@@ -49,7 +50,8 @@ export function EtatsMatricesPage() {
     void (async () => {
       const list = await listPayrollRuns();
       setRuns(list);
-      if (list[0]) setRunKey(`${list[0].year}-${list[0].month}`);
+      const def = pickDefaultPayrollRun(list);
+      if (def) setRunKey(`${def.year}-${def.month}`);
       const meta = await loadTresorMeta();
       if (meta.chapitre) setChapitre(meta.chapitre);
       if (meta.article_salary) setArticle(meta.article_salary);

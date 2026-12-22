@@ -22,6 +22,7 @@ import {
   computeRappels,
   defaultOldPointValue,
   listPayrollRuns,
+  pickDefaultPayrollRun,
 } from './runRappels';
 
 function fmtDa(n: number): string {
@@ -63,8 +64,9 @@ export function RappelsPage() {
     void (async () => {
       const list = await listPayrollRuns();
       setRuns(list);
-      if (list[0]) {
-        const k = `${list[0].year}-${list[0].month}`;
+      const def = pickDefaultPayrollRun(list);
+      if (def) {
+        const k = `${def.year}-${def.month}`;
         setFromKey(k);
         setToKey(k);
       }

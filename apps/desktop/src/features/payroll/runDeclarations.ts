@@ -31,9 +31,9 @@ import {
   slipAdjFromRow,
   type SlipAdj,
 } from './payrollCalc';
-import { listPayrollRuns } from './runPayrollReport';
+import { listPayrollRuns, pickDefaultPayrollRun } from './runPayrollReport';
 
-export { listPayrollRuns };
+export { listPayrollRuns, pickDefaultPayrollRun };
 
 export type DeclarationKind = '301bis' | 'g50' | 'das';
 export type DeclarationOutput = 'print' | 'excel';

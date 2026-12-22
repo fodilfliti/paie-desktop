@@ -32,6 +32,7 @@ import {
   AuthContext,
   IDLE_MS,
   NAV_KEY,
+  REMEMBER_KEY,
   SESSION_KEY,
   type AppPage,
   type AuthUser,
@@ -149,6 +150,7 @@ export function AuthProvider({
   const detailKind = isDetail ? currentDetailKind() : null;
   const [user, setUser] = useState<AuthUser | null>(null);
   const [locked, setLocked] = useState(false);
+  const [remembered, setRemembered] = useState(false);
   const [nav, setNav] = useState<NavState>(() => {
     if (isDetail) {
       const fromHash = navFromDetailHash();
@@ -182,13 +184,65 @@ export function AuthProvider({
       setDbReady(true);
       try {
         const raw = sessionStorage.getItem(SESSION_KEY);
-        if (!raw) return;
-        const parsed = JSON.parse(raw) as AuthUser;
-        if (parsed?.id && parsed.username) {
-          setUser(parsed);
-          if (!isDetail) {
-            void import('../sync').then((m) => m.startSyncWorker()).catch(() => {});
+        if (raw) {
+          const parsed = JSON.parse(raw) as AuthUser;
+          if (parsed?.id && parsed.username) {
+            setUser(parsed);
+            if (!isDetail) {
+              try {
+                if (localStorage.getItem(REMEMBER_KEY)) setRemembered(true);
+              } catch {
+                /* ignore */
+              }
+              void import('../sync').then((m) => m.startSyncWorker()).catch(() => {});
+            }
+            return;
           }
+        }
+        // Restore remembered session across restarts (main window only), verifying user is still active.
+        if (!isDetail) {
+          const remRaw = localStorage.getItem(REMEMBER_KEY);
+          if (!remRaw) return;
+          const rem = JSON.parse(remRaw) as { id?: string };
+          if (!rem?.id) return;
+          const rows = await queryAll<{
+            id: string;
+            username: string;
+            display_name: string;
+            is_active: number;
+          }>(
+            `SELECT id, username, display_name, is_active
+             FROM users WHERE id = ? AND is_deleted = 0 LIMIT 1`,
+            [rem.id],
+          );
+          const row = rows[0];
+          if (!row || !row.is_active) {
+            localStorage.removeItem(REMEMBER_KEY);
+            return;
+          }
+          const roleRows = await queryAll<{ code: string }>(
+            `SELECT r.code FROM user_roles ur
+             JOIN roles r ON r.id = ur.role_id
+             WHERE ur.user_id = ? AND ur.is_deleted = 0 AND r.is_deleted = 0`,
+            [row.id],
+          );
+          const roles = roleRows
+            .map((r) => r.code as RoleCode)
+            .filter((c) => c === 'admin' || c === 'accountant' || c === 'personnel');
+          if (roles.length === 0) {
+            localStorage.removeItem(REMEMBER_KEY);
+            return;
+          }
+          const restored: AuthUser = {
+            id: row.id,
+            username: row.username,
+            displayName: row.display_name || row.username,
+            roles,
+          };
+          setUser(restored);
+          setRemembered(true);
+          sessionStorage.setItem(SESSION_KEY, JSON.stringify(restored));
+          void import('../sync').then((m) => m.startSyncWorker()).catch(() => {});
         }
       } catch {
         /* ignore */
@@ -196,11 +250,27 @@ export function AuthProvider({
     })();
   }, [isDetail]);
 
-  const persist = useCallback((u: AuthUser | null) => {
+  const persist = useCallback((u: AuthUser | null, rememberMe?: boolean) => {
     if (!u) {
       sessionStorage.removeItem(SESSION_KEY);
       sessionStorage.removeItem(NAV_KEY);
-    } else sessionStorage.setItem(SESSION_KEY, JSON.stringify(u));
+      try {
+        localStorage.removeItem(REMEMBER_KEY);
+      } catch {
+        /* ignore */
+      }
+    } else {
+      sessionStorage.setItem(SESSION_KEY, JSON.stringify(u));
+      try {
+        if (rememberMe) {
+          localStorage.setItem(REMEMBER_KEY, JSON.stringify({ id: u.id }));
+        } else if (rememberMe === false) {
+          localStorage.removeItem(REMEMBER_KEY);
+        }
+      } catch {
+        /* ignore */
+      }
+    }
   }, []);
 
   const persistNav = useCallback((n: NavState) => {
@@ -247,7 +317,8 @@ export function AuthProvider({
   }, [isDetail, locked]);
 
   useEffect(() => {
-    if (isDetail || !user || locked) return;
+    // When "Remember me" is active, only lock when the user explicitly clicks Lock.
+    if (isDetail || !user || locked || remembered) return;
     const id = window.setInterval(() => {
       if (Date.now() - lastTouch.current >= IDLE_MS) setLocked(true);
     }, 30_000);
@@ -261,10 +332,10 @@ export function AuthProvider({
       window.removeEventListener('pointerdown', onActivity);
       window.removeEventListener('keydown', onActivity);
     };
-  }, [isDetail, user, locked]);
+  }, [isDetail, user, locked, remembered]);
 
   const login = useCallback(
-    async (username: string, password: string): Promise<string | null> => {
+    async (username: string, password: string, rememberMe = false): Promise<string | null> => {
       if (!dbReady) return 'auth.dbNotReady';
       const rows = await queryAll<{
         id: string;
@@ -298,7 +369,8 @@ export function AuthProvider({
       };
       pendingPassword.current = password;
       setUser(u);
-      persist(u);
+      setRemembered(rememberMe);
+      persist(u, rememberMe);
       setLocked(false);
       setNav({ page: 'home' });
       persistNav({ page: 'home' });
@@ -325,6 +397,7 @@ export function AuthProvider({
       }
       void import('../sync').then((m) => m.stopSyncWorker()).catch(() => {});
       setUser(null);
+      setRemembered(false);
       persist(null);
       setLocked(false);
       pendingPassword.current = null;

@@ -49,6 +49,7 @@ export function LoginPage() {
   const [selectedDevId, setSelectedDevId] = useState(DEV_ACCOUNTS[0]?.id ?? '');
   const [username, setUsername] = useState(DEV_ACCOUNTS[0]?.username ?? '');
   const [password, setPassword] = useState(DEV_ACCOUNTS[0]?.password ?? '');
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -66,7 +67,7 @@ export function LoginPage() {
     e.preventDefault();
     setBusy(true);
     setError(null);
-    const err = await login(username, password);
+    const err = await login(username, password, rememberMe);
     if (err) setError(t(err));
     setBusy(false);
   }
@@ -116,6 +117,15 @@ export function LoginPage() {
             autoComplete="current-password"
             onChange={(e) => setPassword(e.target.value)}
           />
+          <label className="flex cursor-pointer items-center gap-2 text-xs text-ink">
+            <input
+              type="checkbox"
+              checked={rememberMe}
+              onChange={(e) => setRememberMe(e.target.checked)}
+              className="h-3.5 w-3.5 rounded-sm border-strong accent-brand"
+            />
+            <span>{t('auth.rememberMe')}</span>
+          </label>
           {error && <p className="text-xs font-semibold text-danger">{error}</p>}
           <Button icon={Icons.login} type="submit" variant="primary" disabled={busy} className="!h-8 w-full">
             {busy ? t('common.loading') : t('auth.login')}

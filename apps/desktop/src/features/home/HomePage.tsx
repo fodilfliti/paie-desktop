@@ -39,20 +39,22 @@ function StatCard({
 }) {
   const base =
     tone === 'warn'
-      ? 'border-[var(--warning)] bg-[var(--warning-soft)] text-[var(--warning)]'
-      : 'border-strong bg-desk-raised text-ink';
+      ? 'border-desk border-t-[var(--warning)] bg-[var(--warning-soft)] text-[var(--warning)]'
+      : 'border-desk border-t-[var(--accent)] bg-desk-raised text-ink';
   return (
     <button
       type="button"
       onClick={onClick}
-      className={`flex flex-col items-start rounded-sm border p-3 text-start shadow-sm transition-colors hover:bg-row-hover ${base}`}
+      className={`flex flex-col items-start rounded-sm border border-t-[3px] px-3.5 py-2.5 text-start transition-colors hover:bg-[var(--control-hover)] ${base}`}
     >
-      <span className="inline-flex items-center gap-1.5 text-[13px] font-medium opacity-80">
-        {Icon ? <Icon size={ICON_SIZE.card} aria-hidden className="shrink-0" /> : null}
+      <span className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-ink-secondary">
+        {Icon ? <Icon size={ICON_SIZE.card} aria-hidden className="shrink-0 opacity-75" /> : null}
         {label}
       </span>
-      <span className="mt-1 font-mono text-2xl font-bold leading-none tabular-nums">{value}</span>
-      {sub ? <span className="mt-1 text-[12px] opacity-75">{sub}</span> : null}
+      <span className="mt-1.5 font-mono text-2xl font-bold leading-none tabular-nums text-navy">
+        {value}
+      </span>
+      {sub ? <span className="mt-1 text-[12px] text-ink-muted">{sub}</span> : null}
     </button>
   );
 }
@@ -70,26 +72,34 @@ function ActionTile({
   badge?: number;
   onClick: () => void;
 }) {
+  const ArrowIcon = Icons.prev;
   return (
     <button
       type="button"
       onClick={onClick}
-      className="flex items-center justify-between gap-2 rounded-sm border border-desk bg-desk-raised px-3 py-2.5 text-start shadow-sm transition-colors hover:border-strong hover:bg-row-hover"
+      className="group flex items-center justify-between gap-2 rounded-sm border border-strong bg-desk-raised px-3 py-2.5 text-start shadow-sm transition-colors hover:border-[var(--accent)] hover:bg-[var(--accent-soft)]"
     >
       <span className="flex min-w-0 items-center gap-2.5">
-        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-navy-softBg text-navy">
+        <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-sm bg-[var(--accent)] text-[var(--text-on-accent)] transition-colors group-hover:bg-[var(--accent-hover)]">
           <Icon size={ICON_SIZE.tile} aria-hidden />
         </span>
         <span className="min-w-0">
-          <span className="block text-xs font-semibold text-navy">{title}</span>
+          <span className="block text-[13px] font-semibold text-navy">{title}</span>
           {hint ? <span className="block truncate text-[12px] text-ink-muted">{hint}</span> : null}
         </span>
       </span>
-      {badge && badge > 0 ? (
-        <span className="shrink-0 rounded-sm bg-[var(--warning-soft)] px-1.5 py-0.5 font-mono text-[13px] font-bold text-[var(--warning)]">
-          {badge}
-        </span>
-      ) : null}
+      <span className="flex shrink-0 items-center gap-1.5">
+        {badge && badge > 0 ? (
+          <span className="rounded-sm bg-[var(--warning-soft)] px-1.5 py-0.5 font-mono text-[13px] font-bold text-[var(--warning)]">
+            {badge}
+          </span>
+        ) : null}
+        <ArrowIcon
+          size={14}
+          aria-hidden
+          className="text-ink-muted transition-transform group-hover:text-navy ltr:rotate-180"
+        />
+      </span>
     </button>
   );
 }

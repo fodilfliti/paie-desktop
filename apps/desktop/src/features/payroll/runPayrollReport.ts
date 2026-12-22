@@ -125,6 +125,22 @@ export async function listPayrollRuns(): Promise<RunRow[]> {
   );
 }
 
+/**
+ * Default month for payroll pages and report dialogs. Runs are newest-first.
+ * Prefer the latest active month (`calculated`, i.e. being worked on), then the
+ * latest `draft`, then the newest run overall. Never default to a closed/imported month
+ * when an active one exists. Draft months are often accidental/empty, so they rank below calculated.
+ */
+export function pickDefaultPayrollRun<T extends { status?: string | null }>(
+  runs: readonly T[],
+): T | undefined {
+  return (
+    runs.find((r) => r.status === 'calculated') ??
+    runs.find((r) => r.status === 'draft') ??
+    runs[0]
+  );
+}
+
 async function loadSlipsForRun(runId: string): Promise<SlipRow[]> {
   return queryAll<SlipRow>(
     `SELECT p.id, p.employee_id, p.net_enc,

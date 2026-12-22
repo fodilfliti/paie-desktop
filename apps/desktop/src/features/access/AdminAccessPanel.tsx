@@ -6,7 +6,6 @@ import { useTranslation } from 'react-i18next';
 import { isLiveSyncMode } from '@paie/shared';
 import {
   Button,
-  CommandBar,
   DataGrid,
   ToolbarField,
   type DataGridColumn,
@@ -249,17 +248,15 @@ export function AdminAccessPanel() {
   ];
 
   return (
-    <div className="mt-4 space-y-3 rounded border border-strong bg-surface p-3">
+    <div className="space-y-3 rounded-sm border border-strong bg-desk-raised p-4 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h3 className="text-sm font-bold text-ink">{t('access.panelTitle')}</h3>
+          <h2 className="text-sm font-semibold text-navy">{t('access.panelTitle')}</h2>
           <p className="mt-0.5 text-[13px] text-ink-secondary">{t('access.panelHint')}</p>
         </div>
-        <CommandBar>
-          <Button icon={Icons.refresh} variant="secondary" disabled={busy} onClick={() => void reload()}>
-            {t('access.refresh')}
-          </Button>
-        </CommandBar>
+        <Button icon={Icons.refresh} variant="secondary" disabled={busy} onClick={() => void reload()}>
+          {t('access.refresh')}
+        </Button>
       </div>
 
       {!live ? (

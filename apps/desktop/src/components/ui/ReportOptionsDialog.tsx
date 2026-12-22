@@ -17,6 +17,7 @@ import { Dialog } from './Dialog';
 import { Checkbox, Select, TextField } from './FormControls';
 import type { DocumentLocale } from '../../types/printTemplate';
 import type { ReportFieldId } from '../../features/payroll/payrollReports';
+import { pickDefaultPayrollRun } from '../../features/payroll/runPayrollReport';
 import { matchesWorkerSearch } from '../../lib/workerSearch';
 import { formatMonthOption } from '../../lib/labels';
 
@@ -161,15 +162,16 @@ export function ReportOptionsDialog({
       return;
 
     let changed = false;
+    const defRun = pickDefaultPayrollRun(runs);
     if (!hasYear) {
-      const y = runs[0]?.year ?? quarters[0]?.year;
+      const y = defRun?.year ?? quarters[0]?.year;
       if (y != null) {
         setYear(y);
         changed = true;
       }
     }
-    if (!hasMonth && runs[0]?.month != null) {
-      setMonth(runs[0].month);
+    if (!hasMonth && defRun?.month != null) {
+      setMonth(defRun.month);
       changed = true;
     }
     if (!hasQuarter && quarters[0]?.quarter != null) {

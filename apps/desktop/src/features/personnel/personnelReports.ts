@@ -152,3 +152,32 @@ export function personnelReportsForWorkerPage(): PersonnelReportDef[] {
 export function personnelReportsForListPage(): PersonnelReportDef[] {
   return PERSONNEL_REPORTS.filter((r) => r.entry === 'list' || r.entry === 'both');
 }
+
+export interface PersonnelListReportGroup {
+  id: string;
+  labelKey: string;
+  iconKey: 'workers' | 'absences' | 'print';
+  kinds: PersonnelReportKind[];
+}
+
+/** Shared grouping for navigation menu and workers list Print ▾ dropdown. */
+export const PERSONNEL_LIST_REPORT_GROUPS: PersonnelListReportGroup[] = [
+  {
+    id: 'personnel-reports-workforce',
+    labelKey: 'menu.personnelReportsWorkforce',
+    iconKey: 'workers',
+    kinds: ['print-list-tit', 'print-list-cont'],
+  },
+  {
+    id: 'personnel-reports-events',
+    labelKey: 'menu.personnelReportsEvents',
+    iconKey: 'absences',
+    kinds: ['print-list-absence', 'print-liste-maladie', 'print-liste-retraite'],
+  },
+  {
+    id: 'personnel-reports-class',
+    labelKey: 'menu.personnelReportsByClass',
+    iconKey: 'print',
+    kinds: ['print-list-service', 'print-list-grade', 'print-list-ps'],
+  },
+];
