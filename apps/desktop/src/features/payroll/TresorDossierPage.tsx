@@ -82,6 +82,8 @@ const REPORT_KEYS = REPORT_KEYS_ALL.filter(
 );
 
 export function TresorDossierPage() {
+const CARD = 'rounded-sm border border-strong bg-desk-raised p-3 shadow-sm';
+
   const { t, i18n } = useTranslation();
   const { go, user } = useAuth();
   const showDevPrint = showAdvancedAdminTools(user?.username);
@@ -564,7 +566,9 @@ export function TresorDossierPage() {
       }
     >
       <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
-        <section className="mb-3 max-w-3xl rounded-sm border border-strong bg-desk-raised p-4 shadow-sm">
+        <div className="grid items-start gap-3 lg:grid-cols-[minmax(300px,1fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col gap-3">
+        <section className={CARD}>
           <h2 className="mb-2.5 text-sm font-semibold text-navy">{t('tresor.params')}</h2>
           <div className="grid gap-3 sm:grid-cols-2">
             <label className="flex flex-col gap-0.5">
@@ -654,7 +658,62 @@ export function TresorDossierPage() {
           )}
         </section>
 
-        <section className="max-w-3xl rounded-sm border border-strong bg-desk-raised p-4 shadow-sm">
+        <section className={CARD}>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-sm font-semibold text-navy">{t('tresor.group7Title')}</h2>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                icon={Icons.selectAll}
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setIncludeCnas14100(true);
+                  setIncludeCnas25Sanad(true);
+                  setIncludeCnas25Bayan(true);
+                  setIncludeHawalaTable(true);
+                }}
+              >
+                {t('tresor.group7All')}
+              </Button>
+              <Button
+                icon={Icons.selectNone}
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setIncludeCnas14100(false);
+                  setIncludeCnas25Sanad(false);
+                  setIncludeCnas25Bayan(false);
+                  setIncludeHawalaTable(false);
+                }}
+              >
+                {t('tresor.group7None')}
+              </Button>
+            </div>
+          </div>
+          <div className="flex flex-col gap-2">
+            {(
+              [
+                [includeCnas14100, setIncludeCnas14100, 'tresor.cnas14100', 'tresor.cnas14100Hint'],
+                [includeCnas25Sanad, setIncludeCnas25Sanad, 'tresor.cnas25Sanad', 'tresor.cnas25SanadHint'],
+                [includeCnas25Bayan, setIncludeCnas25Bayan, 'tresor.cnas25Bayan', 'tresor.cnas25BayanHint'],
+                [includeHawalaTable, setIncludeHawalaTable, 'tresor.hawalaTable', 'tresor.hawalaTableHint'],
+              ] as const
+            ).map(([checked, setChecked, labelKey, hintKey]) => (
+              <div key={labelKey}>
+                <Checkbox
+                  checked={checked}
+                  onChange={(e) => setChecked(e.target.checked)}
+                  label={t(labelKey)}
+                />
+                <p className="ms-6 mt-0.5 text-[12px] text-ink-muted">{t(hintKey)}</p>
+              </div>
+            ))}
+          </div>
+        </section>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-3">
+        <section className={CARD}>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-sm font-semibold text-navy">{t('tresor.slicesTitle')}</h2>
             {slices.length > 0 && (
@@ -708,7 +767,7 @@ export function TresorDossierPage() {
                   </div>
                 </div>
               </div>
-              <div className="grid gap-2 sm:grid-cols-2">
+              <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2">
                 {slices.map((s) => {
                   const isOn = !!selected[s.id];
                   return (
@@ -741,9 +800,10 @@ export function TresorDossierPage() {
             </>
           )}
 
-          <div className="mt-4 border-t border-desk pt-3">
+        <section className={CARD}>
+        </section>
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-[13px] font-semibold text-navy">{t('tresor.reportsTitle')}</h3>
+              <h2 className="text-sm font-semibold text-navy">{t('tresor.reportsTitle')}</h2>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button
                   icon={Icons.selectAll}
@@ -784,7 +844,7 @@ export function TresorDossierPage() {
               </div>
             </div>
             <p className="mb-2 text-[12px] text-ink-muted">{t('tresor.reportsHint')}</p>
-            <div className="grid gap-1.5 sm:grid-cols-2">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-1.5">
               {REPORT_KEYS.map(({ key, labelKey }) => {
                 const isOn = !!reports[key];
                 return (
@@ -809,68 +869,11 @@ export function TresorDossierPage() {
                 );
               })}
             </div>
-          </div>
-
-          <div className="mt-4 border-t border-desk pt-3">
-            <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-              <h3 className="text-[13px] font-semibold text-navy">{t('tresor.group7Title')}</h3>
-              <div className="flex flex-wrap items-center gap-1.5">
-                <Button
-                  icon={Icons.selectAll}
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    setIncludeCnas14100(true);
-                    setIncludeCnas25Sanad(true);
-                    setIncludeCnas25Bayan(true);
-                    setIncludeHawalaTable(true);
-                  }}
-                >
-                  {t('tresor.group7All')}
-                </Button>
-                <Button
-                  icon={Icons.selectNone}
-                  variant="ghost"
-                  disabled={busy}
-                  onClick={() => {
-                    setIncludeCnas14100(false);
-                    setIncludeCnas25Sanad(false);
-                    setIncludeCnas25Bayan(false);
-                    setIncludeHawalaTable(false);
-                  }}
-                >
-                  {t('tresor.group7None')}
-                </Button>
-              </div>
-            </div>
-            <Checkbox
-              checked={includeCnas14100}
-              onChange={(e) => setIncludeCnas14100(e.target.checked)}
-              label={t('tresor.cnas14100')}
-            />
-            <p className="mb-2 mt-1 text-[13px] text-ink-muted">{t('tresor.cnas14100Hint')}</p>
-            <Checkbox
-              checked={includeCnas25Sanad}
-              onChange={(e) => setIncludeCnas25Sanad(e.target.checked)}
-              label={t('tresor.cnas25Sanad')}
-            />
-            <p className="mb-2 mt-1 text-[13px] text-ink-muted">{t('tresor.cnas25SanadHint')}</p>
-            <Checkbox
-              checked={includeCnas25Bayan}
-              onChange={(e) => setIncludeCnas25Bayan(e.target.checked)}
-              label={t('tresor.cnas25Bayan')}
-            />
-            <p className="mb-2 mt-1 text-[13px] text-ink-muted">{t('tresor.cnas25BayanHint')}</p>
-            <Checkbox
-              checked={includeHawalaTable}
-              onChange={(e) => setIncludeHawalaTable(e.target.checked)}
-              label={t('tresor.hawalaTable')}
-            />
-            <p className="mt-1 text-[13px] text-ink-muted">{t('tresor.hawalaTableHint')}</p>
-          </div>
         </section>
       </div>
       <ConfirmDialog
+        </div>
+        </div>
         open={confirmAutoPrint}
         title={t('tresor.autoPrintConfirmTitle')}
         message={
