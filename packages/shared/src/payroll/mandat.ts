@@ -22,6 +22,7 @@ export interface MandatSlipInput {
   paymentMethodCode: string | null | undefined;
   bankLabel_ar?: string | null;
   bankLabel_fr?: string | null;
+  bankSortOrder?: number | null;
   /** true = متعاقدون; false = مرسمين */
   isContractuel: boolean;
 }
@@ -38,12 +39,14 @@ export interface MandatAmountSlipInput {
   paymentMethodCode: string | null | undefined;
   bankLabel_ar?: string | null;
   bankLabel_fr?: string | null;
+  bankSortOrder?: number | null;
   isContractuel: boolean;
 }
 
 export interface MandatBankRow {
   bankLabel_ar: string;
   bankLabel_fr: string;
+  sortOrder?: number;
   net: number;
   ss: number;
   brut: number;
@@ -133,15 +136,18 @@ function paymentModeFor(channel: MandatChannel): { ar: string; fr: string } {
 }
 
 function aggregateAmountRows(slips: MandatAmountSlipInput[]): MandatBankRow[] {
+  const orderOf = (v: number | null | undefined) => (v != null && v > 0 ? v : 999999);
   const map = new Map<string, MandatBankRow>();
   for (const s of slips) {
     const key = bankKey(s);
     const code = (s.paymentMethodCode ?? '').toUpperCase() || '—';
+    const ord = orderOf(s.bankSortOrder);
     let row = map.get(key);
     if (!row) {
       row = {
         bankLabel_ar: (s.bankLabel_ar ?? '').trim() || code,
         bankLabel_fr: (s.bankLabel_fr ?? '').trim() || code,
+        sortOrder: ord,
         net: 0,
         ss: 0,
         brut: 0,
@@ -152,6 +158,8 @@ function aggregateAmountRows(slips: MandatAmountSlipInput[]): MandatBankRow[] {
         headcount: 0,
       };
       map.set(key, row);
+    } else if (ord < (row.sortOrder ?? 999999)) {
+      row.sortOrder = ord;
     }
     row.net = round2(row.net + s.net);
     row.ss = round2(row.ss + s.ss);
@@ -162,9 +170,12 @@ function aggregateAmountRows(slips: MandatAmountSlipInput[]): MandatBankRow[] {
     row.autres = round2(row.autres + (s.autres ?? 0));
     row.headcount += 1;
   }
-  return [...map.values()].sort((a, b) =>
-    a.bankLabel_ar.localeCompare(b.bankLabel_ar, 'ar'),
-  );
+  return [...map.values()].sort((a, b) => {
+    const ao = a.sortOrder ?? 999999;
+    const bo = b.sortOrder ?? 999999;
+    if (ao !== bo) return ao - bo;
+    return a.bankLabel_ar.localeCompare(b.bankLabel_ar, 'ar');
+  });
 }
 
 function buildOneFromAmounts(
@@ -209,6 +220,13 @@ function buildOneFromAmounts(
         ? 'QReport0411_Decomptes'
         : 'mandat_paie.fr3';
 
+  const singleBankAr = rows.length === 1 ? rows[0]!.bankLabel_ar.trim() : '';
+  const singleBankFr = rows.length === 1 ? rows[0]!.bankLabel_fr.trim() : '';
+  const paymentMode_ar =
+    singleBankAr && !mode.ar.includes(singleBankAr) ? `${mode.ar} - ${singleBankAr}` : mode.ar;
+  const paymentMode_fr =
+    singleBankFr && !mode.fr.includes(singleBankFr) ? `${mode.fr} - ${singleBankFr}` : mode.fr;
+
   return {
     channel,
     variant: opts.variant,
@@ -219,8 +237,8 @@ function buildOneFromAmounts(
     ordonnateurCode: opts.ordonnateurCode,
     employeesLabel_ar: mix.ar,
     employeesLabel_fr: mix.fr,
-    paymentMode_ar: mode.ar,
-    paymentMode_fr: mode.fr,
+    paymentMode_ar,
+    paymentMode_fr,
     org: opts.org,
     rows,
     totalNet,
@@ -263,6 +281,7 @@ function buildOne(
       paymentMethodCode: s.paymentMethodCode,
       bankLabel_ar: s.bankLabel_ar,
       bankLabel_fr: s.bankLabel_fr,
+      bankSortOrder: s.bankSortOrder,
       isContractuel: s.isContractuel,
     })),
     { ...opts, variant: 'paie' },

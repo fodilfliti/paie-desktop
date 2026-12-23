@@ -12,6 +12,7 @@ import {
   buildDeclarationG50Html,
   buildPaieListHtml,
   buildTresorAvisHtml,
+  buildTresorBankAvisHtml,
   buildTresorChahadatAdaaHtml,
   buildTresorCnas14100Html,
   buildTresorCnas25BayanHtml,
@@ -132,6 +133,15 @@ function filesForPack(
         folder,
         L === 'fr' ? '03_R4_avis-virement.pdf' : '03_R4_بيان_التحويل.pdf',
         buildTresorAvisHtml(pack.r4Avis, locale),
+      ),
+    );
+  }
+  if (tresorReportOn(reports, 'includeR4Bank') && pack.r4BankAvis.length > 0) {
+    out.push(
+      doc(
+        folder,
+        L === 'fr' ? '03b_R4_avis-banques.pdf' : '03b_R4_إشعار_البنوك.pdf',
+        buildTresorBankAvisHtml(pack.r4BankAvis, locale),
       ),
     );
   }

@@ -55,6 +55,8 @@ export interface TresorFormPackMeta {
   compte_tresor?: string;
   rit?: string;
   nif?: string;
+  show_rit?: boolean;
+  show_nif?: boolean;
 }
 
 /**
@@ -97,12 +99,17 @@ export function tresorIdentityRows(
     locale === 'fr'
       ? (m.treasurer_fr ?? DEFAULT_TRESOR_META.treasurer_fr)
       : (m.treasurer_ar ?? DEFAULT_TRESOR_META.treasurer_ar);
-  return [
+  const rows: Array<[string, string]> = [
     [L.comptablePublic, (treasurer ?? '').trim()],
     [L.rip, (m.compte_tresor ?? DEFAULT_TRESOR_META.compte_tresor ?? '').trim()],
-    [L.rit, (m.rit ?? DEFAULT_TRESOR_META.rit ?? '').trim()],
-    [L.nif, (m.nif ?? DEFAULT_TRESOR_META.nif ?? '').trim()],
   ];
+  if (m.show_rit !== false) {
+    rows.push([L.rit, (m.rit ?? DEFAULT_TRESOR_META.rit ?? '').trim()]);
+  }
+  if (m.show_nif !== false) {
+    rows.push([L.nif, (m.nif ?? DEFAULT_TRESOR_META.nif ?? '').trim()]);
+  }
+  return rows;
 }
 
 export function tresorIdentityBodyHtml(
@@ -434,6 +441,8 @@ export function buildSanadFormHeaderHtml(opts: {
     compte_tresor: string;
     rit: string;
     nif: string;
+    show_rit?: boolean;
+    show_nif?: boolean;
     program_portfolio: string;
     program: string;
     sub_program: string;
@@ -480,6 +489,8 @@ export function tresorFormPackFromMeta(
     compte_tresor: string;
     rit: string;
     nif: string;
+    show_rit?: boolean;
+    show_nif?: boolean;
     program_portfolio: string;
     program: string;
     sub_program: string;
@@ -535,5 +546,7 @@ export function tresorFormPackFromMeta(
     compte_tresor: meta.compte_tresor,
     rit: meta.rit,
     nif: meta.nif,
+    show_rit: meta.show_rit ?? true,
+    show_nif: meta.show_nif ?? true,
   };
 }

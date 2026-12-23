@@ -262,6 +262,7 @@ export function PersonnelListPage() {
   const { flash } = useFlash();
   const canEdit = useCanEditPersonnel();
   const canConfirmPay = hasRole('accountant', 'admin');
+  const canPrintPersonnel = !hasRole('accountant');
   const { openPersonnelReport } = usePayrollReport();
   const [rows, setRows] = useState<WorkerRow[]>([]);
   const [services, setServices] = useState<{ id: string; name_ar: string; name_fr: string | null }[]>(
@@ -567,9 +568,10 @@ export function PersonnelListPage() {
             ))}
           </ToolbarSelect>
           <CommandSep />
-          <ToolbarMenu
-            icon={Icons.print}
-            label={t('personnel.printMenu')}
+          {canPrintPersonnel && (
+            <ToolbarMenu
+              icon={Icons.print}
+              label={t('personnel.printMenu')}
             items={(() => {
               const byKind = new Map(
                 personnelReportsForListPage().map((r) => [r.kind, r]),
@@ -595,6 +597,7 @@ export function PersonnelListPage() {
               });
             })()}
           />
+          )}
           {canEdit && (
             <Button
               icon={Icons.addWorker}
@@ -886,27 +889,29 @@ export function PersonnelListPage() {
                     ))}
                   </div>
                 </div>
-                <div className="mt-2.5 border-t border-desk pt-2.5">
-                  <div className="mb-1.5 text-[11px] font-medium text-admin-500">
-                    {t('personnel.printMenu')}
+                {canPrintPersonnel && (
+                  <div className="mt-2.5 border-t border-desk pt-2.5">
+                    <div className="mb-1.5 text-[11px] font-medium text-admin-500">
+                      {t('personnel.printMenu')}
+                    </div>
+                    <div className="flex flex-wrap gap-1.5">
+                      {personnelReportsForWorkerPage().map((r) => (
+                        <Button icon={Icons.print}
+                          key={r.kind}
+                          variant="secondary"
+                          onClick={() =>
+                            openPersonnelReport(r.kind, {
+                              initial: { workerId: selected.id },
+                              lockWorker: true,
+                            })
+                          }
+                        >
+                          {t(r.labelKey)}
+                        </Button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {personnelReportsForWorkerPage().map((r) => (
-                      <Button icon={Icons.print}
-                        key={r.kind}
-                        variant="secondary"
-                        onClick={() =>
-                          openPersonnelReport(r.kind, {
-                            initial: { workerId: selected.id },
-                            lockWorker: true,
-                          })
-                        }
-                      >
-                        {t(r.labelKey)}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
+                )}
               </>
             )}
           </div>
@@ -2241,7 +2246,7 @@ export function PersonnelDetailPage() {
               {t('personnel.goPayroll')}
             </Button>
           )}
-          {id && (
+          {id && !hasRole('accountant') && (
             <ToolbarMenu
               icon={Icons.print}
               label={t('common.print')}

@@ -20,6 +20,7 @@ import {
   buildTresorNafaqatGlobalDocuments,
   formatTresorProgramCodes,
   hawalaNextAfterPrint,
+  metaForReport,
   tresorPayArticlesForKind,
   decompteVariantForFiliere,
   filterByPayrollScope,
@@ -60,10 +61,13 @@ import {
   persistTresorHawala,
 } from '../print/loadTresorMeta';
 import {
+  bankShortLabel,
   calcForPayslipPreferArchive,
   decodeFieldValue,
   loadRendementMensuel,
   loadWorkerForCalc,
+  PAY_BANK_COLS_SQL,
+  PAY_BANK_JOIN_SQL,
   PAY_EMP_COLS_SQL,
   PAY_METHOD_JOIN_SQL,
   PAY_SNAP_JOIN_SQL,
@@ -116,6 +120,10 @@ interface SlipRow {
   payment_method_code: string | null;
   payment_name_ar: string | null;
   payment_name_fr: string | null;
+  bank_abr_ar: string | null;
+  bank_abr_fr: string | null;
+  bank_code: string | null;
+  bank_sort_order: number | null;
 }
 
 export async function listPayrollRuns(): Promise<RunRow[]> {
@@ -149,11 +157,13 @@ async function loadSlipsForRun(runId: string): Promise<SlipRow[]> {
             ${PAY_EMP_COLS_SQL},
             pm.code AS payment_method_code,
             pm.name_ar AS payment_name_ar,
-            pm.name_fr AS payment_name_fr
+            pm.name_fr AS payment_name_fr,
+            ${PAY_BANK_COLS_SQL}
      FROM payslips p
      JOIN employees e ON e.id = p.employee_id
      ${PAY_SNAP_JOIN_SQL}
      ${PAY_METHOD_JOIN_SQL}
+     ${PAY_BANK_JOIN_SQL}
      WHERE p.run_id=? AND p.is_deleted=0
      ORDER BY e.last_name_ar`,
     [runId],
@@ -402,8 +412,9 @@ export async function runPayrollReport(
       slipInputs.push({
         calc,
         paymentMethodCode: slip.payment_method_code,
-        bankLabel_ar: slip.payment_name_ar ?? slip.payment_method_code,
-        bankLabel_fr: slip.payment_name_fr ?? slip.payment_method_code,
+        bankLabel_ar: bankShortLabel(slip, 'ar'),
+        bankLabel_fr: bankShortLabel(slip, 'fr'),
+        bankSortOrder: slip.bank_sort_order ?? null,
         isContractuel: isContractuel(slip),
       });
     }
@@ -512,8 +523,9 @@ export async function runPayrollReport(
         maritalStatus: worker.marital_status,
         childrenCount: Number(worker.children_count ?? 0),
         paymentMethodCode: slip.payment_method_code,
-        bankLabel_ar: slip.payment_name_ar ?? slip.payment_method_code,
-        bankLabel_fr: slip.payment_name_fr ?? slip.payment_method_code,
+        bankLabel_ar: bankShortLabel(slip, 'ar'),
+        bankLabel_fr: bankShortLabel(slip, 'fr'),
+        bankSortOrder: slip.bank_sort_order ?? null,
         isContractuel: isContractuel(slip),
         monthlyDedPriorYear: adj.monthly_ded_prior_year_da,
         monthlyDedCurrentYear: adj.other_deduction_da,
@@ -559,6 +571,8 @@ export async function runPayrollReport(
         compte_tresor: meta.compte_tresor,
         rit: meta.rit,
         nif: meta.nif,
+        show_rit: metaForReport(meta, 'r1').show_rit,
+        show_nif: metaForReport(meta, 'r1').show_nif,
       },
     });
     if (docs.length === 0) return fail('payroll.printScopeEmpty');
@@ -663,6 +677,9 @@ export async function runPayrollReport(
         account,
         net: calc.net,
         paymentMethodCode: slip.payment_method_code,
+        bankLabel_ar: bankShortLabel(slip, 'ar'),
+        bankLabel_fr: bankShortLabel(slip, 'fr'),
+        bankSortOrder: slip.bank_sort_order ?? null,
         isContractuel: isContractuel(slip),
         indexNo: worker.base_index ?? null,
         degree: worker.echelon_index ?? null,

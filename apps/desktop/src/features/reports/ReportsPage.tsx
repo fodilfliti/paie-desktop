@@ -59,10 +59,12 @@ function catalogVisible(id: string): boolean {
 
 export function ReportsPage() {
   const { t, i18n } = useTranslation();
-  const { go, canAccess } = useAuth();
+  const { go, canAccess, hasRole } = useAuth();
   const { openPayrollReport, openRendementReport, openPersonnelReport } =
     usePayrollReport();
-  const catalog = REPORT_CATALOG.filter((r) => catalogVisible(r.id));
+  const catalog = REPORT_CATALOG.filter(
+    (r) => catalogVisible(r.id) && !(hasRole('accountant') && r.group === 'hr'),
+  );
   const groups = [...new Set(catalog.map((r) => r.group))];
   const ar = i18n.language === 'ar';
 

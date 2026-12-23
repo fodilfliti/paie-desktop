@@ -350,8 +350,7 @@ export function PayrollPage() {
       selectRun(existing.id);
       return;
     }
-    setNewYear(y);
-    setNewMonth(m);
+    goYearMonth(y, m);
   }
 
   async function openOrCreateMonth(year: number, month: number) {
@@ -372,7 +371,6 @@ export function PayrollPage() {
     await reloadRuns();
     go({ page: 'payroll', runId: id, workerId: focusWorkerId });
     flash(t('payroll.monthOpened'));
-    void openAddToMonth(id);
   }
 
   const focusedSlip = focusWorkerId
@@ -709,21 +707,32 @@ export function PayrollPage() {
 
   async function openAddToMonth(targetRunId?: string) {
     const rid = targetRunId ?? runId;
-    if (!canCalc || !rid || (!targetRunId && (!current || immutable))) return;
-    const raw = await queryAll<
-      AddCandidate & { status_code: string | null; career_state: string | null }
-    >(
-      `SELECT e.id, e.matricule, e.last_name_ar, e.first_name_ar, e.last_name_fr, e.first_name_fr,
-              e.status_code, e.career_state
-       FROM employees e
-       WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'
-         AND e.id NOT IN (
-           SELECT p.employee_id FROM payslips p
-           WHERE p.run_id=? AND p.is_deleted=0
-         )
-       ORDER BY e.last_name_ar, e.first_name_ar`,
-      [rid],
-    );
+    if (!canCalc) return;
+    if (!targetRunId && current && immutable) return;
+    const raw = rid
+      ? await queryAll<
+          AddCandidate & { status_code: string | null; career_state: string | null }
+        >(
+          `SELECT e.id, e.matricule, e.last_name_ar, e.first_name_ar, e.last_name_fr, e.first_name_fr,
+                  e.status_code, e.career_state
+           FROM employees e
+           WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'
+             AND e.id NOT IN (
+               SELECT p.employee_id FROM payslips p
+               WHERE p.run_id=? AND p.is_deleted=0
+             )
+           ORDER BY e.last_name_ar, e.first_name_ar`,
+          [rid],
+        )
+      : await queryAll<
+          AddCandidate & { status_code: string | null; career_state: string | null }
+        >(
+          `SELECT e.id, e.matricule, e.last_name_ar, e.first_name_ar, e.last_name_fr, e.first_name_fr,
+                  e.status_code, e.career_state
+           FROM employees e
+           WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'
+           ORDER BY e.last_name_ar, e.first_name_ar`,
+        );
     const candidates = raw.filter(isActiveForPayroll);
     setAddCandidates(candidates);
     setAddSelected({});
@@ -732,7 +741,7 @@ export function PayrollPage() {
   }
 
   async function confirmAddToMonth() {
-    if (!canCalc || !runId || !current || immutable || addBusy) return;
+    if (!canCalc || (current && immutable) || addBusy) return;
     const ids = Object.entries(addSelected)
       .filter(([, on]) => on)
       .map(([id]) => id);
@@ -744,34 +753,62 @@ export function PayrollPage() {
     try {
       const adj0 = emptySlipAdj();
       const now = new Date().toISOString();
+      let targetRunId = runId;
+      const targetYear = current?.year ?? viewYear;
+      const targetMonth = current?.month ?? viewMonth;
+      let targetStatus = current?.status ?? 'draft';
+      let openedNow = false;
+
+      if (!targetRunId || !current) {
+        const existing = runs.find((r) => r.year === targetYear && r.month === targetMonth);
+        if (existing) {
+          targetRunId = existing.id;
+          targetStatus = existing.status;
+        } else {
+          targetRunId = crypto.randomUUID();
+          await runSql(
+            `INSERT INTO payroll_runs (id, year, month, status, created_at, updated_at, is_deleted, is_synced)
+             VALUES (?, ?, ?, 'draft', ?, ?, 0, 0)`,
+            [targetRunId, targetYear, targetMonth, now, now],
+          );
+          targetStatus = 'draft';
+          openedNow = true;
+        }
+      }
+
       let n = 0;
       for (const employeeId of ids) {
         const worker = await loadWorkerForCalc(employeeId);
         if (!worker || !isActiveForPayroll(worker)) continue;
-        if (current.month === 1) {
+        if (targetMonth === 1) {
           adj0.monthly_ded_prior_year_da = await loadMonthlyDedPriorYearDa(
             employeeId,
-            current.year,
-            current.month,
+            targetYear,
+            targetMonth,
           );
         } else {
           adj0.monthly_ded_prior_year_da = 0;
         }
-        const rend = await loadRendementMensuel(employeeId, current.year, current.month);
+        const rend = await loadRendementMensuel(employeeId, targetYear, targetMonth);
         const calc = calcForWorker(worker, adj0, { rendementMensuel: rend });
-        const slipId = await persistPayslipCalc(runId, employeeId, calc, adj0, now, {
+        const slipId = await persistPayslipCalc(targetRunId, employeeId, calc, adj0, now, {
           reviveDeleted: true,
         });
         if (slipId) n += 1;
       }
-      if (current.status === 'draft' && n > 0) {
+      if (targetStatus === 'draft' && n > 0) {
         await runSql(`UPDATE payroll_runs SET status='calculated', updated_at=? WHERE id=?`, [
           now,
-          runId,
+          targetRunId,
         ]);
+      }
+      if (openedNow || (targetStatus === 'draft' && n > 0)) {
         await reloadRuns();
       }
-      await reloadSlips(runId);
+      if (openedNow) {
+        go({ page: 'payroll', runId: targetRunId, workerId: focusWorkerId });
+      }
+      await reloadSlips(targetRunId);
       setAddOpen(false);
       flash(t('payroll.addDone', { count: n }));
     } catch (e) {
@@ -895,11 +932,7 @@ export function PayrollPage() {
             title={t('payroll.nextMonth')}
             onClick={() => {
               if (nextRun) selectRun(nextRun.id);
-              else if (canCalc) {
-                const ny = viewMonth === 12 ? viewYear + 1 : viewYear;
-                const nm = viewMonth === 12 ? 1 : viewMonth + 1;
-                void openOrCreateMonth(ny, nm);
-              } else shiftMonth(1);
+              else shiftMonth(1);
             }}
           >
             
@@ -922,7 +955,7 @@ export function PayrollPage() {
                 {t('payroll.close')}
               </Button>
             ) : null)}
-          {canCalc && current && !immutable && (
+          {canCalc && (!current || !immutable) && (
             <Button
               icon={Icons.addWorker}
               variant="successOutline"

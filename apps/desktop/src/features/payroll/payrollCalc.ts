@@ -134,6 +134,39 @@ export const PAY_EMP_COLS_SQL = `${payFieldSql('employment_type')} AS employment
 export const PAY_SNAP_JOIN_SQL = payrollSnapshotJoinSql('e', 'snap');
 export const PAY_METHOD_JOIN_SQL = `LEFT JOIN ref_payment_method pm ON pm.id = ${payFieldSql('payment_method_id')} AND pm.is_deleted=0`;
 
+export const PAY_BANK_JOIN_SQL = `LEFT JOIN ref_bank b ON b.id = e.bank_id AND b.is_deleted=0`;
+
+export const PAY_BANK_COLS_SQL = `b.abr_ar AS bank_abr_ar, b.abr_fr AS bank_abr_fr, b.code AS bank_code, b.sort_order AS bank_sort_order`;
+
+export function bankShortLabel(
+  row: {
+    bank_abr_ar?: string | null;
+    bank_abr_fr?: string | null;
+    bank_code?: string | null;
+    payment_name_ar?: string | null;
+    payment_name_fr?: string | null;
+    payment_method_code?: string | null;
+  },
+  lang: 'ar' | 'fr',
+): string | null {
+  if (lang === 'fr') {
+    return (
+      (row.bank_abr_fr ?? '').trim() ||
+      (row.bank_code ?? '').trim() ||
+      (row.payment_name_fr ?? '').trim() ||
+      (row.payment_method_code ?? '').trim() ||
+      null
+    );
+  }
+  return (
+    (row.bank_abr_ar ?? '').trim() ||
+    (row.bank_code ?? '').trim() ||
+    (row.payment_name_ar ?? '').trim() ||
+    (row.payment_method_code ?? '').trim() ||
+    null
+  );
+}
+
 export const WORKER_CALC_SELECT_SQL = `
 SELECT e.id,
        ${payFieldSql('children_count')} AS children_count,

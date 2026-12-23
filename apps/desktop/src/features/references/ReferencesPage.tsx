@@ -27,6 +27,7 @@ const COL_HEADER_KEYS: Record<string, string> = {
   abr_ar: 'references.colAbrAr',
   abr_fr: 'references.colAbrFr',
   default_account: 'references.colDefaultAccount',
+  sort_order: 'references.colSortOrder',
   legacy_code: 'references.colLegacy',
   points: 'references.colPoints',
   scale_code: 'references.colScale',
@@ -80,7 +81,7 @@ function emptyFormFor(tab: RefTab, latestPoint?: string): FormState {
     return f;
   }
   if (tab === 'grades') return { code: '', name_ar: '', name_fr: '' };
-  if (tab === 'banks') return { code: '', abr_ar: '', abr_fr: '', legacy_code: '', default_account: '' };
+  if (tab === 'banks') return { code: '', abr_ar: '', abr_fr: '', legacy_code: '', default_account: '', sort_order: '0' };
   if (tab === 'services') return { name_ar: '', name_fr: '' };
   if (tab === 'posts') return { name_ar: '', name_fr: '', category_no: '', filiere_code: 'administratif' };
   if (tab === 'ps') return { name_ar: '', points: '', scale_code: 'current' };
@@ -102,6 +103,7 @@ function formFromRow(tab: RefTab, row: Record<string, unknown>): FormState {
       abr_fr: s('abr_fr'),
       legacy_code: s('legacy_code'),
       default_account: s('default_account'),
+      sort_order: s('sort_order') || '0',
     };
   }
   if (tab === 'services') return { name_ar: s('name_ar'), name_fr: s('name_fr') };
@@ -192,7 +194,7 @@ export function ReferencesPage() {
     } else if (activeTab === 'banks') {
       setRows(
         await queryAll(
-          `SELECT id, code, abr_ar, abr_fr, legacy_code, default_account FROM ref_bank WHERE is_deleted=0 ORDER BY code`,
+          `SELECT id, sort_order, code, abr_ar, abr_fr, legacy_code, default_account FROM ref_bank WHERE is_deleted=0 ORDER BY sort_order, code`,
         ),
       );
     } else if (activeTab === 'services') {
@@ -322,23 +324,24 @@ export function ReferencesPage() {
         const abrFr = (form.abr_fr ?? '').trim() || code;
         const legacy = (form.legacy_code ?? '').trim() || null;
         const defAcc = (form.default_account ?? '').trim() || null;
+        const sortOrder = Math.floor(Number(form.sort_order ?? 0)) || 0;
         if (!code && !abrAr) {
           flash(t('references.invalidBank'), 'error');
           return;
         }
         if (editingId) {
           await runSql(
-            `UPDATE ref_bank SET code=?, abr_ar=?, abr_fr=?, legacy_code=?, default_account=?, updated_at=?, is_synced=0 WHERE id=?`,
-            [code || abrAr, abrAr, abrFr, legacy, defAcc, now, editingId],
+            `UPDATE ref_bank SET code=?, abr_ar=?, abr_fr=?, legacy_code=?, default_account=?, sort_order=?, updated_at=?, is_synced=0 WHERE id=?`,
+            [code || abrAr, abrAr, abrFr, legacy, defAcc, sortOrder, now, editingId],
           );
           scheduleAfterMutation(table, editingId);
           flash(t('references.itemUpdated'));
         } else {
           const id = crypto.randomUUID();
           await runSql(
-            `INSERT INTO ref_bank (id, code, abr_ar, abr_fr, legacy_code, default_account, created_at, updated_at, is_deleted, is_synced)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
-            [id, code || abrAr, abrAr, abrFr, legacy, defAcc, now, now],
+            `INSERT INTO ref_bank (id, code, abr_ar, abr_fr, legacy_code, default_account, sort_order, created_at, updated_at, is_deleted, is_synced)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+            [id, code || abrAr, abrAr, abrFr, legacy, defAcc, sortOrder, now, now],
           );
           scheduleAfterMutation(table, id);
           flash(t('references.itemAdded'));
@@ -731,13 +734,17 @@ export function ReferencesPage() {
               value={form.abr_fr ?? ''}
               onChange={(e) => setField('abr_fr', e.target.value)}
             />
-            <div className="sm:col-span-2">
-              <TextField
-                label={t('references.colDefaultAccount')}
-                value={form.default_account ?? ''}
-                onChange={(e) => setField('default_account', e.target.value)}
-              />
-            </div>
+            <TextField
+              label={t('references.colDefaultAccount')}
+              value={form.default_account ?? ''}
+              onChange={(e) => setField('default_account', e.target.value)}
+            />
+            <TextField
+              label={t('references.colSortOrder')}
+              type="number"
+              value={form.sort_order ?? '0'}
+              onChange={(e) => setField('sort_order', e.target.value)}
+            />
           </div>
         )}
 

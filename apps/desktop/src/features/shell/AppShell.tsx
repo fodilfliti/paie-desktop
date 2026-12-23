@@ -48,7 +48,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const canRendementReports =
     canAccess('payroll-rendement') && showInNav('payroll-rendement');
   const canExportAscii = hasRole('accountant', 'admin');
-  const canPersonnelReports = canAccess('personnel');
+  const canPersonnelReports = canAccess('personnel') && !hasRole('accountant');
   const isAdmin = hasRole('admin');
   const showAdvanced = showAdvancedAdminTools(user?.username);
 

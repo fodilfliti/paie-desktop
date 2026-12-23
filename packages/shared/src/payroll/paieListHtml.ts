@@ -4,7 +4,7 @@
  * then workers. No colors.
  */
 import type { PaieListDocument } from './paieList';
-import { paieListLabels } from './paieListFr3';
+import { PAIE_LIST_AR, PAIE_LIST_FR, paieListLabels } from './paieListFr3';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 import { pageGeometryCss, type PrintPageKind } from '../print/pageGeometry';
@@ -72,8 +72,15 @@ function meta2Rows(
   const fr = locale === 'fr';
   const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
   const bank = fr ? doc.bankLabel_fr : doc.bankLabel_ar;
+  const rawMode = (fr ? doc.pack?.paymentMode_fr : doc.pack?.paymentMode_ar)?.trim();
+  const isSpecificBank =
+    bank &&
+    bank !== PAIE_LIST_AR.recapAll &&
+    bank !== PAIE_LIST_FR.recapAll;
   const paymentMode =
-    (fr ? doc.pack?.paymentMode_fr : doc.pack?.paymentMode_ar)?.trim() || bank;
+    rawMode && isSpecificBank && !rawMode.includes(bank)
+      ? `${rawMode} - ${bank}`
+      : rawMode || bank;
   const subject = fr ? doc.subject_fr : doc.subject_ar;
   const p = doc.pack;
   // سلك + طريقة الدفع live here only (subject is month-only — no duplicate).

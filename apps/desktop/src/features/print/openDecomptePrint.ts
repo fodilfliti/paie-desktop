@@ -65,6 +65,7 @@ import {
   type TresorRecapDocument,
   buildTresorMandatRecapHtml,
   buildTresorAvisHtml,
+  buildTresorBankAvisHtml,
   buildTresorIcharHtml,
   buildTresorChahadatAdaaHtml,
   buildTresorSosialHtml,
@@ -74,6 +75,7 @@ import {
   buildTresorCnas25SanadHtml,
   buildTresorCnas25BayanHtml,
   type TresorAvisDocument,
+  type TresorBankAvisDocument,
   type TresorIcharDocument,
   type TresorChahadatAdaaDocument,
   type TresorSosialDocument,
@@ -509,18 +511,23 @@ async function waitForTauriWindowGone(
   }
 }
 
-async function openTauriPrintWindow(title: string): Promise<boolean> {
+function isLandscapeHtml(html: string): boolean {
+  return /size\s*:\s*[^;}]*landscape/i.test(html);
+}
+
+async function openTauriPrintWindow(title: string, html: string): Promise<boolean> {
   try {
     const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
     // Do not force-close an open preview — wait so multi-print stays ordered.
     // Only force-close if abandoned for a long time (label reuse).
     await waitForTauriWindowGone(WebviewWindow, PRINT_WINDOW_LABEL, 30 * 60 * 1000);
 
-    const wide = title.includes('Mandat') || title.includes('حوالة');
+    const wide =
+      isLandscapeHtml(html) || title.includes('Mandat') || title.includes('حوالة');
     const w = new WebviewWindow(PRINT_WINDOW_LABEL, {
       url: printPageUrl(),
       title,
-      width: wide ? 1200 : 920,
+      width: wide ? 1280 : 920,
       height: wide ? 900 : 1100,
       resizable: true,
       focus: true,
@@ -568,7 +575,7 @@ export async function openPrintPreview(payload: PrintPayload): Promise<boolean> 
     storePrintPayload(payload);
     const { title, html } = payload;
     if (isTauriRuntime()) {
-      const ok = await openTauriPrintWindow(title);
+      const ok = await openTauriPrintWindow(title, html);
       if (ok) return true;
     }
     if (await printViaBrowserWindow(html, title)) return true;
@@ -751,6 +758,17 @@ export async function openTresorAvisPrint(
   const html = buildTresorAvisHtml(list, locale);
   const title = locale === 'fr' ? 'Avis de virement' : 'بيان بالتحويل';
   return openPrintPreview({ html, title, locale, kind: 'tresorAvis' });
+}
+
+/** Open bank إشعار بالتحويل (one avis per bank, two half pages per sheet). */
+export async function openTresorBankAvisPrint(
+  docs: TresorBankAvisDocument[],
+  locale: DocumentLocale = 'ar',
+): Promise<boolean> {
+  if (docs.length === 0) return false;
+  const html = buildTresorBankAvisHtml(docs, locale);
+  const title = locale === 'fr' ? 'Avis de virement — banques' : 'إشعار بالتحويل — البنوك';
+  return openPrintPreview({ html, title, locale, kind: 'tresorBankAvis' });
 }
 
 /** Open R5 إشعار بالتحويل (COS institutional notice). */

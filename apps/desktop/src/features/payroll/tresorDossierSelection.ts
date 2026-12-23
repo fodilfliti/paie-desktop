@@ -35,6 +35,7 @@ export const DEFAULT_TRESOR_REPORTS: Required<TresorSliceReportFlags> = {
   includeR1: true,
   includeR2: true,
   includeR4: true,
+  includeR4Bank: true,
   includeR5: true,
   includeR6: true,
   includeR3Cnas: true,
@@ -118,6 +119,18 @@ export function inferFiltersFromSliceIds(sliceIds: string[]): {
   return { kinds, channels };
 }
 
+/** Defaults + saved values for current report keys only (drops retired flags). */
+function knownReports(
+  saved: Partial<Record<string, unknown>> | undefined,
+): Required<TresorSliceReportFlags> {
+  const out = { ...DEFAULT_TRESOR_REPORTS };
+  for (const key of Object.keys(out) as (keyof TresorSliceReportFlags)[]) {
+    const v = saved?.[key];
+    if (typeof v === 'boolean') out[key] = v;
+  }
+  return out;
+}
+
 export function loadTresorDossierSelection(): TresorDossierSavedSelection | null {
   try {
     const raw =
@@ -135,7 +148,7 @@ export function loadTresorDossierSelection(): TresorDossierSavedSelection | null
       sliceIds,
       kinds: { ...inferred.kinds, ...(parsed.kinds ?? {}) },
       channels: { ...inferred.channels, ...(parsed.channels ?? {}) },
-      reports: { ...DEFAULT_TRESOR_REPORTS, ...(parsed.reports ?? {}) },
+      reports: knownReports(parsed.reports),
       group7: { ...DEFAULT_TRESOR_GROUP7, ...(parsed.group7 ?? {}) },
     };
   } catch {

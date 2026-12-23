@@ -8,6 +8,7 @@ export const TRESOR_SETTING_KEYS = {
   compteTresor: 'tresor.compte_tresor',
   rit: 'tresor.rit',
   nif: 'tresor.nif',
+  identityVisibility: 'tresor.identity_visibility',
   programPortfolio: 'tresor.program_portfolio',
   program: 'tresor.program',
   subProgram: 'tresor.sub_program',
@@ -62,6 +63,9 @@ export interface TresorMeta {
   compte_tresor: string;
   rit: string;
   nif: string;
+  show_rit: boolean;
+  show_nif: boolean;
+  identity_visibility: TresorIdentityVisibilityMap;
   program_portfolio: string;
   program: string;
   sub_program: string;
@@ -122,6 +126,18 @@ export const DEFAULT_TRESOR_META: TresorMeta = {
   compte_tresor: '12-3000',
   rit: '00813001913100002192',
   nif: '',
+  show_rit: true,
+  show_nif: true,
+  identity_visibility: {
+    r1: { show_rit: true, show_nif: true },
+    r2: { show_rit: true, show_nif: true },
+    r4: { show_rit: true, show_nif: true },
+    r5: { show_rit: true, show_nif: true },
+    r6: { show_rit: true, show_nif: true },
+    r3Cnas: { show_rit: true, show_nif: true },
+    r3Cos: { show_rit: true, show_nif: true },
+    cnas14100: { show_rit: true, show_nif: true },
+  },
   program_portfolio: '05',
   program: '19',
   sub_program: '02',
@@ -225,8 +241,13 @@ export function resolveTresorMeta(
       String(field).endsWith('_label_ar') ||
       String(field).endsWith('_label_fr');
     if (!v && !allowEmpty) continue;
-    out[field] = v;
+    (out as unknown as Record<string, string>)[field] = v;
   }
+  out.identity_visibility = parseTresorIdentityVisibility(
+    map[TRESOR_SETTING_KEYS.identityVisibility],
+  );
+  out.show_rit = true;
+  out.show_nif = true;
   const ord = map['export.ordonnateur_code'];
   if (ord != null && String(ord).trim()) {
     out.ordonnateur_code = String(ord).trim();
@@ -513,5 +534,90 @@ export function tresorHawalaPersistMap(
     [TRESOR_SETTING_KEYS.hawalaNext]: String(state.next),
     [TRESOR_SETTING_KEYS.hawalaYear]: String(state.year),
     [TRESOR_SETTING_KEYS.hawalaAutoIncrement]: state.autoIncrement ? '1' : '0',
+  };
+}
+
+export type TresorIdentityReportKey =
+  | 'r1'
+  | 'r2'
+  | 'r4'
+  | 'r5'
+  | 'r6'
+  | 'r3Cnas'
+  | 'r3Cos'
+  | 'cnas14100';
+
+export const TRESOR_IDENTITY_REPORT_KEYS: readonly TresorIdentityReportKey[] = [
+  'r1',
+  'r2',
+  'r4',
+  'r5',
+  'r6',
+  'r3Cnas',
+  'r3Cos',
+  'cnas14100',
+] as const;
+
+export interface TresorIdentityFlags {
+  show_rit: boolean;
+  show_nif: boolean;
+}
+
+export type TresorIdentityVisibilityMap = Record<
+  TresorIdentityReportKey,
+  TresorIdentityFlags
+>;
+
+export function defaultTresorIdentityVisibility(): TresorIdentityVisibilityMap {
+  return {
+    r1: { show_rit: true, show_nif: true },
+    r2: { show_rit: true, show_nif: true },
+    r4: { show_rit: true, show_nif: true },
+    r5: { show_rit: true, show_nif: true },
+    r6: { show_rit: true, show_nif: true },
+    r3Cnas: { show_rit: true, show_nif: true },
+    r3Cos: { show_rit: true, show_nif: true },
+    cnas14100: { show_rit: true, show_nif: true },
+  };
+}
+
+export function parseTresorIdentityVisibility(
+  raw: string | null | undefined,
+): TresorIdentityVisibilityMap {
+  const base = defaultTresorIdentityVisibility();
+  if (!raw || !String(raw).trim()) return base;
+  try {
+    const parsed = JSON.parse(String(raw)) as Record<string, Partial<TresorIdentityFlags>>;
+    if (!parsed || typeof parsed !== 'object') return base;
+    for (const k of TRESOR_IDENTITY_REPORT_KEYS) {
+      const entry = parsed[k];
+      if (entry && typeof entry === 'object') {
+        base[k] = {
+          show_rit: entry.show_rit !== false,
+          show_nif: entry.show_nif !== false,
+        };
+      }
+    }
+  } catch {
+    // ignore malformed JSON
+  }
+  return base;
+}
+
+export function serializeTresorIdentityVisibility(
+  map: TresorIdentityVisibilityMap,
+): string {
+  return JSON.stringify(map);
+}
+
+export function metaForReport(
+  meta: TresorMeta,
+  report: TresorIdentityReportKey,
+): TresorMeta {
+  const vis = meta.identity_visibility?.[report];
+  return {
+    ...meta,
+    show_rit: vis ? vis.show_rit : true,
+    show_nif: vis ? vis.show_nif : true,
   };
 }

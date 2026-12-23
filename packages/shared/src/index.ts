@@ -35,6 +35,8 @@ export * from './payroll/tresorMandatRecapHtml';
 export * from './payroll/tresorNafaqatGlobal';
 export * from './payroll/tresorAvisVirement';
 export * from './payroll/tresorAvisVirementHtml';
+export * from './payroll/tresorBankAvis';
+export * from './payroll/tresorBankAvisHtml';
 export * from './payroll/tresorIcharTahwil';
 export * from './payroll/tresorIcharTahwilHtml';
 export * from './payroll/tresorChahadatAdaa';

@@ -8,6 +8,7 @@ import {
   buildCosGlobalDocuments,
   buildPaieListDocuments,
   buildTresorAvisDocumentsForSlice,
+  buildTresorBankAvisDocuments,
   buildTresorChahadatAdaaDocument,
   buildTresorIcharDocument,
   buildTresorMandatRecap,
@@ -18,6 +19,7 @@ import {
   buildDeclarationG50Document,
   filterSlipsForTresorSlice,
   formatTresorProgramCodes,
+  metaForReport,
   paymentModeLabel,
   payrollMonthNameAr,
   payrollMonthNameFr,
@@ -33,6 +35,7 @@ import {
   type PaieListDocument,
   type PaieListSlipInput,
   type TresorAvisDocument,
+  type TresorBankAvisDocument,
   type TresorChahadatAdaaDocument,
   type TresorIcharDocument,
   type TresorRecapDocument,
@@ -56,6 +59,7 @@ import {
   openCosBundlePrint,
   openPaieListPrint,
   openTresorAvisPrint,
+  openTresorBankAvisPrint,
   openTresorChahadatPrint,
   openTresorIcharPrint,
   openTresorRecapPrint,
@@ -67,10 +71,13 @@ import {
   savePrintLocale,
 } from '../print/openDecomptePrint';
 import {
+  bankShortLabel,
   calcForPayslipPreferArchive,
   decodeFieldValue,
   loadRendementMensuel,
   loadWorkerForCalc,
+  PAY_BANK_COLS_SQL,
+  PAY_BANK_JOIN_SQL,
   PAY_EMP_COLS_SQL,
   PAY_METHOD_JOIN_SQL,
   PAY_SNAP_JOIN_SQL,
@@ -95,6 +102,10 @@ interface SlipRow {
   payment_method_code: string | null;
   payment_name_ar: string | null;
   payment_name_fr: string | null;
+  bank_abr_ar: string | null;
+  bank_abr_fr: string | null;
+  bank_code: string | null;
+  bank_sort_order: number | null;
 }
 
 /** Per-slice reports (R1→IRG). Missing keys default to true. */
@@ -102,6 +113,8 @@ export interface TresorSliceReportFlags {
   includeR1?: boolean;
   includeR2?: boolean;
   includeR4?: boolean;
+  /** BANKS slices: إشعار بالتحويل per worker (own landscape preview, not inside R4). */
+  includeR4Bank?: boolean;
   includeR5?: boolean;
   includeR6?: boolean;
   includeR3Cnas?: boolean;
@@ -159,6 +172,8 @@ export interface TresorSlicePack {
   r1: PaieListDocument[];
   r2: TresorRecapDocument | null;
   r4Avis: TresorAvisDocument[];
+  /** Empty unless the slice is BANKS. */
+  r4BankAvis: TresorBankAvisDocument[];
   r5Ichar: TresorIcharDocument | null;
   r6Chahadat: TresorChahadatAdaaDocument;
   r3Cnas: CnasDocument[];
@@ -204,11 +219,13 @@ async function loadSlipsForMonth(year: number, month: number): Promise<SlipRow[]
             ${PAY_EMP_COLS_SQL},
             pm.code AS payment_method_code,
             pm.name_ar AS payment_name_ar,
-            pm.name_fr AS payment_name_fr
+            pm.name_fr AS payment_name_fr,
+            ${PAY_BANK_COLS_SQL}
      FROM payslips p
      JOIN employees e ON e.id = p.employee_id AND e.is_deleted=0
      ${PAY_SNAP_JOIN_SQL}
      ${PAY_METHOD_JOIN_SQL}
+     ${PAY_BANK_JOIN_SQL}
      WHERE p.run_id=? AND p.is_deleted=0
      ORDER BY e.last_name_ar`,
     [runId],
@@ -238,6 +255,7 @@ type BuiltSlip = {
   paymentMethodCode: string | null | undefined;
   bankLabel_ar: string | null;
   bankLabel_fr: string | null;
+  bankSortOrder: number | null;
   isContractuel: boolean;
   matricule: string;
   oeuvreSocial: number;
@@ -277,8 +295,9 @@ async function buildSlipInputs(
       maritalStatus: worker.marital_status ?? null,
       childrenCount: Number(worker.children_count ?? 0),
       paymentMethodCode: slip.payment_method_code,
-      bankLabel_ar: slip.payment_name_ar ?? slip.payment_method_code,
-      bankLabel_fr: slip.payment_name_fr ?? slip.payment_method_code,
+      bankLabel_ar: bankShortLabel(slip, 'ar'),
+      bankLabel_fr: bankShortLabel(slip, 'fr'),
+      bankSortOrder: slip.bank_sort_order ?? null,
       isContractuel: isContractuel(slip),
       matricule: slip.matricule ?? '',
       oeuvreSocial: adj.oeuvre_social_da,
@@ -322,6 +341,24 @@ export async function previewTresorSlices(
   return { ok: true, slices };
 }
 
+/** One group per bank, ordered by `ref_bank.sort_order` then label (matches R1). */
+function groupSlipsByBank(slips: BuiltSlip[]): BuiltSlip[][] {
+  const byBank = new Map<string, BuiltSlip[]>();
+  for (const s of slips) {
+    const code = (s.paymentMethodCode ?? '').toUpperCase();
+    const label = (s.bankLabel_ar ?? '').trim() || (s.bankLabel_fr ?? '').trim();
+    const key = `${code}|${label || code}`;
+    const list = byBank.get(key) ?? [];
+    list.push(s);
+    byBank.set(key, list);
+  }
+  const minOrder = (g: BuiltSlip[]) =>
+    Math.min(...g.map((x) => (x.bankSortOrder != null && x.bankSortOrder > 0 ? x.bankSortOrder : 999999)));
+  return [...byBank.entries()]
+    .sort(([ka, a], [kb, b]) => minOrder(a) - minOrder(b) || ka.localeCompare(kb, 'ar'))
+    .map(([, g]) => g);
+}
+
 function buildPackForSlice(
   built: BuiltSlip[],
   slice: TresorSliceKey,
@@ -360,6 +397,7 @@ function buildPackForSlice(
     paymentMethodCode: s.paymentMethodCode,
     bankLabel_ar: s.bankLabel_ar,
     bankLabel_fr: s.bankLabel_fr,
+    bankSortOrder: s.bankSortOrder,
     isContractuel: s.isContractuel,
     monthlyDedPriorYear: s.monthlyDedPriorYear,
     monthlyDedCurrentYear: s.monthlyDedCurrentYear,
@@ -408,6 +446,8 @@ function buildPackForSlice(
       compte_tresor: opts.meta.compte_tresor,
       rit: opts.meta.rit,
       nif: opts.meta.nif,
+      show_rit: metaForReport(opts.meta, 'r1').show_rit,
+      show_nif: metaForReport(opts.meta, 'r1').show_nif,
     },
   });
 
@@ -420,7 +460,7 @@ function buildPackForSlice(
       oeuvreSocial: s.oeuvreSocial,
     })),
     org: opts.org,
-    meta,
+    meta: metaForReport(meta, 'r2'),
     pack: {
       year: opts.year,
       month: opts.month,
@@ -454,7 +494,7 @@ function buildPackForSlice(
     mandatDate: opts.mandatDate,
     subject_ar,
     subject_fr,
-    meta: opts.meta,
+    meta: metaForReport(opts.meta, 'r3Cnas'),
   });
 
   const r3CnasDetail = buildCnasDetailDocuments({
@@ -479,7 +519,7 @@ function buildPackForSlice(
     mandatDate: opts.mandatDate,
     subject_ar,
     subject_fr,
-    meta: opts.meta,
+    meta: metaForReport(opts.meta, 'r3Cnas'),
   });
 
   const r3CosGlobal = buildCosGlobalDocuments({
@@ -503,7 +543,7 @@ function buildPackForSlice(
     mandatDate: opts.mandatDate,
     subject_ar,
     subject_fr,
-    meta: opts.meta,
+    meta: metaForReport(opts.meta, 'r3Cos'),
   });
 
   const r3Cos = buildCosDocuments({
@@ -526,15 +566,21 @@ function buildPackForSlice(
     mandatDate: opts.mandatDate,
     subject_ar,
     subject_fr,
-    meta: opts.meta,
+    meta: metaForReport(opts.meta, 'r3Cos'),
   });
 
   const avisSubject_ar = `شهر ${monthAr} ${opts.year}`;
   const avisSubject_fr = `Mois ${monthFr} ${opts.year}`;
-  const bankAr =
-    filtered[0]?.bankLabel_ar ?? paymentMode_ar;
-  const bankFr =
-    filtered[0]?.bankLabel_fr ?? paymentMode_fr;
+  // BANKS: R4 is split per bank (same order as R1); other channels stay one group.
+  const bankGroups =
+    slice.channel === 'BANKS' ? groupSlipsByBank(filtered) : [filtered];
+  const singleBank = bankGroups.length === 1;
+  const bankAr = singleBank
+    ? (filtered[0]?.bankLabel_ar ?? paymentMode_ar)
+    : paymentMode_ar;
+  const bankFr = singleBank
+    ? (filtered[0]?.bankLabel_fr ?? paymentMode_fr)
+    : paymentMode_fr;
 
   const r4Avis = buildTresorAvisDocumentsForSlice({
     slips: filtered.map((s) => ({
@@ -542,6 +588,9 @@ function buildPackForSlice(
       account: s.account,
       net: s.calc.net,
       paymentMethodCode: s.paymentMethodCode,
+      bankLabel_ar: s.bankLabel_ar,
+      bankLabel_fr: s.bankLabel_fr,
+      bankSortOrder: s.bankSortOrder,
       isContractuel: s.isContractuel,
       indexNo: s.indexNo,
       degree: s.degree,
@@ -550,7 +599,7 @@ function buildPackForSlice(
     year: opts.year,
     month: opts.month,
     org: opts.org,
-    meta,
+    meta: metaForReport(meta, 'r4'),
     mandatNo: opts.mandatNo,
     mandatDate: opts.mandatDate,
     subject_ar: avisSubject_ar,
@@ -565,12 +614,42 @@ function buildPackForSlice(
     workerKind: slice.workerKind,
   });
 
+  const r4BankAvis =
+    slice.channel === 'BANKS'
+      ? buildTresorBankAvisDocuments({
+          groups: bankGroups.map((group) => ({
+            bankLabel_ar: group[0]?.bankLabel_ar || paymentMode_ar,
+            bankLabel_fr: group[0]?.bankLabel_fr || paymentMode_fr,
+            slips: group.map((s) => ({
+              fullName: s.fullName,
+              account: s.account,
+              net: s.calc.net,
+              indexNo: s.indexNo,
+              degree: s.degree,
+              postePoints: s.postePoints,
+            })),
+          })),
+          year: opts.year,
+          month: opts.month,
+          org: opts.org,
+          meta: metaForReport(meta, 'r4'),
+          mandatNo: opts.mandatNo,
+          mandatDate: opts.mandatDate,
+          subject_ar,
+          subject_fr,
+          paymentMode_ar,
+          paymentMode_fr,
+          employeesLabel_ar: workerKindLabel(slice.workerKind, 'ar'),
+          employeesLabel_fr: workerKindLabel(slice.workerKind, 'fr'),
+        })
+      : [];
+
   const r5Ichar = buildTresorIcharDocument({
     slips: filtered.map((s) => ({ oeuvreSocial: s.oeuvreSocial })),
     year: opts.year,
     month: opts.month,
     org: opts.org,
-    meta,
+    meta: metaForReport(meta, 'r5'),
     mandatNo: opts.mandatNo,
     mandatDate: opts.mandatDate,
     subject_ar,
@@ -587,7 +666,7 @@ function buildPackForSlice(
     year: opts.year,
     month: opts.month,
     org: opts.org,
-    meta,
+    meta: metaForReport(meta, 'r6'),
     mandatNo: opts.mandatNo,
     mandatDate: opts.mandatDate,
     channel: slice.channel,
@@ -626,6 +705,7 @@ function buildPackForSlice(
     r1,
     r2,
     r4Avis,
+    r4BankAvis,
     r5Ichar,
     r6Chahadat,
     r3Cnas,
@@ -728,7 +808,7 @@ export async function buildTresorDossierPacks(
         mandatNo: group7MandatNo,
         mandatDate: options.mandatDate,
         org,
-        meta,
+        meta: metaForReport(meta, 'cnas14100'),
       })
     : null;
   const cnas25Sanad = want25Sanad
@@ -788,6 +868,9 @@ async function printSlicePack(
   }
   if (tresorReportOn(reports, 'includeR4') && pack.r4Avis.length > 0) {
     if (!(await openTresorAvisPrint(pack.r4Avis, locale))) return false;
+  }
+  if (tresorReportOn(reports, 'includeR4Bank') && pack.r4BankAvis.length > 0) {
+    if (!(await openTresorBankAvisPrint(pack.r4BankAvis, locale))) return false;
   }
   if (tresorReportOn(reports, 'includeR5') && pack.r5Ichar) {
     if (!(await openTresorIcharPrint(pack.r5Ichar, locale))) return false;

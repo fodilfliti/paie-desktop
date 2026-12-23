@@ -36,9 +36,10 @@ function docPageHtml(
   const L = tresorAvisLabels(locale);
   const republic = fr ? doc.org.republic_fr : doc.org.republic_ar;
   const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
-  const mode = fr ? doc.paymentMode_fr : doc.paymentMode_ar;
+  const rawMode = fr ? doc.paymentMode_fr : doc.paymentMode_ar;
   const subject = fr ? doc.subject_fr : doc.subject_ar;
-  const bank = fr ? doc.bankLabel_fr : doc.bankLabel_ar;
+  const bank = (fr ? doc.bankLabel_fr : doc.bankLabel_ar)?.trim() || '';
+  const mode = bank && !rawMode.includes(bank) ? `${rawMode} - ${bank}` : rawMode;
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
   const subProgram = fr ? doc.subProgram_fr : doc.subProgram_ar;
 

@@ -20,10 +20,8 @@ import { useAuth } from '../auth/types';
 import {
   backupAvailable,
   loadBackupSettings,
-  probeBackupTargets,
   resolveBackupDir,
   saveBackupSettings,
-  type BackupProbe,
   type BackupSettings,
 } from './dbBackup';
 
@@ -44,11 +42,6 @@ export function AdminBackupPage() {
   const [fieldCryptoProgress, setFieldCryptoProgress] = useState('');
   const [keyringInfo, setKeyringInfo] = useState('');
   const [settings, setSettings] = useState<BackupSettings>(() => loadBackupSettings());
-  const [probe, setProbe] = useState<BackupProbe>({ documents: null, drives: [] });
-
-  useEffect(() => {
-    void probeBackupTargets().then(setProbe).catch(() => {});
-  }, []);
 
   async function refreshFieldCryptoStatus() {
     if (!isHiddenSuper) return;

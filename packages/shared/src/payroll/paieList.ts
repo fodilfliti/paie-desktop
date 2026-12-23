@@ -54,6 +54,7 @@ export interface PaieListSlipInput {
   paymentMethodCode: string | null | undefined;
   bankLabel_ar?: string | null;
   bankLabel_fr?: string | null;
+  bankSortOrder?: number | null;
   isContractuel: boolean;
   /**
    * اقتطاعات الشهرية — previous civil year (Dec→Jan boundary).
@@ -173,6 +174,8 @@ export interface PaieListPackMeta {
   compte_tresor?: string;
   rit?: string;
   nif?: string;
+  show_rit?: boolean;
+  show_nif?: boolean;
 }
 
 export interface PaieListDocument {
@@ -549,7 +552,11 @@ function buildRecapPage(
     if (g) g.slips.push(s);
     else groups.set(dest.key, { dest, slips: [s] });
   }
+  const orderOf = (v: number | null | undefined) => (v != null && v > 0 ? v : 999999);
   const sorted = [...groups.values()].sort((a, b) => {
+    const ao = Math.min(...a.slips.map((x) => orderOf(x.bankSortOrder)));
+    const bo = Math.min(...b.slips.map((x) => orderOf(x.bankSortOrder)));
+    if (ao !== bo) return ao - bo;
     if (a.dest.rank !== b.dest.rank) return a.dest.rank - b.dest.rank;
     return a.dest.ar.localeCompare(b.dest.ar, 'ar');
   });
@@ -615,7 +622,13 @@ function groupAndBuild(
       byBank.set(key, list);
     }
     if (kindSlips.length === 0) continue;
-    const keys = [...byBank.keys()].sort((a, b) => a.localeCompare(b, 'ar'));
+    const orderOf = (v: number | null | undefined) => (v != null && v > 0 ? v : 999999);
+    const keys = [...byBank.keys()].sort((a, b) => {
+      const ao = Math.min(...byBank.get(a)!.map((x) => orderOf(x.bankSortOrder)));
+      const bo = Math.min(...byBank.get(b)!.map((x) => orderOf(x.bankSortOrder)));
+      if (ao !== bo) return ao - bo;
+      return a.localeCompare(b, 'ar');
+    });
     // «عدد حالات الدفع» = worker-list pages of this corps + 1 global (recap) page;
     // the same number is printed on every page and on the global page.
     const listPages = keys.reduce(

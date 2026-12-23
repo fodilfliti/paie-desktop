@@ -28,6 +28,9 @@ export interface TresorAvisSlipInput {
   account?: string | null;
   net: number;
   paymentMethodCode: string | null | undefined;
+  bankLabel_ar?: string | null;
+  bankLabel_fr?: string | null;
+  bankSortOrder?: number | null;
   isContractuel: boolean;
   /** الرقم الاستدلالي — sort key */
   indexNo?: number | null;
@@ -121,6 +124,7 @@ export const TRESOR_AVIS_FR = {
   account: 'N° compte bénéficiaire',
   amount: 'Montant',
   total: 'Total',
+  grandTotal: 'Total général',
   amountWordsPrefix: 'Arrêté le présent avis de virement au montant net de ',
   employeesTitulaire: 'Titulaires',
   employeesContractuel: 'Contractuels',
@@ -232,7 +236,41 @@ function buildPageDoc(
   };
 }
 
-/** Dossier R4 — one slice, same mandat as R1, 20 workers/page. */
+interface BankGroup {
+  bankLabel_ar: string;
+  bankLabel_fr: string;
+  slips: TresorAvisSlipInput[];
+}
+
+/** Bank channel: one block of pages per bank (seed sort_order, then label). */
+function groupByBank(
+  slips: TresorAvisSlipInput[],
+  fallbackAr: string,
+  fallbackFr: string,
+): BankGroup[] {
+  const byKey = new Map<string, BankGroup & { order: number }>();
+  for (const s of slips) {
+    const ar = s.bankLabel_ar?.trim() || s.paymentMethodCode?.trim() || fallbackAr;
+    const fr = s.bankLabel_fr?.trim() || s.paymentMethodCode?.trim() || fallbackFr;
+    const order = s.bankSortOrder != null && s.bankSortOrder > 0 ? s.bankSortOrder : 999999;
+    const g = byKey.get(ar);
+    if (g) {
+      g.slips.push(s);
+      g.order = Math.min(g.order, order);
+    } else {
+      byKey.set(ar, { bankLabel_ar: ar, bankLabel_fr: fr, slips: [s], order });
+    }
+  }
+  return [...byKey.values()].sort(
+    (a, b) => a.order - b.order || a.bankLabel_ar.localeCompare(b.bankLabel_ar, 'ar'),
+  );
+}
+
+/**
+ * Dossier R4 — one slice, same mandat as R1, 20 workers/page.
+ * Bank channel: pages split per bank (own page total); global total on the last page
+ * only when the slice spans several pages.
+ */
 export function buildTresorAvisDocumentsForSlice(opts: {
   slips: TresorAvisSlipInput[];
   year: number;
@@ -271,10 +309,17 @@ export function buildTresorAvisDocumentsForSlice(opts: {
   });
   const subProgram_ar = formatSubProgramCell(opts.meta, 'ar');
   const subProgram_fr = formatSubProgramCell(opts.meta, 'fr');
-  const chunks = chunkSlips(positive, TRESOR_AVIS_ROWS_PER_PAGE);
+
+  const groups =
+    opts.channel === 'BANKS'
+      ? groupByBank(positive, opts.bankLabel_ar, opts.bankLabel_fr)
+      : [{ bankLabel_ar: opts.bankLabel_ar, bankLabel_fr: opts.bankLabel_fr, slips: positive }];
+  const chunks = groups.flatMap((g) =>
+    chunkSlips(g.slips, TRESOR_AVIS_ROWS_PER_PAGE).map((slips) => ({ group: g, slips })),
+  );
   const pageCount = chunks.length;
 
-  const docs = chunks.map((chunk, i) =>
+  const docs = chunks.map(({ group, slips: chunk }, i) =>
     buildPageDoc(chunk, {
       channel: opts.channel,
       workerKind: opts.workerKind,
@@ -291,8 +336,8 @@ export function buildTresorAvisDocumentsForSlice(opts: {
       paymentMode_fr: opts.paymentMode_fr,
       employeesLabel_ar: opts.employeesLabel_ar,
       employeesLabel_fr: opts.employeesLabel_fr,
-      bankLabel_ar: opts.bankLabel_ar,
-      bankLabel_fr: opts.bankLabel_fr,
+      bankLabel_ar: group.bankLabel_ar,
+      bankLabel_fr: group.bankLabel_fr,
       pack,
       subProgram_ar,
       subProgram_fr,

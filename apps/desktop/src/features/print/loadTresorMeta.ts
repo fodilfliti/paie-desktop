@@ -7,9 +7,11 @@ import {
   TRESOR_SETTING_KEYS,
   resolveTresorMeta,
   resolveTresorHawala,
+  serializeTresorIdentityVisibility,
   tresorHawalaPersistMap,
   type TresorMeta,
   type TresorHawalaState,
+  type TresorIdentityVisibilityMap,
 } from '@paie/shared';
 import { scheduleAfterMutation } from '../sync';
 
@@ -73,6 +75,16 @@ export async function persistTresorHawala(state: TresorHawalaState): Promise<voi
   for (const [key, value] of Object.entries(map)) {
     await upsertSetting(key, value);
   }
+}
+
+/** Persist per-report RIT/NIF visibility in app_settings (DB). */
+export async function saveTresorIdentityVisibility(
+  map: TresorIdentityVisibilityMap,
+): Promise<void> {
+  await upsertSetting(
+    TRESOR_SETTING_KEYS.identityVisibility,
+    serializeTresorIdentityVisibility(map),
+  );
 }
 
 export { TRESOR_SETTING_KEYS };

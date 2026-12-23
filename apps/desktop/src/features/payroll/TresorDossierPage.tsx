@@ -5,13 +5,19 @@
  */
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { padTresorMandatNo } from '@paie/shared';
+import {
+  defaultTresorIdentityVisibility,
+  padTresorMandatNo,
+  type TresorIdentityReportKey,
+  type TresorIdentityVisibilityMap,
+} from '@paie/shared';
 import {
   Button,
   Checkbox,
   CommandBar,
   CommandSep,
   ConfirmDialog,
+  Dialog,
   PageFrame,
   TextField,
   ToolbarSelect,
@@ -26,7 +32,11 @@ import {
   registerDetailDirtyCheck,
 } from '../windows/detailEvents';
 import { loadPrintLocale, savePrintLocale } from '../print/openDecomptePrint';
-import { loadTresorHawala } from '../print/loadTresorMeta';
+import {
+  loadTresorHawala,
+  loadTresorMeta,
+  saveTresorIdentityVisibility,
+} from '../print/loadTresorMeta';
 import type { DocumentLocale } from '../../types/printTemplate';
 import {
   autoPrintTresorDossier,
@@ -69,6 +79,7 @@ const REPORT_KEYS_ALL: Array<{
   { key: 'includeR1', labelKey: 'tresor.reportR1' },
   { key: 'includeR2', labelKey: 'tresor.reportR2' },
   { key: 'includeR4', labelKey: 'tresor.reportR4' },
+  { key: 'includeR4Bank', labelKey: 'tresor.reportR4Bank' },
   { key: 'includeR5', labelKey: 'tresor.reportR5' },
   { key: 'includeR6', labelKey: 'tresor.reportR6' },
   { key: 'includeR3Cnas', labelKey: 'tresor.reportR3Cnas' },
@@ -138,6 +149,43 @@ export function TresorDossierPage() {
   const [printer, setPrinter] = useState(() => loadSavedDevPrinter());
   const [printersLoading, setPrintersLoading] = useState(false);
   const [confirmAutoPrint, setConfirmAutoPrint] = useState(false);
+  const [idVisOpen, setIdVisOpen] = useState(false);
+  const [idVisDraft, setIdVisDraft] = useState<TresorIdentityVisibilityMap>(
+    defaultTresorIdentityVisibility,
+  );
+  const [idVisBusy, setIdVisBusy] = useState(false);
+
+  const IDENTITY_REPORT_ROWS: { key: TresorIdentityReportKey; labelKey: string }[] = [
+    { key: 'r1', labelKey: 'tresor.reportR1' },
+    { key: 'r2', labelKey: 'tresor.reportR2' },
+    { key: 'r4', labelKey: 'tresor.reportR4' },
+    { key: 'r5', labelKey: 'tresor.reportR5' },
+    { key: 'r6', labelKey: 'tresor.reportR6' },
+    { key: 'r3Cnas', labelKey: 'tresor.reportR3Cnas' },
+    { key: 'r3Cos', labelKey: 'tresor.reportR3Cos' },
+    { key: 'cnas14100', labelKey: 'tresor.cnas14100' },
+  ];
+
+  async function openIdentitySettings() {
+    const meta = await loadTresorMeta();
+    setIdVisDraft({ ...meta.identity_visibility });
+    setIdVisOpen(true);
+  }
+
+  async function saveIdentitySettings() {
+    setIdVisBusy(true);
+    try {
+      await saveTresorIdentityVisibility(idVisDraft);
+      setIdVisOpen(false);
+      setMsg(t('tresor.identitySettingsSaved'));
+      setMsgTone('ok');
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setIdVisBusy(false);
+    }
+  }
   const [autoPrintSummary, setAutoPrintSummary] = useState('');
 
   const selectedRun = useMemo(() => {
@@ -564,6 +612,14 @@ export function TresorDossierPage() {
           >
             {t('tresor.saveFolder')}
           </Button>
+          <CommandSep />
+          <Button icon={Icons.settings}
+            variant="secondary"
+            disabled={busy}
+            onClick={() => void openIdentitySettings()}
+          >
+            {t('tresor.identitySettings')}
+          </Button>
         </CommandBar>
       }
     >
@@ -831,6 +887,7 @@ export function TresorDossierPage() {
                       includeR1: false,
                       includeR2: false,
                       includeR4: false,
+                      includeR4Bank: false,
                       includeR5: false,
                       includeR6: false,
                       includeR3Cnas: false,
@@ -875,6 +932,80 @@ export function TresorDossierPage() {
         </div>
         </div>
       </div>
+      <Dialog
+        open={idVisOpen}
+        title={t('tresor.identitySettingsTitle')}
+        onClose={() => {
+          if (!idVisBusy) setIdVisOpen(false);
+        }}
+        footer={
+          <>
+            <Button
+              icon={Icons.cancel}
+              variant="secondary"
+              disabled={idVisBusy}
+              onClick={() => setIdVisOpen(false)}
+            >
+              {t('common.cancel')}
+            </Button>
+            <Button
+              icon={Icons.save}
+              variant="primary"
+              disabled={idVisBusy}
+              onClick={() => void saveIdentitySettings()}
+            >
+              {idVisBusy ? t('common.loading') : t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        <p className="mb-3 text-xs text-ink-muted">{t('tresor.identitySettingsHint')}</p>
+        <table className="w-full border-collapse text-xs">
+          <thead>
+            <tr className="border-b border-strong text-ink-secondary">
+              <th className="py-1.5 text-start font-semibold">{t('tresor.identityColReport')}</th>
+              <th className="w-20 py-1.5 text-center font-semibold">RIT</th>
+              <th className="w-20 py-1.5 text-center font-semibold">NIF</th>
+            </tr>
+          </thead>
+          <tbody>
+            {IDENTITY_REPORT_ROWS.map(({ key, labelKey }) => {
+              const row = idVisDraft[key] ?? { show_rit: true, show_nif: true };
+              return (
+                <tr key={key} className="border-b border-subtle">
+                  <td className="py-1.5 text-ink">{t(labelKey)}</td>
+                  <td className="py-1.5 text-center">
+                    <input
+                      type="checkbox"
+                      className="h-3.5 w-3.5 accent-[var(--accent)]"
+                      checked={row.show_rit}
+                      onChange={(e) =>
+                        setIdVisDraft((prev) => ({
+                          ...prev,
+                          [key]: { ...row, show_rit: e.target.checked },
+                        }))
+                      }
+                    />
+                  </td>
+                  <td className="py-1.5 text-center">
+                    <input
+                      type="checkbox"
+                      className="h-3.5 w-3.5 accent-[var(--accent)]"
+                      checked={row.show_nif}
+                      onChange={(e) =>
+                        setIdVisDraft((prev) => ({
+                          ...prev,
+                          [key]: { ...row, show_nif: e.target.checked },
+                        }))
+                      }
+                    />
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </Dialog>
       <ConfirmDialog
         open={confirmAutoPrint}
         title={t('tresor.autoPrintConfirmTitle')}
