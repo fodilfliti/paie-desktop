@@ -110,8 +110,8 @@ ${TRESOR_FORM_HEADER_CSS}
 .slip .hdr-compact .hdr-text { margin-bottom: 0.6mm; line-height: 1.08; }
 .slip .hdr-compact .hdr-text .republic { font-size: 9pt; }
 .slip .hdr-compact .hdr-text .republic-fr { font-size: 7pt; }
-.slip .hdr-compact .hdr-text .t1 { font-size: 9.5pt; margin-top: 0; }
-.slip .hdr-compact .hdr-text .t2 { font-size: 6.8pt; margin-top: 0; }
+.slip .hdr-compact .hdr-text .t1 { font-size: calc(9.5pt + 2px); margin-top: 0; }
+.slip .hdr-compact .hdr-text .t2 { font-size: calc(6.8pt + 4px); margin-top: 0; }
 .slip .hdr-compact .hdr-row { align-items: flex-start; margin-bottom: 1.5mm; gap: 4mm; }
 .slip .hdr-compact .meta-kv {
   display: block;
@@ -169,6 +169,8 @@ td.num {
 }
 .foot { margin-top: 2.5mm; font-weight: 700; font-size: 9.5pt; }
 ${AMOUNT_WORDS_CSS}
+/* Arabic amount in words: -4px vs the shared +4px (back to the line size). */
+.slip .words[dir="rtl"] > * { font-size: 1em; }
 `;
 
 export function buildTresorBankAvisHtml(

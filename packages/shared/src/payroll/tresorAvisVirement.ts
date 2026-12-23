@@ -345,12 +345,20 @@ export function buildTresorAvisDocumentsForSlice(opts: {
       pageCount,
     }),
   );
-  // Several pages: last page also shows the global total of every page.
-  if (docs.length > 1) {
-    const last = docs[docs.length - 1]!;
-    const grand = round2(docs.reduce((a, d) => a + d.total, 0));
-    last.grandTotal = grand;
-    last.grandTotalWords_ar = amountInWords(grand, 'ar');
+  // Per-group global total: set on a group's last page only when that group
+  // spans several pages (so for BANKS, each bank gets its own total if >1 page,
+  // with no all-banks grand total; for CCP/TRESOR, the single group is the slice).
+  let cursor = 0;
+  for (const g of groups) {
+    const count = Math.ceil(g.slips.length / TRESOR_AVIS_ROWS_PER_PAGE);
+    if (count > 1) {
+      const groupDocs = docs.slice(cursor, cursor + count);
+      const last = groupDocs[groupDocs.length - 1]!;
+      const grand = round2(groupDocs.reduce((a, d) => a + d.total, 0));
+      last.grandTotal = grand;
+      last.grandTotalWords_ar = amountInWords(grand, 'ar');
+    }
+    cursor += count;
   }
   return docs;
 }

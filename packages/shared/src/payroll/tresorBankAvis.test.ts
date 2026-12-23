@@ -95,7 +95,7 @@ describe('R4 بيان بالتحويل — bank channel', () => {
       workerKind: 'titulaire',
     });
 
-  it('one block of pages per bank (sort order), global total only when several pages', () => {
+  it('one block of pages per bank (sort order), no all-banks global total when each bank is 1 page', () => {
     const docs = r4([
       { bank: 'CPA', order: 2, i: 1 },
       { bank: 'BNA', order: 1, i: 2 },
@@ -109,12 +109,22 @@ describe('R4 بيان بالتحويل — bank channel', () => {
       ],
     );
     assert.equal(docs[0]!.grandTotal, undefined);
-    assert.equal(docs[1]!.grandTotal, 40001 + 40002 + 40003);
+    assert.equal(docs[1]!.grandTotal, undefined);
   });
 
-  it('single bank on one page: no global total', () => {
-    const docs = r4([{ bank: 'BNA', order: 1, i: 1 }]);
-    assert.equal(docs.length, 1);
+  it('per-bank global total only on the last page of a bank spanning >1 page', () => {
+    const bna = Array.from({ length: 22 }, (_, k) => ({ bank: 'BNA', order: 1, i: k + 1 }));
+    const cpa = [{ bank: 'CPA', order: 2, i: 99 }];
+    const docs = r4([...bna, ...cpa]);
+    assert.equal(docs.length, 3);
+    // BNA page 1 & 2 → grandTotal on page 2 only (sum of BNA's 22 workers)
+    assert.equal(docs[0]!.bankLabel_ar, 'BNA');
     assert.equal(docs[0]!.grandTotal, undefined);
+    assert.equal(docs[1]!.bankLabel_ar, 'BNA');
+    const bnaExpected = bna.reduce((a, x) => a + 40000 + x.i, 0);
+    assert.equal(docs[1]!.grandTotal, bnaExpected);
+    // CPA single page → no grandTotal
+    assert.equal(docs[2]!.bankLabel_ar, 'CPA');
+    assert.equal(docs[2]!.grandTotal, undefined);
   });
 });
