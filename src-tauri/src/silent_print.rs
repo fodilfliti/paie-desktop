@@ -44,6 +44,8 @@ pub async fn list_system_printers() -> Result<Vec<String>, String> {
     tauri::async_runtime::spawn_blocking(|| {
         #[cfg(windows)]
         {
+            use std::os::windows::process::CommandExt;
+            const CREATE_NO_WINDOW: u32 = 0x0800_0000;
             let output = Command::new("powershell")
                 .args([
                     "-NoProfile",
@@ -52,6 +54,7 @@ pub async fn list_system_printers() -> Result<Vec<String>, String> {
                     "-Command",
                     "Get-Printer | Select-Object -ExpandProperty Name",
                 ])
+                .creation_flags(CREATE_NO_WINDOW)
                 .output()
                 .map_err(|e| format!("powershell: {e}"))?;
             if !output.status.success() {
