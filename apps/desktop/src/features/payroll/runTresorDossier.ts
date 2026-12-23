@@ -519,7 +519,7 @@ function buildPackForSlice(
     mandatDate: opts.mandatDate,
     subject_ar,
     subject_fr,
-    meta: metaForReport(opts.meta, 'r3Cnas'),
+    meta: metaForReport(opts.meta, 'r3CnasDetail'),
   });
 
   const r3CosGlobal = buildCosGlobalDocuments({
@@ -543,7 +543,7 @@ function buildPackForSlice(
     mandatDate: opts.mandatDate,
     subject_ar,
     subject_fr,
-    meta: metaForReport(opts.meta, 'r3Cos'),
+    meta: metaForReport(opts.meta, 'r3CosGlobal'),
   });
 
   const r3Cos = buildCosDocuments({
@@ -632,7 +632,7 @@ function buildPackForSlice(
           year: opts.year,
           month: opts.month,
           org: opts.org,
-          meta: metaForReport(meta, 'r4'),
+          meta: metaForReport(meta, 'r4Bank'),
           mandatNo: opts.mandatNo,
           mandatDate: opts.mandatDate,
           subject_ar,
@@ -791,7 +791,7 @@ export async function buildTresorDossierPacks(
         month: options.month,
         tableDate: options.mandatDate,
         org,
-        meta,
+        meta: metaForReport(meta, 'hawalaTable'),
       })
     : null;
   const allHawalaSlips = group7Slices.flatMap((s) => s.slips);
@@ -819,7 +819,7 @@ export async function buildTresorDossierPacks(
         mandatNo: group7MandatNo,
         mandatDate: options.mandatDate,
         org,
-        meta,
+        meta: metaForReport(meta, 'cnas25Sanad'),
       })
     : null;
   const cnas25Bayan = want25Bayan
@@ -839,7 +839,7 @@ export async function buildTresorDossierPacks(
         parentHawalaNo: group7MandatNo,
         mandatDate: options.mandatDate,
         org,
-        meta,
+        meta: metaForReport(meta, 'cnas25Bayan'),
       })
     : null;
   return {

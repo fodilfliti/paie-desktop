@@ -107,27 +107,27 @@ ${TRESOR_FORM_HEADER_CSS}
   border-bottom: 1px dashed #888;
 }
 .slip.last { border-bottom: 0; }
-.slip .hdr-compact .hdr-text { margin-bottom: 0.6mm; line-height: 1.1; }
-.slip .hdr-compact .hdr-text .republic { font-size: 9.5pt; }
-.slip .hdr-compact .hdr-text .republic-fr { font-size: 7.5pt; }
-.slip .hdr-compact .hdr-text .t1 { font-size: 10pt; margin-top: 0; }
-.slip .hdr-compact .hdr-text .t2 { font-size: 7pt; margin-top: 0; }
-.slip .hdr-compact .hdr-row { margin-bottom: 1.5mm; gap: 4mm; }
+.slip .hdr-compact .hdr-text { margin-bottom: 0.6mm; line-height: 1.08; }
+.slip .hdr-compact .hdr-text .republic { font-size: 9pt; }
+.slip .hdr-compact .hdr-text .republic-fr { font-size: 7pt; }
+.slip .hdr-compact .hdr-text .t1 { font-size: 9.5pt; margin-top: 0; }
+.slip .hdr-compact .hdr-text .t2 { font-size: 6.8pt; margin-top: 0; }
+.slip .hdr-compact .hdr-row { align-items: flex-start; margin-bottom: 1.5mm; gap: 4mm; }
 .slip .hdr-compact .meta-kv {
-  display: grid;
-  grid-template-columns: auto auto;
-  column-gap: 5mm;
-  align-content: start;
-  font-size: 8.5pt;
-  line-height: 1.22;
+  display: block;
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: 7.6pt;
+  line-height: 1.18;
 }
+.slip .hdr-compact .meta-kv .kv { margin: 0; white-space: nowrap; }
 .slip .hdr-compact table.mid2,
-.slip .hdr-compact table.lolf3 { font-size: 7.2pt; }
-.slip .hdr-compact table.mid2 { width: 72mm; }
-.slip .hdr-compact table.lolf3 { width: 100mm; }
+.slip .hdr-compact table.lolf3 { font-size: 7.2pt; flex: 0 0 auto; }
+.slip .hdr-compact table.mid2 { width: 68mm; }
+.slip .hdr-compact table.lolf3 { width: 92mm; }
 .slip .hdr-compact table.mid2 td,
 .slip .hdr-compact table.lolf3 th,
-.slip .hdr-compact table.lolf3 td { padding: 0.3mm 1.2mm; line-height: 1.1; }
+.slip .hdr-compact table.lolf3 td { padding: 0.35mm 1.2mm; line-height: 1.12; }
 table.body {
   width: 100%;
   border-collapse: collapse;

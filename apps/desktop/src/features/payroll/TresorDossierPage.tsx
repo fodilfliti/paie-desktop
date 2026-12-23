@@ -72,6 +72,30 @@ function todayDdMmYyyy(): string {
   return `${String(d.getDate()).padStart(2, '0')}/${String(d.getMonth() + 1).padStart(2, '0')}/${d.getFullYear()}`;
 }
 
+function shortSliceLabel(
+  slice: TresorSlicePreview['slice'],
+  locale: 'ar' | 'fr',
+): string {
+  if (locale === 'fr') {
+    const kind = slice.workerKind === 'contractuel' ? 'Contractuels' : 'Titulaires';
+    const ch =
+      slice.channel === 'CCP'
+        ? 'CCP'
+        : slice.channel === 'TRESOR'
+          ? 'Trésor'
+          : 'Banque';
+    return `${kind} - ${ch}`;
+  }
+  const kind = slice.workerKind === 'contractuel' ? 'متعاقدين' : 'مرسمين';
+  const ch =
+    slice.channel === 'CCP'
+      ? 'CCP'
+      : slice.channel === 'TRESOR'
+        ? 'خزينة'
+        : 'بنك';
+  return `${kind} - ${ch}`;
+}
+
 const REPORT_KEYS_ALL: Array<{
   key: keyof TresorSliceReportFlags;
   labelKey: string;
@@ -155,15 +179,23 @@ export function TresorDossierPage() {
   );
   const [idVisBusy, setIdVisBusy] = useState(false);
 
-  const IDENTITY_REPORT_ROWS: { key: TresorIdentityReportKey; labelKey: string }[] = [
+  const IDENTITY_SLICE_ROWS: { key: TresorIdentityReportKey; labelKey: string }[] = [
     { key: 'r1', labelKey: 'tresor.reportR1' },
     { key: 'r2', labelKey: 'tresor.reportR2' },
     { key: 'r4', labelKey: 'tresor.reportR4' },
+    { key: 'r4Bank', labelKey: 'tresor.reportR4Bank' },
     { key: 'r5', labelKey: 'tresor.reportR5' },
     { key: 'r6', labelKey: 'tresor.reportR6' },
     { key: 'r3Cnas', labelKey: 'tresor.reportR3Cnas' },
+    { key: 'r3CnasDetail', labelKey: 'tresor.reportR3CnasDetail' },
+    { key: 'r3CosGlobal', labelKey: 'tresor.reportR3CosGlobal' },
     { key: 'r3Cos', labelKey: 'tresor.reportR3Cos' },
+  ];
+  const IDENTITY_GROUP7_ROWS: { key: TresorIdentityReportKey; labelKey: string }[] = [
     { key: 'cnas14100', labelKey: 'tresor.cnas14100' },
+    { key: 'cnas25Sanad', labelKey: 'tresor.cnas25Sanad' },
+    { key: 'cnas25Bayan', labelKey: 'tresor.cnas25Bayan' },
+    { key: 'hawalaTable', labelKey: 'tresor.hawalaTable' },
   ];
 
   async function openIdentitySettings() {
@@ -831,6 +863,7 @@ export function TresorDossierPage() {
                   return (
                     <label
                       key={s.id}
+                      title={uiLocale === 'fr' ? s.label_fr : s.label_ar}
                       className={`flex cursor-pointer items-center justify-between gap-2 rounded-sm border px-3 py-2 transition-colors ${
                         isOn
                           ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
@@ -845,7 +878,7 @@ export function TresorDossierPage() {
                           onChange={() => toggleSlice(s.id)}
                         />
                         <span className={`truncate text-[13px] ${isOn ? 'font-semibold text-navy' : 'font-medium text-ink'}`}>
-                          {uiLocale === 'fr' ? s.label_fr : s.label_ar}
+                          {shortSliceLabel(s.slice, uiLocale)}
                         </span>
                       </span>
                       <span className="shrink-0 rounded-sm border border-desk bg-desk-raised px-2 py-0.5 text-[12px] font-semibold tabular-nums text-ink-secondary">
@@ -935,6 +968,7 @@ export function TresorDossierPage() {
       <Dialog
         open={idVisOpen}
         title={t('tresor.identitySettingsTitle')}
+        wide
         onClose={() => {
           if (!idVisBusy) setIdVisOpen(false);
         }}
@@ -960,51 +994,61 @@ export function TresorDossierPage() {
         }
       >
         <p className="mb-3 text-xs text-ink-muted">{t('tresor.identitySettingsHint')}</p>
-        <table className="w-full border-collapse text-xs">
-          <thead>
-            <tr className="border-b border-strong text-ink-secondary">
-              <th className="py-1.5 text-start font-semibold">{t('tresor.identityColReport')}</th>
-              <th className="w-20 py-1.5 text-center font-semibold">RIT</th>
-              <th className="w-20 py-1.5 text-center font-semibold">NIF</th>
-            </tr>
-          </thead>
-          <tbody>
-            {IDENTITY_REPORT_ROWS.map(({ key, labelKey }) => {
-              const row = idVisDraft[key] ?? { show_rit: true, show_nif: true };
-              return (
-                <tr key={key} className="border-b border-subtle">
-                  <td className="py-1.5 text-ink">{t(labelKey)}</td>
-                  <td className="py-1.5 text-center">
-                    <input
-                      type="checkbox"
-                      className="h-3.5 w-3.5 accent-[var(--accent)]"
-                      checked={row.show_rit}
-                      onChange={(e) =>
-                        setIdVisDraft((prev) => ({
-                          ...prev,
-                          [key]: { ...row, show_rit: e.target.checked },
-                        }))
-                      }
-                    />
-                  </td>
-                  <td className="py-1.5 text-center">
-                    <input
-                      type="checkbox"
-                      className="h-3.5 w-3.5 accent-[var(--accent)]"
-                      checked={row.show_nif}
-                      onChange={(e) =>
-                        setIdVisDraft((prev) => ({
-                          ...prev,
-                          [key]: { ...row, show_nif: e.target.checked },
-                        }))
-                      }
-                    />
-                  </td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="grid gap-4 sm:grid-cols-2">
+          {[
+            { title: t('tresor.reportsTitle'), rows: IDENTITY_SLICE_ROWS },
+            { title: t('tresor.group7Title'), rows: IDENTITY_GROUP7_ROWS },
+          ].map((section) => (
+            <div key={section.title} className="rounded-sm border border-subtle bg-desk p-2.5">
+              <div className="mb-2 text-xs font-semibold text-navy">{section.title}</div>
+              <table className="w-full border-collapse text-xs">
+                <thead>
+                  <tr className="border-b border-strong text-ink-secondary">
+                    <th className="py-1 text-start font-semibold">{t('tresor.identityColReport')}</th>
+                    <th className="w-12 py-1 text-center font-semibold">RIT</th>
+                    <th className="w-12 py-1 text-center font-semibold">NIF</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {section.rows.map(({ key, labelKey }) => {
+                    const row = idVisDraft[key] ?? { show_rit: true, show_nif: true };
+                    return (
+                      <tr key={key} className="border-b border-subtle last:border-b-0">
+                        <td className="py-1 text-ink">{t(labelKey)}</td>
+                        <td className="py-1 text-center">
+                          <input
+                            type="checkbox"
+                            className="h-3.5 w-3.5 accent-[var(--accent)]"
+                            checked={row.show_rit}
+                            onChange={(e) =>
+                              setIdVisDraft((prev) => ({
+                                ...prev,
+                                [key]: { ...row, show_rit: e.target.checked },
+                              }))
+                            }
+                          />
+                        </td>
+                        <td className="py-1 text-center">
+                          <input
+                            type="checkbox"
+                            className="h-3.5 w-3.5 accent-[var(--accent)]"
+                            checked={row.show_nif}
+                            onChange={(e) =>
+                              setIdVisDraft((prev) => ({
+                                ...prev,
+                                [key]: { ...row, show_nif: e.target.checked },
+                              }))
+                            }
+                          />
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          ))}
+        </div>
       </Dialog>
       <ConfirmDialog
         open={confirmAutoPrint}

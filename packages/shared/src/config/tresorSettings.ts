@@ -132,11 +132,17 @@ export const DEFAULT_TRESOR_META: TresorMeta = {
     r1: { show_rit: true, show_nif: true },
     r2: { show_rit: true, show_nif: true },
     r4: { show_rit: true, show_nif: true },
+    r4Bank: { show_rit: true, show_nif: true },
     r5: { show_rit: true, show_nif: true },
     r6: { show_rit: true, show_nif: true },
     r3Cnas: { show_rit: true, show_nif: true },
+    r3CnasDetail: { show_rit: true, show_nif: true },
+    r3CosGlobal: { show_rit: true, show_nif: true },
     r3Cos: { show_rit: true, show_nif: true },
     cnas14100: { show_rit: true, show_nif: true },
+    cnas25Sanad: { show_rit: true, show_nif: true },
+    cnas25Bayan: { show_rit: true, show_nif: true },
+    hawalaTable: { show_rit: true, show_nif: true },
   },
   program_portfolio: '05',
   program: '19',
@@ -541,21 +547,33 @@ export type TresorIdentityReportKey =
   | 'r1'
   | 'r2'
   | 'r4'
+  | 'r4Bank'
   | 'r5'
   | 'r6'
   | 'r3Cnas'
+  | 'r3CnasDetail'
+  | 'r3CosGlobal'
   | 'r3Cos'
-  | 'cnas14100';
+  | 'cnas14100'
+  | 'cnas25Sanad'
+  | 'cnas25Bayan'
+  | 'hawalaTable';
 
 export const TRESOR_IDENTITY_REPORT_KEYS: readonly TresorIdentityReportKey[] = [
   'r1',
   'r2',
   'r4',
+  'r4Bank',
   'r5',
   'r6',
   'r3Cnas',
+  'r3CnasDetail',
+  'r3CosGlobal',
   'r3Cos',
   'cnas14100',
+  'cnas25Sanad',
+  'cnas25Bayan',
+  'hawalaTable',
 ] as const;
 
 export interface TresorIdentityFlags {
@@ -573,11 +591,17 @@ export function defaultTresorIdentityVisibility(): TresorIdentityVisibilityMap {
     r1: { show_rit: true, show_nif: true },
     r2: { show_rit: true, show_nif: true },
     r4: { show_rit: true, show_nif: true },
+    r4Bank: { show_rit: true, show_nif: true },
     r5: { show_rit: true, show_nif: true },
     r6: { show_rit: true, show_nif: true },
     r3Cnas: { show_rit: true, show_nif: true },
+    r3CnasDetail: { show_rit: true, show_nif: true },
+    r3CosGlobal: { show_rit: true, show_nif: true },
     r3Cos: { show_rit: true, show_nif: true },
     cnas14100: { show_rit: true, show_nif: true },
+    cnas25Sanad: { show_rit: true, show_nif: true },
+    cnas25Bayan: { show_rit: true, show_nif: true },
+    hawalaTable: { show_rit: true, show_nif: true },
   };
 }
 
