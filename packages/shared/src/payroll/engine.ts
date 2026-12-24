@@ -198,7 +198,8 @@ export function roundDa(n: number): number {
 
 /** Round to 0.01 DA (centimes). */
 export function roundToCents(n: number): number {
-  return Math.round(n * 100) / 100;
+  if (!Number.isFinite(n)) return 0;
+  return Math.round((n + Math.sign(n) * 1e-9) * 100) / 100;
 }
 
 /** Floor imposable to tens (legacy Trunc(imposable/10)*10). */
@@ -517,7 +518,12 @@ export function calculatePayslipReference(input: PayslipCalcInput): PayslipCalcR
   const baseImposable = roundToCents(sb + iep + totalPrimes);
   const ss = calculateCnas(baseImposable);
   const imposable = floorToTen(baseImposable - ss);
-  const irg = calculateIrg(imposable, input.isHandicapped ? 'handicape' : 'normal');
+  const irgMode = input.isHandicapped ? 'handicape' : 'normal';
+  // Absence pro-rates full-month IRG by (30 - days) / 30 (matches Paie_old / DZ payroll).
+  const irg =
+    absenceDays > 0
+      ? part(calculateIrg(floorToTen(baseFull - calculateCnas(baseFull)), irgMode))
+      : calculateIrg(imposable, irgMode);
   const af = calculateFamilyAllowance(input.childrenCount);
   const salaireUnique = calculateSalaireUnique({
     spouseUnemployed: input.spouseUnemployed,
