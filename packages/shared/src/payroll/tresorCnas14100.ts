@@ -30,6 +30,8 @@ export function buildTresorCnas14100Document(opts: {
   mandatDate: string;
   org?: OrgHeader;
   meta?: TresorMeta;
+  /** Optional pre-computed total (e.g. sum of per-slice 25% lines) so all 25% reports match to the centime. */
+  amountOverride?: number;
 }): TresorRecapDocument | null {
   const slips = opts.slips.filter((s) => s.calc);
   if (slips.length === 0) return null;
@@ -40,7 +42,10 @@ export function buildTresorCnas14100Document(opts: {
   for (const s of slips) {
     base = round2(base + (s.calc.baseImposable ?? 0));
   }
-  const amount = round2(base * CNAS_SS_EMPLOYER_RATE);
+  const amount =
+    opts.amountOverride != null && Number.isFinite(opts.amountOverride)
+      ? round2(opts.amountOverride)
+      : round2(base * CNAS_SS_EMPLOYER_RATE);
   if (amount <= 0) return null;
 
   const article = tresorCnas14100Article(meta);

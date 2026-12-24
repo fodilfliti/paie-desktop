@@ -795,6 +795,30 @@ export async function buildTresorDossierPacks(
     group7Slices.length,
     true,
   );
+  // Single source of truth for the month's 25% CNAS total: sum of per-slice 25%
+  // lines from بيان 25% so حوالة 14100, سند 25%, بيان 25%, and جدول الحوالات match to 0.00 DA.
+  const cnas25BayanDoc =
+    want25Bayan || want14100 || want25Sanad || wantTable
+      ? buildTresorCnas25BayanDocument({
+          slices: group7Slices.map((s) => ({
+            workerKind: s.workerKind,
+            channel: s.channel,
+            mandatNo: s.mandatNo,
+            slips: s.slips.map((x) => ({
+              calc: x.calc,
+              paymentMethodCode: x.paymentMethodCode,
+              isContractuel: s.workerKind === 'contractuel' || x.isContractuel,
+            })),
+          })),
+          year: options.year,
+          month: options.month,
+          parentHawalaNo: group7MandatNo,
+          mandatDate: options.mandatDate,
+          org,
+          meta: metaForReport(meta, 'cnas25Bayan'),
+        })
+      : null;
+  const sharedCnas25Total = cnas25BayanDoc?.totalPatronal;
   const cnas14100Doc =
     want14100 || wantTable
       ? buildTresorCnas14100Document({
@@ -805,6 +829,7 @@ export async function buildTresorDossierPacks(
           mandatDate: options.mandatDate,
           org,
           meta: metaForReport(meta, 'cnas14100'),
+          amountOverride: sharedCnas25Total,
         })
       : null;
   const cnas14100 = want14100 ? cnas14100Doc : null;
@@ -834,28 +859,10 @@ export async function buildTresorDossierPacks(
         mandatDate: options.mandatDate,
         org,
         meta: metaForReport(meta, 'cnas25Sanad'),
+        amountOverride: sharedCnas25Total,
       })
     : null;
-  const cnas25Bayan = want25Bayan
-    ? buildTresorCnas25BayanDocument({
-        slices: group7Slices.map((s) => ({
-          workerKind: s.workerKind,
-          channel: s.channel,
-          mandatNo: s.mandatNo,
-          slips: s.slips.map((x) => ({
-            calc: x.calc,
-            paymentMethodCode: x.paymentMethodCode,
-            isContractuel: s.workerKind === 'contractuel' || x.isContractuel,
-          })),
-        })),
-        year: options.year,
-        month: options.month,
-        parentHawalaNo: group7MandatNo,
-        mandatDate: options.mandatDate,
-        org,
-        meta: metaForReport(meta, 'cnas25Bayan'),
-      })
-    : null;
+  const cnas25Bayan = want25Bayan ? cnas25BayanDoc : null;
   return {
     ok: true,
     messageKey: 'tresor.packsReady',

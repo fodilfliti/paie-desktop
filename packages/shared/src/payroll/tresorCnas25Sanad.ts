@@ -55,6 +55,8 @@ export function buildTresorCnas25SanadDocument(opts: {
   mandatDate: string;
   org?: OrgHeader;
   meta?: TresorMeta;
+  /** Optional pre-computed total (e.g. sum of per-slice 25% lines) so all 25% reports match to the centime. */
+  amountOverride?: number;
 }): TresorCnas25SanadDocument | null {
   const slips = opts.slips.filter((s) => s.calc);
   if (slips.length === 0) return null;
@@ -65,7 +67,10 @@ export function buildTresorCnas25SanadDocument(opts: {
   for (const s of slips) {
     base = round2(base + (s.calc.baseImposable ?? 0));
   }
-  const patronal = round2(base * CNAS_SS_EMPLOYER_RATE);
+  const patronal =
+    opts.amountOverride != null && Number.isFinite(opts.amountOverride)
+      ? round2(opts.amountOverride)
+      : round2(base * CNAS_SS_EMPLOYER_RATE);
   if (patronal <= 0) return null;
 
   const mandatNo = padTresorMandatNo(opts.mandatNo);
