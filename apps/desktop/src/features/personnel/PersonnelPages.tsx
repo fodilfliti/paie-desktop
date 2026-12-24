@@ -52,6 +52,8 @@ import { WorkerProfileDialog } from './WorkerProfileDialog';
 import { useCanEditPersonnel } from '../auth/personnelEditAccess';
 import { scheduleAfterMutation } from '../sync';
 import {
+  CONTRACT_ECHELON,
+  CONTRACT_IEP_PER_YEAR,
   countChildrenForAf,
   countChildrenForMajoration,
   echelonPointsFromScale,
@@ -1654,7 +1656,10 @@ export function PersonnelDetailPage() {
   function onEchelonChange(rowId: string, echelon: number | null) {
     const row = career.find((c) => c.id === rowId);
     const scale = scaleFor(row?.category_no);
-    const echelonIndex = echelonPointsFromScale(scale, echelon);
+    const echelonIndex =
+      echelon === CONTRACT_ECHELON
+        ? (row?.echelon_index ?? null)
+        : echelonPointsFromScale(scale, echelon);
     patchCareer(rowId, {
       echelon,
       echelon_index: echelonIndex,
@@ -2722,6 +2727,7 @@ export function PersonnelDetailPage() {
                       {n}
                     </option>
                   ))}
+                  <option value={CONTRACT_ECHELON}>{t('personnel.careerEchelonContract')}</option>
                 </Select>
                 <TextField
                   label={t('personnel.careerSection')}
@@ -2737,14 +2743,33 @@ export function PersonnelDetailPage() {
                   disabled
                   value={c.base_index ?? ''}
                 />
-                <TextField
-                  label={t('personnel.careerEchelonIndex')}
-                  type="number"
-                  min={0}
-                  readOnly
-                  disabled
-                  value={c.echelon_index ?? ''}
-                />
+                {c.echelon === CONTRACT_ECHELON ? (
+                  <TextField
+                    label={t('personnel.careerContractYears', {
+                      pct: ((c.echelon_index ?? 0) / 10).toLocaleString(i18n.language, {
+                        maximumFractionDigits: 2,
+                      }),
+                    })}
+                    type="number"
+                    min={0}
+                    step={1}
+                    disabled={!canEdit}
+                    value={Math.round((c.echelon_index ?? 0) / CONTRACT_IEP_PER_YEAR)}
+                    onChange={(e) => {
+                      const years = Math.max(0, Math.round(Number(e.target.value) || 0));
+                      patchCareer(c.id, { echelon_index: years * CONTRACT_IEP_PER_YEAR });
+                    }}
+                  />
+                ) : (
+                  <TextField
+                    label={t('personnel.careerEchelonIndex')}
+                    type="number"
+                    min={0}
+                    readOnly
+                    disabled
+                    value={c.echelon_index ?? ''}
+                  />
+                )}
                 <Select
                   label={t('personnel.careerPoste')}
                   disabled={!canEdit}

@@ -20,6 +20,11 @@ export interface CategoryScaleRow {
   e12: number | null;
 }
 
+/** Paradox échelon 99 = contractuel: no grille; echelon_index holds NBRE_IEP (‰ of base). */
+export const CONTRACT_ECHELON = 99;
+/** NBRE_IEP gained per year of service (1.40 %). */
+export const CONTRACT_IEP_PER_YEAR = 14;
+
 /** Last-resort defaults when career + scale are both missing (legacy hardcoded). */
 export const FALLBACK_BASE_INDEX = 498;
 export const FALLBACK_ECHELON_INDEX = 25;

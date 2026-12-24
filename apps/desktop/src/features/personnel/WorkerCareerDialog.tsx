@@ -1,6 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { echelonPointsFromScale, type CategoryScaleRow } from '@paie/shared';
+import {
+  CONTRACT_ECHELON,
+  CONTRACT_IEP_PER_YEAR,
+  echelonPointsFromScale,
+  type CategoryScaleRow,
+} from '@paie/shared';
 import { Button, Dialog, Icons, Select, TextField } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { pickArFr } from '../../lib/labels';
@@ -162,7 +167,10 @@ export function WorkerCareerDialog({
       ...prev,
       category_no: catNo,
       base_index: scale?.base_index ?? null,
-      echelon_index: echelonPointsFromScale(scale, prev.echelon),
+      echelon_index:
+        prev.echelon === CONTRACT_ECHELON
+          ? prev.echelon_index
+          : echelonPointsFromScale(scale, prev.echelon),
     }));
   }
 
@@ -171,9 +179,12 @@ export function WorkerCareerDialog({
     setDraft((prev) => ({
       ...prev,
       echelon,
-      echelon_index: echelonPointsFromScale(scale, echelon),
+      echelon_index:
+        echelon === CONTRACT_ECHELON ? prev.echelon_index : echelonPointsFromScale(scale, echelon),
     }));
   }
+
+  const isContractEchelon = draft.echelon === CONTRACT_ECHELON;
 
   function posteSelectValue(): string {
     return resolvePosteId(postes, draft.poste_superieur_index, draft.poste_superieur_id);
@@ -334,6 +345,7 @@ export function WorkerCareerDialog({
                 {n}
               </option>
             ))}
+            <option value={CONTRACT_ECHELON}>{t('personnel.careerEchelonContract')}</option>
           </Select>
           <TextField
             label={t('personnel.careerBaseIndex')}
@@ -343,14 +355,33 @@ export function WorkerCareerDialog({
             disabled
             value={String(draft.base_index ?? '')}
           />
-          <TextField
-            label={t('personnel.careerEchelonIndex')}
-            type="number"
-            min={0}
-            readOnly
-            disabled
-            value={String(draft.echelon_index ?? '')}
-          />
+          {isContractEchelon ? (
+            <TextField
+              label={t('personnel.careerContractYears', {
+                pct: (((draft.echelon_index ?? 0) / 10) || 0).toLocaleString(lang, {
+                  maximumFractionDigits: 2,
+                }),
+              })}
+              type="number"
+              min={0}
+              step={1}
+              disabled={!canEdit}
+              value={String(Math.round((draft.echelon_index ?? 0) / CONTRACT_IEP_PER_YEAR))}
+              onChange={(e) => {
+                const years = Math.max(0, Math.round(Number(e.target.value) || 0));
+                setDraft({ ...draft, echelon_index: years * CONTRACT_IEP_PER_YEAR });
+              }}
+            />
+          ) : (
+            <TextField
+              label={t('personnel.careerEchelonIndex')}
+              type="number"
+              min={0}
+              readOnly
+              disabled
+              value={String(draft.echelon_index ?? '')}
+            />
+          )}
           <Select
             label={t('personnel.careerPoste')}
             className="sm:col-span-2"
