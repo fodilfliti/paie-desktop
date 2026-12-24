@@ -24,6 +24,7 @@ import {
   paperFormLabel,
   setPaperForKind,
 } from './printPaperPrefs';
+import { filterHtmlPages } from './printPageRange';
 import type { PrintPageKind } from '@paie/shared';
 import { useFlash } from '../../components/ui';
 
@@ -51,6 +52,7 @@ export function PrintPreviewPage() {
   const [printer, setPrinter] = useState('');
   const [printersLoading, setPrintersLoading] = useState(false);
   const [paper, setPaper] = useState<PrintPageKind | ''>('');
+  const [pageRange, setPageRange] = useState('');
   const previewRef = useRef<HTMLIFrameElement>(null);
   const printingRef = useRef(false);
 
@@ -104,17 +106,30 @@ export function PrintPreviewPage() {
     return applyPaperForm(payload.html, payload.kind || '', paper);
   }, [payload, paper]);
 
+  /** Filter `.page` elements when the user enters a page range like "1-5,7". */
+  const filteredPages = useMemo(() => {
+    return filterHtmlPages(formHtml, pageRange);
+  }, [formHtml, pageRange]);
+
   const previewHtml = useMemo(() => {
     if (!payload) return '';
-    return preparePrintHtml(formHtml, {
+    return preparePrintHtml(filteredPages.html, {
       fr3OverlayKey: payload.fr3OverlayKey,
       overlayOn,
     });
-  }, [payload, formHtml, overlayOn]);
+  }, [payload, filteredPages.html, overlayOn]);
 
   const onPrint = useCallback(
     async (mode: PrintUserMode) => {
       if (!payload?.html || printingRef.current) return;
+      if (filteredPages.error) {
+        setPrintError(
+          payload.locale === 'fr'
+            ? `Plage de pages invalide (1–${filteredPages.totalPages}). Exemple : 1-5,7`
+            : `نطاق الصفحات غير صحيح (1–${filteredPages.totalPages}). مثال: 1-5,7`,
+        );
+        return;
+      }
       if (mode === 'direct' && !printer.trim()) {
         setPrintError(
           payload.locale === 'fr'
@@ -132,7 +147,7 @@ export function PrintPreviewPage() {
       }
       try {
         const ok = await printHtmlForUser(
-          formHtml,
+          filteredPages.html,
           { fr3OverlayKey: payload.fr3OverlayKey, overlayOn: false },
           kind || payload.title || 'report',
           printer.trim() || null,
@@ -155,7 +170,7 @@ export function PrintPreviewPage() {
         setPrinting(false);
       }
     },
-    [payload, printer, formHtml, flash],
+    [payload, printer, filteredPages, flash],
   );
 
   useEffect(() => {
@@ -287,6 +302,36 @@ export function PrintPreviewPage() {
                     strokeLinejoin="round"
                   />
                 </svg>
+              </span>
+            </div>
+          ) : null}
+          {filteredPages.totalPages > 1 ? (
+            <div
+              className="print-pages-wrap"
+              title={
+                ar
+                  ? `الصفحات للطباعة (1–${filteredPages.totalPages}) مثال: 1-5,7 — اتركه فارغاً لطباعة الكل`
+                  : `Pages à imprimer (1–${filteredPages.totalPages}) ex. 1-5,7 — laisser vide pour tout`
+              }
+            >
+              <span className="print-pages-label">{ar ? 'الصفحات' : 'Pages'}</span>
+              <input
+                type="text"
+                dir="ltr"
+                className={`print-pages-input${filteredPages.error ? ' is-error' : ''}`}
+                value={pageRange}
+                disabled={printing}
+                onChange={(e) => {
+                  setPageRange(e.target.value);
+                  setPrintError(null);
+                }}
+                placeholder={`1-${filteredPages.totalPages}`}
+                aria-label={ar ? 'نطاق الصفحات' : 'Plage de pages'}
+              />
+              <span className="print-pages-count">
+                {pageRange.trim() && !filteredPages.error
+                  ? `${filteredPages.selectedCount}/${filteredPages.totalPages}`
+                  : `/${filteredPages.totalPages}`}
               </span>
             </div>
           ) : null}
@@ -446,6 +491,47 @@ export function PrintPreviewPage() {
         .print-printer-select option[value=""] {
           color: #64748b;
           font-weight: 400;
+        }
+        .print-pages-wrap {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          font-family: "Segoe UI", Arial, Tahoma, sans-serif;
+          font-size: 13px;
+        }
+        .print-pages-label {
+          color: #e2e8f0;
+          white-space: nowrap;
+        }
+        .print-pages-input {
+          box-sizing: border-box;
+          width: 90px;
+          height: 34px;
+          padding: 0 10px;
+          border-radius: 4px;
+          border: 1px solid #64748b;
+          background: #fff;
+          color: #0f172a;
+          font-size: 13px;
+          font-weight: 500;
+          font-family: Consolas, monospace;
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+          outline: none;
+        }
+        .print-pages-input:focus {
+          border-color: #2563eb;
+          box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35);
+        }
+        .print-pages-input.is-error {
+          border-color: #dc2626;
+          background: #fef2f2;
+          color: #991b1b;
+        }
+        .print-pages-count {
+          color: #93c5fd;
+          font-family: Consolas, monospace;
+          font-size: 12px;
+          white-space: nowrap;
         }
       `}</style>
     </div>
