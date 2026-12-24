@@ -114,6 +114,15 @@ export interface TresorPrintActionsPanelProps {
   onStart: () => void;
 }
 
+function SummaryStat({ value, label }: { value: number; label: string }) {
+  return (
+    <div className="flex flex-col items-center justify-center rounded-sm border border-desk bg-desk-raised px-1 py-1.5 text-center">
+      <span className="text-[22px] font-bold leading-none tabular-nums text-navy">{value}</span>
+      <span className="mt-1 text-[12px] leading-tight text-ink-secondary">{label}</span>
+    </div>
+  );
+}
+
 export function TresorPrintActionsPanel(p: TresorPrintActionsPanelProps) {
   const { t } = useTranslation();
   const nothingSelected = p.reportCount === 0 && p.group7Count === 0;
@@ -254,12 +263,10 @@ export function TresorPrintActionsPanel(p: TresorPrintActionsPanelProps) {
         {nothingSelected ? (
           <div>{t('tresor.summaryEmpty')}</div>
         ) : (
-          <div className="flex flex-wrap gap-x-3 gap-y-0.5 tabular-nums">
-            <span>{t('tresor.summarySlices', { count: p.sliceCount })}</span>
-            <span>{t('tresor.summaryReports', { count: p.reportCount })}</span>
-            {p.group7Count > 0 ? (
-              <span>{t('tresor.summaryGroup7', { count: p.group7Count })}</span>
-            ) : null}
+          <div className="grid grid-cols-3 gap-1.5">
+            <SummaryStat value={p.sliceCount} label={t('tresor.summarySlices')} />
+            <SummaryStat value={p.reportCount} label={t('tresor.summaryReports')} />
+            <SummaryStat value={p.group7Count} label={t('tresor.summaryGroup7')} />
           </div>
         )}
       </div>
