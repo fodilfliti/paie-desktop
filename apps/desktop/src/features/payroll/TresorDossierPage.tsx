@@ -13,7 +13,6 @@ import {
 } from '@paie/shared';
 import {
   Button,
-  Checkbox,
   CommandBar,
   CommandSep,
   ConfirmDialog,
@@ -181,12 +180,11 @@ export function TresorDossierPage() {
   const [locale, setLocale] = useState<DocumentLocale>(() => loadPrintLocale());
   const [slices, setSlices] = useState<TresorSlicePreview[]>([]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
-  const [kindFilter, setKindFilter] = useState<TresorKindFilter>(
-    () => savedSel?.kinds ?? { ...DEFAULT_KIND_FILTER },
-  );
-  const [channelFilter, setChannelFilter] = useState<TresorChannelFilter>(
-    () => savedSel?.channels ?? { ...DEFAULT_CHANNEL_FILTER },
-  );
+  // Kind / channel filters are no longer shown: always all items.
+  const [kindFilter, setKindFilter] = useState<TresorKindFilter>(() => ({ ...DEFAULT_KIND_FILTER }));
+  const [channelFilter, setChannelFilter] = useState<TresorChannelFilter>(() => ({
+    ...DEFAULT_CHANNEL_FILTER,
+  }));
   const [reports, setReports] = useState<Required<TresorSliceReportFlags>>(
     () => {
       const base = savedSel?.reports ?? { ...DEFAULT_TRESOR_REPORTS };
@@ -346,8 +344,10 @@ export function TresorDossierPage() {
       }
       setSlices(res.slices);
       const saved = loadTresorDossierSelection();
-      const kinds = saved?.kinds ?? { ...DEFAULT_KIND_FILTER };
-      const channels = saved?.channels ?? { ...DEFAULT_CHANNEL_FILTER };
+      // Kind / channel filters were removed from the UI: always use all items.
+      void saved;
+      const kinds = { ...DEFAULT_KIND_FILTER };
+      const channels = { ...DEFAULT_CHANNEL_FILTER };
       setKindFilter(kinds);
       setChannelFilter(channels);
       if (saved?.sliceIds?.length) {
@@ -404,34 +404,8 @@ export function TresorDossierPage() {
     slices.length,
   ]);
 
-  function applyFilters(
-    kinds: TresorKindFilter,
-    channels: TresorChannelFilter,
-  ) {
-    setKindFilter(kinds);
-    setChannelFilter(channels);
-    setSelected(
-      selectionFromFilters(
-        slices.map((s) => s.id),
-        kinds,
-        channels,
-      ),
-    );
-  }
-
   function toggleSlice(id: string) {
     setSelected((prev) => ({ ...prev, [id]: !prev[id] }));
-  }
-
-  function setKindSelected(kind: 'titulaire' | 'contractuel', on: boolean) {
-    applyFilters({ ...kindFilter, [kind]: on }, channelFilter);
-  }
-
-  function setChannelSelected(
-    channel: 'CCP' | 'TRESOR' | 'BANKS',
-    on: boolean,
-  ) {
-    applyFilters(kindFilter, { ...channelFilter, [channel]: on });
   }
 
   function selectedSliceIds(): string[] {
@@ -834,47 +808,6 @@ export function TresorDossierPage() {
             <p className="text-ink-muted">{t('tresor.noSlices')}</p>
           ) : (
             <>
-              <div className="mb-3 grid gap-2 sm:grid-cols-2">
-                <div className="rounded-sm border border-desk bg-desk-chrome px-3 py-2">
-                  <div className="mb-1.5 text-[12px] font-semibold text-navy">
-                    {t('tresor.filterKind')}
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    <Checkbox
-                      checked={kindFilter.titulaire}
-                      onChange={(e) => setKindSelected('titulaire', e.target.checked)}
-                      label={t('tresor.kindTitulaire')}
-                    />
-                    <Checkbox
-                      checked={kindFilter.contractuel}
-                      onChange={(e) => setKindSelected('contractuel', e.target.checked)}
-                      label={t('tresor.kindContractuel')}
-                    />
-                  </div>
-                </div>
-                <div className="rounded-sm border border-desk bg-desk-chrome px-3 py-2">
-                  <div className="mb-1.5 text-[12px] font-semibold text-navy">
-                    {t('tresor.filterChannel')}
-                  </div>
-                  <div className="flex flex-wrap gap-x-4 gap-y-1">
-                    <Checkbox
-                      checked={channelFilter.CCP}
-                      onChange={(e) => setChannelSelected('CCP', e.target.checked)}
-                      label={t('tresor.channelCcp')}
-                    />
-                    <Checkbox
-                      checked={channelFilter.TRESOR}
-                      onChange={(e) => setChannelSelected('TRESOR', e.target.checked)}
-                      label={t('tresor.channelTresor')}
-                    />
-                    <Checkbox
-                      checked={channelFilter.BANKS}
-                      onChange={(e) => setChannelSelected('BANKS', e.target.checked)}
-                      label={t('tresor.channelBanks')}
-                    />
-                  </div>
-                </div>
-              </div>
               <div className="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2">
                 {slices.map((s) => {
                   const isOn = !!selected[s.id];

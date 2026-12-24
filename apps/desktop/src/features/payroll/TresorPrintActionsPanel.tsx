@@ -204,18 +204,6 @@ export function TresorPrintActionsPanel(p: TresorPrintActionsPanelProps) {
               ))}
             </ToolbarSelect>
           </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-[13px] font-semibold text-ink">{t('tresor.autoScopeLabel')}</span>
-            <ToolbarSelect
-              value={p.printScope}
-              disabled={p.busy}
-              onChange={(e) => p.onPrintScopeChange(e.target.value as TresorPrintScope)}
-            >
-              <option value="all">{t('tresor.autoScopeAll')}</option>
-              <option value="a4">{t('tresor.autoScopeA4')}</option>
-              <option value="special">{t('tresor.autoScopeSpecial')}</option>
-            </ToolbarSelect>
-          </label>
         </div>
       ) : null}
 
@@ -226,7 +214,43 @@ export function TresorPrintActionsPanel(p: TresorPrintActionsPanelProps) {
             : 'border-desk bg-desk-chrome text-ink'
         }`}
       >
-        <div className="mb-0.5 font-semibold">{t('tresor.summaryTitle')}</div>
+        <div className="mb-1.5 flex items-center justify-between gap-2">
+          <span className="font-semibold">{t('tresor.summaryTitle')}</span>
+        </div>
+        {p.mode === 'auto' ? (
+          <div
+            role="radiogroup"
+            aria-label={t('tresor.autoScopeLabel')}
+            className="mb-2 grid grid-cols-3 gap-1"
+          >
+            {(
+              [
+                ['all', t('tresor.autoScopeAllShort', { defaultValue: 'الكل' })],
+                ['a4', t('tresor.autoScopeA4Short', { defaultValue: 'A4 فقط' })],
+                ['special', t('tresor.autoScopeSpecialShort', { defaultValue: 'ورق خاص' })],
+              ] as const
+            ).map(([scopeKey, label]) => {
+              const active = p.printScope === scopeKey;
+              return (
+                <button
+                  key={scopeKey}
+                  type="button"
+                  role="radio"
+                  aria-checked={active}
+                  disabled={p.busy}
+                  onClick={() => p.onPrintScopeChange(scopeKey)}
+                  className={`rounded-sm border px-2 py-1.5 text-center text-[12.5px] font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-60 ${
+                    active
+                      ? 'border-[var(--accent)] bg-[var(--accent)] text-white'
+                      : 'border-strong bg-desk-raised text-ink hover:bg-[var(--control-hover)]'
+                  }`}
+                >
+                  {label}
+                </button>
+              );
+            })}
+          </div>
+        ) : null}
         {nothingSelected ? (
           <div>{t('tresor.summaryEmpty')}</div>
         ) : (
