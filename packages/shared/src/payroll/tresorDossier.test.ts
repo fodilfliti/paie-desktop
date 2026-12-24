@@ -922,7 +922,13 @@ describe('R4 بيان بالتحويل + R5 إشعار COS (dossier)', () => {
     assert.match(html, /المبلغ/);
     assert.match(html, /عدد المقتطعين/);
     assert.equal(doc!.debtorCount, 2);
-    assert.match(html, /class="foot"/);
+    const page1 = html.slice(
+      html.indexOf('<section class="page fill'),
+      html.indexOf('<section class="page companion-page'),
+    );
+    const page2 = html.slice(html.indexOf('<section class="page companion-page'));
+    assert.doesNotMatch(page1, /class="words"/);
+    assert.match(page2, /class="words"/);
     assert.equal((html.match(/<section class="page/g) ?? []).length, 2);
     assert.equal((html.match(/table class="body/g) ?? []).length, 1);
     const lolfBody = html.match(/table class="lolf3"[\s\S]*?<tbody>([\s\S]*?)<\/tbody>/);

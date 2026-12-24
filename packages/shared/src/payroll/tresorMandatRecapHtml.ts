@@ -168,11 +168,27 @@ function docPageHtml(
     )
     .join('');
 
+  // Merge consecutive ded rows that share the same beneficiary label (e.g. سند التحصيد: 4317000000 + 7281600000).
   const dedRows = doc.budgetLines
-    .map((line) => {
+    .map((line, i) => {
       const ben = fr ? line.beneficiaryLabel_fr : line.beneficiaryLabel_ar;
+      const prev = i > 0 ? doc.budgetLines[i - 1]! : null;
+      const prevBen = prev ? (fr ? prev.beneficiaryLabel_fr : prev.beneficiaryLabel_ar) : null;
+      const sameAsPrev = prevBen === ben;
+      let span = 1;
+      if (!sameAsPrev) {
+        for (let j = i + 1; j < doc.budgetLines.length; j += 1) {
+          const next = doc.budgetLines[j]!;
+          const nextBen = fr ? next.beneficiaryLabel_fr : next.beneficiaryLabel_ar;
+          if (nextBen === ben) span += 1;
+          else break;
+        }
+      }
+      const labelCell = sameAsPrev
+        ? ''
+        : `<td class="ben"${span > 1 ? ` rowspan="${span}"` : ''}>${esc(ben)}</td>`;
       return `<tr>
-      <td>${esc(ben)}</td>
+      ${labelCell}
       <td class="acc">${esc(line.beneficiaryAccount)}</td>
       <td class="num num-key">${esc(fmtDa(line.leftAmount))}</td>
       <td class="note">${esc(line.note)}</td>
@@ -245,7 +261,7 @@ function docPageHtml(
       <tbody>
         ${dedRows}
         <tr class="tot">
-          <td colspan="2">${esc(L.totalRet)}</td>
+          <td colspan="2"></td>
           <td class="num num-imp">${esc(fmtDa(doc.totalRetenues))}</td>
           <td class="note"></td>
         </tr>
@@ -478,7 +494,7 @@ table.net-tbl td, table.art-tbl td, table.ded td { padding: 2.4mm 2.4mm; font-we
 .ded .acc { font-size: calc(8.5pt + 9px); font-weight: 700; }
 /* حساب المستفيد column: header +2px as well */
 table.ded th:nth-child(2) { font-size: calc(8.5pt + 7px); }
-table.ded tbody td:first-child { font-size: calc(9pt + 7px); font-weight: 700; }
+table.ded tbody td.ben { font-size: calc(9pt + 7px); font-weight: 700; }
 .ded td.note { font-size: calc(8.5pt + 5px); }
 .art-tbl .art { font-weight: 700; }
 .num { font-size: calc(9pt + 6px); }
