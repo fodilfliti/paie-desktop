@@ -275,9 +275,9 @@ export function TresorPrintActionsPanel(p: TresorPrintActionsPanelProps) {
         type="button"
         disabled={startDisabled}
         onClick={p.onStart}
-        className="btn btn-primary mt-3 inline-flex h-12 w-full items-center justify-center gap-2 !text-[16px] font-bold disabled:cursor-not-allowed disabled:opacity-60"
+        className="btn btn-primary mt-3 inline-flex h-14 w-full items-center justify-center gap-2 !text-[19px] font-extrabold tracking-tight disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <StartIcon size={20} aria-hidden />
+        <StartIcon size={24} aria-hidden />
         {startLabel}
       </button>
     </section>
