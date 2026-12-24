@@ -41,6 +41,14 @@ export interface TresorHawalaTableSliceInput {
   slips: TresorRecapSlipInput[];
 }
 
+/** حوالة 14100 (CNAS 25%) shown as the last row of جدول الحوالات. */
+export interface TresorHawalaTableCnas14100Input {
+  mandatNo: string;
+  amount: number;
+  /** Article code, e.g. 14100/14000 (chapter = first 2 digits + 000). */
+  article: string;
+}
+
 export interface TresorHawalaTableDocument {
   year: number;
   month: number;
@@ -144,9 +152,11 @@ export function buildTresorHawalaTableDocument(opts: {
   tableDate: string;
   org?: OrgHeader;
   meta?: TresorMeta;
+  /** Optional 006-style row for the group-7 CNAS 14100 hawala (added last, counted in grand total). */
+  cnas14100?: TresorHawalaTableCnas14100Input | null;
 }): TresorHawalaTableDocument | null {
   const filled = opts.slices.filter((s) => s.slips.length > 0);
-  if (filled.length === 0) return null;
+  if (filled.length === 0 && !opts.cnas14100) return null;
 
   const org = opts.org ?? DEFAULT_ORG_HEADER;
   const meta = opts.meta ?? DEFAULT_TRESOR_META;
@@ -179,6 +189,28 @@ export function buildTresorHawalaTableDocument(opts: {
       channel: slice.channel,
       lines,
       total,
+    });
+  }
+
+  if (opts.cnas14100 && opts.cnas14100.amount > 0) {
+    const cnas = opts.cnas14100;
+    const amount = round2(cnas.amount);
+    const acc14100 = accountLabels('TRESOR');
+    rows.push({
+      mandatNo: String(cnas.mandatNo).replace(/\D/g, '').padStart(3, '0').slice(-3),
+      accountLabel_ar: acc14100.ar,
+      accountLabel_fr: acc14100.fr,
+      subProgram,
+      workerKind: filled[0]?.workerKind ?? 'titulaire',
+      channel: 'TRESOR',
+      lines: [
+        {
+          classCode: articleClassCode(primaryArticle(cnas.article)),
+          articleCode: primaryArticle(cnas.article),
+          amount,
+        },
+      ],
+      total: amount,
     });
   }
 
