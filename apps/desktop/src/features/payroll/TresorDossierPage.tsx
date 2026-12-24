@@ -43,7 +43,9 @@ import {
   autoPrintTresorDossier,
   listSystemPrinters,
   loadSavedDevPrinter,
+  loadSavedDevSpecialPrinter,
   saveDevPrinter,
+  saveDevSpecialPrinter,
 } from './autoPrintTresorDossier';
 import { exportTresorDossierFolder } from './exportTresorDossierFolder';
 import {
@@ -225,6 +227,8 @@ export function TresorDossierPage() {
     }
   }
   const [autoPrintSummary, setAutoPrintSummary] = useState('');
+  const [specialPrinter, setSpecialPrinter] = useState(() => loadSavedDevSpecialPrinter());
+  const [autoPrintByPaper, setAutoPrintByPaper] = useState(false);
 
   const selectedRun = useMemo(() => {
     const [ys, ms] = runKey.split('-');
@@ -283,9 +287,12 @@ export function TresorDossierPage() {
     }
     let cancelled = false;
     void (async () => {
-      const hawala = await loadTresorHawala(selectedRun.year);
-      if (cancelled) return;
-      setMandatNo(padTresorMandatNo(hawala.next));
+      const savedP = loadTresorPrintParams();
+      if (!savedP?.mandatNo) {
+        const hawala = await loadTresorHawala(selectedRun.year);
+        if (cancelled) return;
+        setMandatNo(padTresorMandatNo(hawala.next));
+      }
 
       const res = await previewTresorSlices(selectedRun.year, selectedRun.month);
       if (cancelled) return;
@@ -474,10 +481,15 @@ export function TresorDossierPage() {
     }
   }
 
-  function buildAutoPrintSummary(): string {
+  function buildAutoPrintSummary(byPaper: boolean): string {
     const fr = locale === 'fr';
     const lines: string[] = [];
-    lines.push(`${t('tresor.devPrinter')}: ${printer.trim()}`);
+    if (byPaper) {
+      lines.push(`${t('tresor.devPrinterA4')}: ${printer.trim()}`);
+      lines.push(`${t('tresor.devPrinterSpecial')}: ${specialPrinter.trim()}`);
+    } else {
+      lines.push(`${t('tresor.devPrinter')}: ${printer.trim()}`);
+    }
 
     const chosen = slices.filter((s) => selected[s.id]);
     if (chosen.length > 0) {
@@ -522,7 +534,7 @@ export function TresorDossierPage() {
   }
 
   /** Validate selection + printer, then ask confirm — only selected items will print. */
-  function requestAutoPrint() {
+  function requestAutoPrint(byPaper = false) {
     if (!selectedRun) return;
     const prepared = prepareDossierOpts();
     if (!prepared.ok) {
@@ -530,12 +542,13 @@ export function TresorDossierPage() {
       setMsgTone('error');
       return;
     }
-    if (!printer.trim()) {
+    if (!printer.trim() || (byPaper && !specialPrinter.trim())) {
       setMsg(t('tresor.autoPrintNeedPrinter'));
       setMsgTone('error');
       return;
     }
-    setAutoPrintSummary(buildAutoPrintSummary());
+    setAutoPrintByPaper(byPaper);
+    setAutoPrintSummary(buildAutoPrintSummary(byPaper));
     setConfirmAutoPrint(true);
   }
 
@@ -548,7 +561,7 @@ export function TresorDossierPage() {
       return;
     }
     const opts = prepared.opts;
-    if (!printer.trim()) {
+    if (!printer.trim() || (autoPrintByPaper && !specialPrinter.trim())) {
       setMsg(t('tresor.autoPrintNeedPrinter'));
       setMsgTone('error');
       return;
@@ -559,19 +572,25 @@ export function TresorDossierPage() {
     try {
       savePrintLocale(locale);
       saveDevPrinter(printer);
-      const res = await autoPrintTresorDossier(opts, printer, (p) => {
-        if (p.phase === 'prepare') {
-          setMsg(t('tresor.autoPrintPreparing'));
-        } else if (p.phase === 'print') {
-          setMsg(
-            t('tresor.autoPrintProgress', {
-              current: p.current,
-              total: p.total,
-              file: p.fileName ?? '',
-            }),
-          );
-        }
-      });
+      if (autoPrintByPaper) saveDevSpecialPrinter(specialPrinter);
+      const res = await autoPrintTresorDossier(
+        opts,
+        printer,
+        (p) => {
+          if (p.phase === 'prepare') {
+            setMsg(t('tresor.autoPrintPreparing'));
+          } else if (p.phase === 'print') {
+            setMsg(
+              t('tresor.autoPrintProgress', {
+                current: p.current,
+                total: p.total,
+                file: p.fileName ?? '',
+              }),
+            );
+          }
+        },
+        autoPrintByPaper ? specialPrinter : undefined,
+      );
       setMsg(
         t(res.messageKey, res.messageParams as Record<string, string | number>),
       );
@@ -696,7 +715,11 @@ export function TresorDossierPage() {
               <span className="font-medium text-ink">{t('tresor.mandatNo')}</span>
               <TextField
                 value={mandatNo}
-                onChange={(e) => setMandatNo(e.target.value)}
+                onChange={(e) => {
+                  const v = e.target.value;
+                  setMandatNo(v);
+                  saveTresorPrintParams({ mandatNo: v, mandatDate });
+                }}
                 dir="ltr"
               />
             </label>
@@ -727,7 +750,7 @@ export function TresorDossierPage() {
               </h3>
               <p className="mb-2 text-[13px] text-ink-muted">{t('tresor.devAutoPrintHint')}</p>
               <label className="mb-2 flex flex-col gap-0.5">
-                <span className="font-medium text-ink">{t('tresor.devPrinter')}</span>
+                <span className="font-medium text-ink">{t('tresor.devPrinterA4')}</span>
                 <ToolbarSelect
                   value={printer}
                   disabled={busy || printersLoading}
@@ -751,13 +774,52 @@ export function TresorDossierPage() {
                   )}
                 </ToolbarSelect>
               </label>
-              <Button icon={Icons.print}
-                variant="primary"
-                disabled={busy || !selectedRun || !printer}
-                onClick={() => requestAutoPrint()}
-              >
-                {busy ? t('tresor.autoPrinting') : t('tresor.devAutoPrintStart')}
-              </Button>
+              <label className="mb-2 flex flex-col gap-0.5">
+                <span className="font-medium text-ink">{t('tresor.devPrinterSpecial')}</span>
+                <ToolbarSelect
+                  value={specialPrinter}
+                  disabled={busy || printersLoading}
+                  onChange={(e) => {
+                    setSpecialPrinter(e.target.value);
+                    saveDevSpecialPrinter(e.target.value);
+                  }}
+                >
+                  {printers.length === 0 ? (
+                    <option value="">
+                      {printersLoading
+                        ? t('tresor.devPrintersLoading')
+                        : t('tresor.devPrintersEmpty')}
+                    </option>
+                  ) : (
+                    <>
+                      <option value="">—</option>
+                      {printers.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </>
+                  )}
+                </ToolbarSelect>
+              </label>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  icon={Icons.print}
+                  variant="primary"
+                  disabled={busy || !selectedRun || !printer}
+                  onClick={() => requestAutoPrint(false)}
+                >
+                  {busy ? t('tresor.autoPrinting') : t('tresor.devAutoPrintStart')}
+                </Button>
+                <Button
+                  icon={Icons.print}
+                  variant="secondary"
+                  disabled={busy || !selectedRun || !printer || !specialPrinter}
+                  onClick={() => requestAutoPrint(true)}
+                >
+                  {busy ? t('tresor.autoPrinting') : t('tresor.devAutoPrintByPaper')}
+                </Button>
+              </div>
             </div>
           )}
         </section>

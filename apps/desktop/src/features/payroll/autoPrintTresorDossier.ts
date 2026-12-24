@@ -4,7 +4,7 @@
  */
 import { invoke } from '@tauri-apps/api/core';
 import { preparePrintHtml, savePrintLocale } from '../print/openDecomptePrint';
-import { applyPaperForm, kindForTresorFileName } from '../print/printPaperPrefs';
+import { applyPaperForm, getPaperForKind, kindForTresorFileName } from '../print/printPaperPrefs';
 import {
   collectTresorDossierFiles,
   type TresorDossierExportFile,
@@ -20,6 +20,7 @@ function yieldUi(): Promise<void> {
 }
 
 const PRINTER_KEY = 'ojor.tresor.devPrinter';
+const SPECIAL_PRINTER_KEY = 'ojor.tresor.devSpecialPrinter';
 
 export function loadSavedDevPrinter(): string {
   try {
@@ -36,6 +37,29 @@ export function saveDevPrinter(name: string): void {
   } catch {
     /* ignore */
   }
+}
+
+export function loadSavedDevSpecialPrinter(): string {
+  try {
+    return localStorage.getItem(SPECIAL_PRINTER_KEY) ?? '';
+  } catch {
+    return '';
+  }
+}
+
+export function saveDevSpecialPrinter(name: string): void {
+  try {
+    if (name) localStorage.setItem(SPECIAL_PRINTER_KEY, name);
+    else localStorage.removeItem(SPECIAL_PRINTER_KEY);
+  } catch {
+    /* ignore */
+  }
+}
+
+/** True when the report kind is configured for non-A4 special paper (continuous 15×11 or A3). */
+export function isSpecialPaperKind(kind: string): boolean {
+  const p = getPaperForKind(kind);
+  return p === 'continuous-15x11' || p === 'a3-landscape';
 }
 
 export async function listSystemPrinters(): Promise<string[]> {
@@ -84,12 +108,15 @@ async function printOne(
 }
 
 /**
- * Print all selected dossier documents to `printer` without opening preview windows.
+ * Print all selected dossier documents without opening preview windows.
+ * When `specialPrinter` is provided, special-paper reports (15×11 / A3) route to `specialPrinter`
+ * and A4 reports route to `printer`.
  */
 export async function autoPrintTresorDossier(
   options: TresorDossierOptions,
   printer: string,
   onProgress?: (p: AutoPrintProgress) => void,
+  specialPrinter?: string,
 ): Promise<AutoPrintTresorResult> {
   if (!isTauriRuntime()) {
     return { ok: false, messageKey: 'tresor.autoPrintNeedTauri', tone: 'error' };
@@ -100,6 +127,7 @@ export async function autoPrintTresorDossier(
 
   savePrintLocale(options.locale);
   saveDevPrinter(printer);
+  if (specialPrinter?.trim()) saveDevSpecialPrinter(specialPrinter);
   onProgress?.({ phase: 'prepare', current: 0, total: 0 });
   await yieldUi();
 
@@ -120,9 +148,12 @@ export async function autoPrintTresorDossier(
   for (let i = 0; i < files.length; i++) {
     const f = files[i]!;
     const name = f.relativePath.split('/').pop() ?? f.relativePath;
+    const kind = kindForTresorFileName(name);
+    const targetPrinter =
+      specialPrinter?.trim() && isSpecialPaperKind(kind) ? specialPrinter : printer;
     onProgress?.({ phase: 'print', current: i + 1, total, fileName: name });
     await yieldUi();
-    const one = await printOne(f, printer);
+    const one = await printOne(f, targetPrinter);
     if (!one.ok) {
       return {
         ok: false,
