@@ -98,18 +98,18 @@ describe('marital eligibility helpers', () => {
 });
 
 describe('family allowances matrix', () => {
-  it('single → AF if children, SU=0, maj=0', () => {
+  it('single → AF if children, SU=0, maj on children ≥ 10 (Paie_old 031331)', () => {
     const r = calculatePayslipReference({
       ...baseInput,
-      childrenCount: 2,
-      childrenOver10: 1,
+      childrenCount: 3,
+      childrenOver10: 2,
       married: false,
       single: true,
       spouseUnemployed: false,
     });
-    assert.equal(r.af, 2 * AF_PER_CHILD);
+    assert.equal(r.af, 3 * AF_PER_CHILD);
     assert.equal(r.salaireUnique, 0);
-    assert.equal(r.majoration, 0);
+    assert.equal(r.majoration, 22.5);
   });
 
   it('married + spouse عاطل + 0 children → SU=5.50, maj=0', () => {

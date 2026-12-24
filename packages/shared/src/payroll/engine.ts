@@ -125,13 +125,12 @@ export function calculateSalaireUnique(opts: {
 }
 
 export function calculateMajoration(opts: {
-  /** When true, worker is أعزب/عزباء — majoration = 0 (paie_new). */
+  /** Ignored: Paie_old pays majoration on children ≥ 10 whatever the marital status (031299, 031331). */
   single: boolean;
   childrenCount: number;
   childrenOver10: number;
   spouseUnemployed: boolean;
 }): number {
-  if (opts.single) return 0;
   // paie_new: 0 children + unemployed spouse → majoration = 0
   if (opts.childrenCount === 0 && opts.spouseUnemployed) return 0;
   const over10 = Math.max(0, Number(opts.childrenOver10 ?? 0) || 0);
