@@ -51,7 +51,7 @@ export function buildCalcPayslipLines(calc: PayslipCalcResult): PayslipLineDraft
     },
     {
       code: 'NUIS',
-      label_ar: 'تعويض الإزعاج',
+      label_ar: 'تعويض عن الضرر / تعويض الإزعاج',
       label_fr: 'Nuisance',
       line_kind: 'earning',
       amount: calc.indemnities.nuisance,
@@ -75,7 +75,7 @@ export function buildCalcPayslipLines(calc: PayslipCalcResult): PayslipLineDraft
     },
     {
       code: 'IFC',
-      label_ar: 'تعويض جزافي',
+      label_ar: 'المنحة الجزافية',
       label_fr: 'IFC',
       line_kind: 'earning',
       amount: calc.indemnities.ifc,

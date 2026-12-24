@@ -1,5 +1,10 @@
 import { useDeferredValue, useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import {
+  contractPctFromIep,
+  contractYearsFromIep,
+  isContractEchelon,
+} from '@paie/shared';
 import { formatMonthOption } from '../../lib/labels';
 import {
   Button,
@@ -380,6 +385,10 @@ export function PayrollPage() {
   const selectedSlipId =
     focusedSlip?.id ??
     (lastWorkerId ? (slips.find((s) => s.employee_id === lastWorkerId)?.id ?? null) : null);
+
+  function focusSlip(s: SlipRow) {
+    go({ page: 'payroll', runId, workerId: s.employee_id });
+  }
 
   function openSlip(s: SlipRow) {
     // Keep the opened worker highlighted in this list.
@@ -1193,7 +1202,6 @@ export function PayrollPage() {
       <DataGrid
         rows={displaySlips}
         selectedId={selectedSlipId}
-        onOpen={openSlip}
         rowNumbers
         toolbar={
           <GridFilterBar>
@@ -1242,7 +1250,7 @@ export function PayrollPage() {
               ? t('payroll.emptyHint')
               : t('payroll.empty')
         }
-        onSelect={openSlip}
+        onSelect={focusSlip}
         columns={[
           {
             key: 'mat',
@@ -1561,6 +1569,10 @@ export function PayslipDetailPage() {
     oeuvre_social_da: number | null;
     other_deduction_da: number | null;
     monthly_ded_prior_year_da?: number | null;
+    children_count?: number | null;
+    children_over_10?: number | null;
+    echelon?: number | null;
+    echelon_index?: number | null;
   } | null>(null);
   const [workerMonths, setWorkerMonths] = useState<
     { run_id: string; payslip_id: string; year: number; month: number; status: string }[]
@@ -1629,15 +1641,24 @@ export function PayslipDetailPage() {
       oeuvre_social_da: number | null;
       other_deduction_da: number | null;
       monthly_ded_prior_year_da: number | null;
+      children_count: number | null;
+      children_over_10: number | null;
+      echelon: number | null;
+      echelon_index: number | null;
     }>(
       `SELECT p.net_enc, p.gross_enc, p.employee_id, p.run_id,
               p.absence_days, p.mutuelle_da, p.oeuvre_social_da, p.other_deduction_da,
               p.monthly_ded_prior_year_da,
               r.status AS run_status, r.year, r.month,
-              e.matricule, e.last_name_ar, e.first_name_ar
+              e.matricule, e.last_name_ar, e.first_name_ar,
+              COALESCE(snap.children_count, e.children_count, 0) AS children_count,
+              COALESCE(snap.children_over_10, e.children_over_10, 0) AS children_over_10,
+              COALESCE(snap.echelon, (SELECT ec.echelon FROM employee_career ec WHERE ec.employee_id = e.id AND ec.is_deleted = 0 ORDER BY ec.effective_from DESC LIMIT 1)) AS echelon,
+              COALESCE(snap.echelon_index, (SELECT ec.echelon_index FROM employee_career ec WHERE ec.employee_id = e.id AND ec.is_deleted = 0 ORDER BY ec.effective_from DESC LIMIT 1)) AS echelon_index
        FROM payslips p
        JOIN payroll_runs r ON r.id = p.run_id
        JOIN employees e ON e.id = p.employee_id
+       LEFT JOIN employee_payroll_snapshot snap ON snap.employee_id = e.id AND snap.is_deleted = 0
        WHERE p.id=?`,
       [payslipId],
     );
@@ -2108,7 +2129,13 @@ export function PayslipDetailPage() {
       title={t('payroll.slipTitle')}
       subtitle={
         meta
-          ? `${meta.matricule ?? ''} · ${workerName} · ${viewYear}-${String(viewMonth).padStart(2, '0')} · ${payrollStatusLabel(meta.run_status ?? '', t)}${meta.net_enc ? ` · ${t('payroll.net')}: ${meta.net_enc}` : ''}`
+          ? `${meta.matricule ?? ''} · ${workerName} · ${viewYear}-${String(viewMonth).padStart(2, '0')} · ${payrollStatusLabel(meta.run_status ?? '', t)}${
+              isContractEchelon(meta.echelon)
+                ? ` · ${t('personnel.careerContractYears')}: ${contractYearsFromIep(meta.echelon_index)} (${contractPctFromIep(
+                    meta.echelon_index,
+                  ).toLocaleString(i18n.language, { maximumFractionDigits: 2 })}%)`
+                : ''
+            }${meta.net_enc ? ` · ${t('payroll.net')}: ${meta.net_enc}` : ''}`
           : undefined
       }
       command={
@@ -2329,6 +2356,18 @@ export function PayslipDetailPage() {
                     </div>
                   ))}
                 </div>
+                {meta && (
+                  <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-desk bg-desk-chrome px-3 py-1 text-xs">
+                    <span className="text-ink-secondary">
+                      {i18n.language === 'fr' ? 'Enfants (total) :' : 'عدد الأبناء (الإجمالي) :'}{' '}
+                      <strong className="font-mono text-navy">{meta.children_count ?? 0}</strong>
+                    </span>
+                    <span className="text-ink-secondary">
+                      {i18n.language === 'fr' ? 'Enfants > 10 ans :' : 'الأبناء أكثر من 10 سنوات :'}{' '}
+                      <strong className="font-mono text-navy">{meta.children_over_10 ?? 0}</strong>
+                    </span>
+                  </div>
+                )}
               </section>
             )}
 

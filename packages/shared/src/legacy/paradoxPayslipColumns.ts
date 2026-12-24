@@ -50,7 +50,7 @@ export const PARADOX_PAYSLIP_COLUMNS: PayslipColumnDef[] = [
   {
     legacyColumn: 'NUISANCE',
     code: 'NUISANCE',
-    label_ar: 'تعويض الإزعاج',
+    label_ar: 'تعويض عن الضرر / تعويض الإزعاج',
     label_fr: 'Nuisance',
     kind: 'earning',
     sort_order: 60,
