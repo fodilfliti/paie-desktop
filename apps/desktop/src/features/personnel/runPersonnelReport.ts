@@ -534,7 +534,7 @@ export async function listPersonnelRefOptions(
     }));
   }
   const rows = await queryAll<{ id: string; name_ar: string; points: number | null }>(
-    `SELECT id, name_ar, points FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY name_ar`,
+    `SELECT id, name_ar, points FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY points DESC, name_ar`,
   );
   return rows.map((r) => ({
     id: r.id,

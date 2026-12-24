@@ -78,7 +78,14 @@ function sanadHeader(
   });
 }
 
-function docPageHtml(doc: CosDocument, locale: DocumentLocale, pageBreak: boolean): string {
+const COS_ROWS_PER_PAGE = 20;
+
+function docPageHtml(
+  doc: CosDocument,
+  locale: DocumentLocale,
+  pageBreak: boolean,
+  pnGroup?: string,
+): string {
   const fr = locale === 'fr';
   const L = cosLabels(locale);
   const place = fr ? doc.org.place_fr : doc.org.place_ar;
@@ -86,19 +93,29 @@ function docPageHtml(doc: CosDocument, locale: DocumentLocale, pageBreak: boolea
   const placeLine = fr
     ? `${place}, le ……………`
     : `${place} في : ...............`;
+  const groupAttr = pnGroup ? ` data-pn-group="${pnGroup}"` : '';
 
-  const rows = doc.rows
-    .map(
-      (r) => `<tr>
+  const chunks: Array<typeof doc.rows> = [];
+  for (let i = 0; i < doc.rows.length; i += COS_ROWS_PER_PAGE) {
+    chunks.push(doc.rows.slice(i, i + COS_ROWS_PER_PAGE));
+  }
+  if (chunks.length === 0) chunks.push([]);
+
+  return chunks
+    .map((chunk, ci) => {
+      const isLast = ci === chunks.length - 1;
+      const needsBreak = !isLast || pageBreak;
+      const rows = chunk
+        .map(
+          (r) => `<tr>
       <td class="mat">${esc(r.matricule)}</td>
       <td class="name">${esc(r.fullName)}</td>
       <td class="num">${esc(fmtDa(r.amount))}</td>
     </tr>`,
-    )
-    .join('\n');
-
-  const sparse = doc.rows.length <= 6;
-  return `<section class="page${sparse ? ' fill' : ''}${pageBreak ? ' break' : ''}">
+        )
+        .join('\n');
+      const sparse = chunks.length === 1 && chunk.length <= 6;
+      return `<section class="page${sparse ? ' fill' : ''}${needsBreak ? ' break' : ''}"${groupAttr}>
   ${sanadHeader(doc, locale, L.title)}
 
   <div class="banner"><strong>${esc(L.individualSubs)}</strong></div>
@@ -121,28 +138,39 @@ function docPageHtml(doc: CosDocument, locale: DocumentLocale, pageBreak: boolea
         </tr>
       </thead>
       <tbody>
-        ${rows}
+        ${rows}${
+          isLast
+            ? `
         <tr class="tot">
           <td colspan="2"></td>
           <td class="num">${esc(fmtDa(doc.total))}</td>
-        </tr>
+        </tr>`
+            : ''
+        }
       </tbody>
     </table>
 
-    ${amountWordsLineHtml(L.amountInWordsPrefix, words, fr ? 'fr' : 'ar', esc)}
+    ${isLast ? amountWordsLineHtml(L.amountInWordsPrefix, words, fr ? 'fr' : 'ar', esc) : ''}
   </div>
 
-  <footer class="foot">
+  ${
+    isLast
+      ? `<footer class="foot">
     <div class="place">${esc(placeLine)}</div>
     <div class="stamp" aria-hidden="true"></div>
-  </footer>
+  </footer>`
+      : ''
+  }
 </section>`;
+    })
+    .join('\n');
 }
 
 function globalPageHtml(
   doc: CosGlobalDocument,
   locale: DocumentLocale,
   pageBreak: boolean,
+  pnGroup?: string,
 ): string {
   const fr = locale === 'fr';
   const L = cosLabels(locale);
@@ -151,8 +179,9 @@ function globalPageHtml(
   const placeLine = fr
     ? `${place}, le ……………`
     : `${place} في : ...............`;
+  const groupAttr = pnGroup ? ` data-pn-group="${pnGroup}"` : '';
 
-  return `<section class="page fill${pageBreak ? ' break' : ''}">
+  return `<section class="page fill${pageBreak ? ' break' : ''}"${groupAttr}>
   ${sanadHeader(doc, locale, L.title)}
 
   <div class="banner"><strong>${esc(L.individualSubs)}</strong></div>
@@ -340,9 +369,9 @@ export function buildCosBundleHtml(
   if (detail.length === 0) return buildCosGlobalHtml(global, locale);
   const pages = [
     ...global.map((d, i) =>
-      globalPageHtml(d, locale, i < global.length - 1 || detail.length > 0),
+      globalPageHtml(d, locale, i < global.length - 1 || detail.length > 0, 'global'),
     ),
-    ...detail.map((d, i) => docPageHtml(d, locale, i < detail.length - 1)),
+    ...detail.map((d, i) => docPageHtml(d, locale, i < detail.length - 1, 'detail')),
   ].join('\n');
   const title =
     locale === 'fr'

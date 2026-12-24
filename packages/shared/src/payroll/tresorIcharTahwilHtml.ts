@@ -156,8 +156,8 @@ body {
   flex: 1 1 auto;
   display: flex;
   flex-direction: column;
-  justify-content: center;
-  margin: 6mm 0;
+  justify-content: flex-start;
+  margin: 4mm 0 0;
 }
 ${TRESOR_FORM_HEADER_CSS}
 /* R5: denser mid + LOLF — only a few header cells, must not dominate landscape. */
@@ -239,10 +239,10 @@ td.empty { text-align: center; }
 }
 .companion-page .hdr-row,
 .companion-page .hdr-compact {
-  margin-bottom: 10mm;
+  margin-bottom: 4mm;
 }
 .companion-body {
-  margin-top: 14mm;
+  margin-top: 6mm;
   text-align: center;
   font-size: 11pt;
   font-weight: 700;

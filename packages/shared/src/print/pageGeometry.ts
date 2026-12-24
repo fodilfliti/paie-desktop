@@ -171,11 +171,22 @@ export function stampPrintPageNumbers(html: string): string {
   const matches = html.match(pageOpen);
   if (!matches || matches.length === 0) return html;
 
-  const total = matches.length;
-  let i = 0;
+  // Support independent page counters per `data-pn-group="..."` (e.g. global 1/1 + detail 1/N).
+  const groupOf = (open: string): string => {
+    const m = /\bdata-pn-group\s*=\s*["']([^"']+)["']/i.exec(open);
+    return m ? m[1]! : '';
+  };
+  const totals = new Map<string, number>();
+  for (const open of matches) {
+    const g = groupOf(open);
+    totals.set(g, (totals.get(g) ?? 0) + 1);
+  }
+  const seen = new Map<string, number>();
   let out = html.replace(pageOpen, (open) => {
-    i += 1;
-    return `${open}<div class="ojor-pn" aria-hidden="true">${i} / ${total}</div>`;
+    const g = groupOf(open);
+    const n = (seen.get(g) ?? 0) + 1;
+    seen.set(g, n);
+    return `${open}<div class="ojor-pn" aria-hidden="true">${n} / ${totals.get(g)!}</div>`;
   });
 
   const style = `<style data-ojor-pn-css>${PRINT_PAGE_NUM_CSS}</style>`;

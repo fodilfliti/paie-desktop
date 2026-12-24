@@ -80,7 +80,12 @@ function sanadHeader(
   });
 }
 
-function docPageHtml(doc: CnasDocument, locale: DocumentLocale, pageBreak: boolean): string {
+function docPageHtml(
+  doc: CnasDocument,
+  locale: DocumentLocale,
+  pageBreak: boolean,
+  pnGroup?: string,
+): string {
   const fr = locale === 'fr';
   const L = cnasLabels(locale);
   const place = fr ? doc.org.place_fr : doc.org.place_ar;
@@ -88,8 +93,9 @@ function docPageHtml(doc: CnasDocument, locale: DocumentLocale, pageBreak: boole
   const placeLine = fr
     ? `${place}, le ……………`
     : `${place} في : ...............`;
+  const groupAttr = pnGroup ? ` data-pn-group="${pnGroup}"` : '';
 
-  return `<section class="page fill${pageBreak ? ' break' : ''}">
+  return `<section class="page fill${pageBreak ? ' break' : ''}"${groupAttr}>
   ${sanadHeader(doc, locale, L.title)}
 
   <div class="banner"><strong>${esc(L.individualSubs)}</strong></div>
@@ -250,9 +256,9 @@ export function buildCnasBundleHtml(
   if (detail.length === 0) return buildCnasHtml(sanad, locale);
   const pages = [
     ...sanad.map((d, i) =>
-      docPageHtml(d, locale, i < sanad.length - 1 || detail.length > 0),
+      docPageHtml(d, locale, i < sanad.length - 1 || detail.length > 0, 'global'),
     ),
-    ...detail.map((d, i) => detailPageHtml(d, locale, i < detail.length - 1)),
+    ...detail.map((d, i) => detailPageHtml(d, locale, i < detail.length - 1, 'detail')),
   ].join('\n');
   const title =
     locale === 'fr'
@@ -265,10 +271,12 @@ function detailPageHtml(
   doc: CnasDetailDocument,
   locale: DocumentLocale,
   pageBreak: boolean,
+  pnGroup?: string,
 ): string {
   const fr = locale === 'fr';
   const L = cnasLabels(locale);
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
+  const groupAttr = pnGroup ? ` data-pn-group="${pnGroup}"` : '';
 
   const rows = doc.rows
     .map(
@@ -280,7 +288,7 @@ function detailPageHtml(
     )
     .join('\n');
 
-  return `<section class="page${pageBreak ? ' break' : ''}">
+  return `<section class="page${pageBreak ? ' break' : ''}"${groupAttr}>
   ${sanadHeader(doc, locale, L.title, doc.pageNo)}
 
   <div class="banner"><strong>${esc(L.individualSubs)}</strong></div>
