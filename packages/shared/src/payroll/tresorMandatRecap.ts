@@ -110,6 +110,8 @@ export function buildTresorMandatRecap(opts: {
   org?: OrgHeader;
   meta?: TresorMeta;
   pack: TresorPackOptions;
+  /** عدد حالات الدفع — matches R1 pageCount when provided (defaults to slips.length). */
+  paymentCount?: number;
 }): TresorRecapDocument | null {
   const slips = opts.slips;
   if (slips.length === 0) return null;
@@ -291,7 +293,7 @@ export function buildTresorMandatRecap(opts: {
     mandatDate: pack.mandatDate || printDate,
     printDate,
     paymentMode: pack.paymentMode ?? 'Bancaire',
-    beneficiaryCount: slips.length,
+    beneficiaryCount: opts.paymentCount ?? slips.length,
     workerKind_ar: mostlyContractuel ? 'متعاقدين' : 'مرسمين',
     workerKind_fr: mostlyContractuel ? 'Contractuels' : 'Titulaires',
     subject_ar,

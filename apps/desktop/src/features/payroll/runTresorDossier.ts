@@ -462,6 +462,7 @@ function buildPackForSlice(
     })),
     org: opts.org,
     meta: metaForReport(meta, 'r2'),
+    paymentCount: r1[0]?.pageCount ?? r1.length,
     pack: {
       year: opts.year,
       month: opts.month,

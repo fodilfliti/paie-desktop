@@ -486,33 +486,37 @@ table.frame-tbl tbody td.val {
 ${AMOUNT_WORDS_CSS}
 ${TRESOR_LARGE_PRINT_CSS}
 /* T1 body tables: compact padding + readable figures so bank lists & frame fit on 1 page. */
-table.net-tbl, table.art-tbl, table.ded, table.frame-tbl { font-size: calc(9pt + 2px); }
-table.net-tbl th, table.art-tbl th, table.ded th { font-size: calc(8.5pt + 2px); }
-table.net-tbl th.net-h { font-size: calc(8pt + 3px); max-width: 80mm; }
+table.net-tbl, table.art-tbl, table.ded, table.frame-tbl { font-size: calc(9pt + 6px); }
+table.net-tbl th, table.art-tbl th, table.ded th { font-size: calc(8.5pt + 6px); }
+table.net-tbl th.net-h { font-size: calc(8pt + 7px); max-width: 80mm; }
 table.net-tbl td, table.art-tbl td, table.ded td { padding: 1.1mm 1.8mm; font-weight: 600; }
-.ded .acc { font-size: calc(8.5pt + 4px); font-weight: 700; }
-table.ded th:nth-child(2) { font-size: calc(8.5pt + 3px); }
-table.ded tbody td.ben { font-size: calc(9pt + 3px); font-weight: 700; }
-.ded td.note { font-size: calc(8.5pt + 2px); }
+.ded .acc { font-size: calc(8.5pt + 8px); font-weight: 700; }
+table.ded th:nth-child(2) { font-size: calc(8.5pt + 7px); }
+table.ded tbody td.ben { font-size: calc(9pt + 7px); font-weight: 700; }
+.ded td.note { font-size: calc(8.5pt + 6px); }
 .art-tbl .art { font-weight: 700; }
-.num { font-size: calc(9pt + 2px); }
-.num-key { font-size: calc(9pt + 3px); font-weight: 700; }
-.num-imp { font-size: calc(9pt + 4px); font-weight: 700; }
+.num { font-size: calc(9pt + 6px); }
+.num-key { font-size: calc(9pt + 7px); font-weight: 700; }
+.num-imp { font-size: calc(9pt + 8px); font-weight: 700; }
 table.net-tbl tr.tot td,
 table.art-tbl tr.tot td,
 table.ded tr.tot td {
   padding: 1.5mm 1.8mm;
-  font-size: calc(9pt + 3px);
+  font-size: calc(9pt + 7px);
   font-weight: 700;
   border-top: 2px solid #000;
 }
 table.net-tbl tr.tot td.num-imp,
 table.art-tbl tr.tot td.num-imp,
-table.ded tr.tot td.num-imp { font-size: calc(9pt + 5px); }
-table.frame-tbl thead th { font-size: calc(9pt + 2px); }
-table.frame-tbl tbody td.lab { font-size: calc(8.5pt + 2px); }
+table.ded tr.tot td.num-imp { font-size: calc(9pt + 9px); }
+table.frame-tbl thead th { font-size: calc(9pt + 6px); }
+table.frame-tbl tbody td.lab { font-size: calc(8.5pt + 6px); }
 table.frame-tbl tbody td.val { height: 6mm; min-height: 6mm; }
-.frame-amount, .sign-row { font-size: 11pt; }`;
+.frame-amount, .sign-row { font-size: calc(11pt + 2px); }
+/* Identity boxes (RIT/NIF, comptable) + LOLF table + meta lines: +2px on labels and values. */
+.meta-kv { font-size: calc(9pt + 2px); }
+table.box2 td, table.lolf3 td { font-size: calc(9pt + 2px); }
+table.lolf3 th { font-size: calc(8.5pt + 2px); }`;
 
 export function buildTresorMandatRecapHtml(
   doc: TresorRecapDocument | TresorRecapDocument[],

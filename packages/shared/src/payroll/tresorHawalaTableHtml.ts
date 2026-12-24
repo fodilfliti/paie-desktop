@@ -87,21 +87,21 @@ body {
   text-align: center;
   font-weight: 700;
   font-size: 11pt;
-  margin-bottom: 3mm;
+  margin-bottom: 1.5mm;
 }
 .top .republic { font-weight: 700; font-size: calc(11pt + 4px); }
 .top .republic-fr { font-weight: 700; font-size: calc(9pt + 4px); margin-top: 1px; letter-spacing: 0.02em; }
-.top .t1 { font-size: 13pt; margin-top: 1mm; }
-.top .t2 { font-size: 10pt; margin-top: 1mm; }
+.top .t1 { font-size: 13pt; margin-top: 0.5mm; }
+.top .t2 { font-size: 10pt; margin-top: 0.5mm; }
 .meta {
   display: flex;
   justify-content: space-between;
-  gap: 8mm;
-  margin-bottom: 3mm;
+  gap: 6mm;
+  margin-bottom: 1.5mm;
   font-size: 9pt;
 }
 .meta table { border-collapse: collapse; }
-.meta td { padding: 0.6mm 2mm; vertical-align: top; }
+.meta td { padding: 0.3mm 1.5mm; vertical-align: top; }
 .meta .k { font-weight: 700; white-space: nowrap; }
 .meta .code { font-variant-numeric: tabular-nums; font-weight: 700; }
 table.lolf3 {
@@ -111,7 +111,7 @@ table.lolf3 {
 }
 table.lolf3 th, table.lolf3 td {
   border: 1px solid #000;
-  padding: 1.4mm 2mm;
+  padding: 0.8mm 1.5mm;
   vertical-align: middle;
 }
 table.lolf3 th { font-weight: 700; text-align: center; }
@@ -123,7 +123,7 @@ table.grid {
 }
 table.grid th, table.grid td {
   border: 1px solid #000;
-  padding: 1.4mm 1.6mm;
+  padding: 1mm 1.4mm;
   vertical-align: middle;
 }
 table.grid th {
@@ -155,17 +155,16 @@ td.total {
 tr.grand td { font-size: 12pt; font-weight: 700; }
 /* Each page is a closed table; continuation pages have no page header. */
 .page.break { page-break-after: always; break-after: page; }
-table.grid { break-inside: avoid; page-break-inside: avoid; }
 table.grid tr { break-inside: avoid; page-break-inside: avoid; }
 .foot {
   display: grid;
   grid-template-columns: 1fr 1fr;
-  margin-top: 8mm;
+  margin-top: 4mm;
   font-weight: 700;
   text-align: center;
 }
-.foot .stamp { min-height: 22mm; }
-.foot .sub { margin-top: 8mm; font-size: 9pt; }
+.foot .stamp { min-height: 12mm; }
+.foot .sub { margin-top: 4mm; font-size: 9pt; }
 `;
 
 /** Table rows that fit on A4 landscape (≈6.5 mm each). Page 1 also holds the page header. */
