@@ -39,6 +39,7 @@ import {
 import type { DocumentLocale } from '../../types/printTemplate';
 import { loadAddedPrinters } from '../print/printPrinterPrefs';
 import { getPaperForKind } from '../print/printPaperPrefs';
+import { PrinterPrefsPanel } from '../admin/PrinterPrefsPanel';
 import {
   autoPrintTresorDossier,
   listSystemPrinters,
@@ -221,6 +222,8 @@ export function TresorDossierPage() {
   const [printer, setPrinter] = useState(() => loadSavedDevPrinter());
   const [printersLoading, setPrintersLoading] = useState(false);
   const [confirmAutoPrint, setConfirmAutoPrint] = useState(false);
+  const [printerSettingsOpen, setPrinterSettingsOpen] = useState(false);
+  const [, setPrefsTick] = useState(0);
   const [idVisOpen, setIdVisOpen] = useState(false);
   const [idVisDraft, setIdVisDraft] = useState<TresorIdentityVisibilityMap>(
     defaultTresorIdentityVisibility,
@@ -725,6 +728,13 @@ export function TresorDossierPage() {
             </Button>
           )}
           <CommandSep />
+          <Button icon={Icons.print}
+            variant="secondary"
+            disabled={busy}
+            onClick={() => setPrinterSettingsOpen(true)}
+          >
+            {uiLocale === 'fr' ? 'Imprimantes & papier' : 'إعدادات الطابعات والورق'}
+          </Button>
           <Button icon={Icons.settings}
             variant="secondary"
             disabled={busy}
@@ -1119,6 +1129,50 @@ export function TresorDossierPage() {
             </div>
           ))}
         </div>
+      </Dialog>
+      <Dialog
+        open={printerSettingsOpen}
+        title={uiLocale === 'fr' ? 'Imprimantes et papier — Dossier Trésor' : 'إعدادات الطابعات والورق — ملف الخزينة'}
+        wide
+        onClose={() => {
+          setPrinterSettingsOpen(false);
+          const added = loadAddedPrinters();
+          if (added.length > 0) {
+            setPrinters(added);
+            setPrinter((prev) => (prev && added.includes(prev) ? prev : (added[0] ?? prev)));
+          }
+          setPrefsTick((n) => n + 1);
+        }}
+        footer={
+          <Button
+            icon={Icons.cancel}
+            variant="secondary"
+            onClick={() => {
+              setPrinterSettingsOpen(false);
+              const added = loadAddedPrinters();
+              if (added.length > 0) {
+                setPrinters(added);
+                setPrinter((prev) => (prev && added.includes(prev) ? prev : (added[0] ?? prev)));
+              }
+              setPrefsTick((n) => n + 1);
+            }}
+          >
+            {t('common.close')}
+          </Button>
+        }
+      >
+        <PrinterPrefsPanel
+          embedded
+          dossierOnly
+          onSaved={() => {
+            const added = loadAddedPrinters();
+            if (added.length > 0) {
+              setPrinters(added);
+              setPrinter((prev) => (prev && added.includes(prev) ? prev : (added[0] ?? prev)));
+            }
+            setPrefsTick((n) => n + 1);
+          }}
+        />
       </Dialog>
       <ConfirmDialog
         open={confirmAutoPrint}

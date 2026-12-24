@@ -12,6 +12,7 @@ import {
   loadPrintersByKind,
   removeAppPrinter,
   savePrintersByKind,
+  type PrintPrinterGroup,
   type PrintersByKind,
 } from '../print/printPrinterPrefs';
 import {
@@ -24,7 +25,21 @@ import {
 } from '../print/printPaperPrefs';
 import type { PrintPageKind } from '@paie/shared';
 
-export function PrinterPrefsPanel({ embedded = false }: { embedded?: boolean }) {
+const GROUP_HEADERS: Record<PrintPrinterGroup, { ar: string; fr: string }> = {
+  dossier: { ar: 'ملف الخزينة — تقارير الشرائح', fr: 'Dossier Trésor — rapports par tranche' },
+  group7: { ar: 'ملف الخزينة — المجموعة 7', fr: 'Dossier Trésor — Groupe 7' },
+  other: { ar: 'تقارير أخرى', fr: 'Autres rapports' },
+};
+
+export function PrinterPrefsPanel({
+  embedded = false,
+  dossierOnly = false,
+  onSaved,
+}: {
+  embedded?: boolean;
+  dossierOnly?: boolean;
+  onSaved?: () => void;
+}) {
   const { t, i18n } = useTranslation();
   const ar = !i18n.language?.startsWith('fr');
   const [addedPrinters, setAddedPrinters] = useState<string[]>(() => loadAddedPrinters());
@@ -89,10 +104,15 @@ export function PrinterPrefsPanel({ embedded = false }: { embedded?: boolean }) 
       savePrintersByKind(map);
       savePaperByKind(paperMap);
       flash(t('admin.printerPrefsSaved'));
+      onSaved?.();
     } catch (e) {
       flash(e instanceof Error ? e.message : String(e), 'error');
     }
   };
+
+  const groupsToShow: PrintPrinterGroup[] = dossierOnly
+    ? ['dossier', 'group7']
+    : ['dossier', 'group7', 'other'];
 
   return (
     <div className={embedded ? '' : 'rounded-sm border border-strong bg-desk-raised p-4 shadow-sm'}>
@@ -197,51 +217,68 @@ export function PrinterPrefsPanel({ embedded = false }: { embedded?: boolean }) 
         )}
       </div>
 
-      <div className="max-h-72 space-y-1.5 overflow-auto rounded-sm border border-desk bg-desk-chrome p-2">
-        {PRINT_PRINTER_KINDS.map((row) => {
-          const paperChoices = paperChoicesForKind(row.kind);
-          const currentVal = map[row.kind] ?? '';
-          const rowPrinters =
-            currentVal && !addedPrinters.includes(currentVal)
-              ? [currentVal, ...addedPrinters]
-              : addedPrinters;
+      <div className="max-h-96 space-y-3 overflow-auto rounded-sm border border-desk bg-desk-chrome p-2.5">
+        {groupsToShow.map((groupKey) => {
+          const rows = PRINT_PRINTER_KINDS.filter((r) => r.group === groupKey);
+          if (rows.length === 0) return null;
+          const header = GROUP_HEADERS[groupKey];
           return (
-            <div
-              key={row.kind}
-              className={
-                paperChoices.length > 0
-                  ? 'grid grid-cols-[1fr_minmax(10rem,14rem)_minmax(9rem,13rem)] items-center gap-2'
-                  : 'grid grid-cols-[1fr_minmax(10rem,14rem)] items-center gap-2'
-              }
-            >
-              <span className="truncate text-[13px] font-medium text-ink" title={row.kind}>
-                {ar ? row.labelAr : row.labelFr}
-              </span>
-              <select
-                className="desk-control h-7 w-full px-1 text-[13px]"
-                value={currentVal}
-                onChange={(e) => onChange(row.kind, e.target.value)}
-              >
-                <option value="">{t('admin.printerPrefsSystemDefault')}</option>
-                {rowPrinters.map((p) => (
-                  <option key={p} value={p}>
-                    {p}
-                  </option>
-                ))}
-              </select>
-              {paperChoices.length > 0 ? (
-                <select
-                  className="desk-control h-7 w-full px-1 text-[13px]"
-                  value={paperMap[row.kind] ?? getPaperForKind(row.kind)}
-                  onChange={(e) => onPaperChange(row.kind, e.target.value as PrintPageKind)}
-                >
-                  {paperChoices.map((k) => (
-                    <option key={k} value={k}>
-                      {paperFormLabel(k, ar)}
-                    </option>
-                  ))}
-                </select>
-              ) : null}
+            <div key={groupKey} className="space-y-1.5">
+              <div className="border-b border-strong pb-1 text-[12.5px] font-bold text-navy">
+                {ar ? header.ar : header.fr}
+              </div>
+              {rows.map((row) => {
+                const paperChoices = paperChoicesForKind(row.kind);
+                const currentVal = map[row.kind] ?? '';
+                const rowPrinters =
+                  currentVal && !addedPrinters.includes(currentVal)
+                    ? [currentVal, ...addedPrinters]
+                    : addedPrinters;
+                return (
+                  <div
+                    key={row.kind}
+                    className={
+                      paperChoices.length > 0
+                        ? 'grid grid-cols-[1fr_minmax(10rem,14rem)_minmax(9rem,13rem)] items-center gap-2'
+                        : 'grid grid-cols-[1fr_minmax(10rem,14rem)] items-center gap-2'
+                    }
+                  >
+                    <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-ink" title={row.kind}>
+                      {row.code ? (
+                        <span className="shrink-0 rounded-sm border border-strong bg-desk-raised px-1.5 py-0.5 font-mono text-[11px] font-bold text-navy">
+                          {row.code}
+                        </span>
+                      ) : null}
+                      <span className="truncate">{ar ? row.labelAr : row.labelFr}</span>
+                    </span>
+                    <select
+                      className="desk-control h-7 w-full px-1 text-[13px]"
+                      value={currentVal}
+                      onChange={(e) => onChange(row.kind, e.target.value)}
+                    >
+                      <option value="">{t('admin.printerPrefsSystemDefault')}</option>
+                      {rowPrinters.map((p) => (
+                        <option key={p} value={p}>
+                          {p}
+                        </option>
+                      ))}
+                    </select>
+                    {paperChoices.length > 0 ? (
+                      <select
+                        className="desk-control h-7 w-full px-1 text-[13px]"
+                        value={paperMap[row.kind] ?? getPaperForKind(row.kind)}
+                        onChange={(e) => onPaperChange(row.kind, e.target.value as PrintPageKind)}
+                      >
+                        {paperChoices.map((k) => (
+                          <option key={k} value={k}>
+                            {paperFormLabel(k, ar)}
+                          </option>
+                        ))}
+                      </select>
+                    ) : null}
+                  </div>
+                );
+              })}
             </div>
           );
         })}
