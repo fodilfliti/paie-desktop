@@ -17,6 +17,7 @@ import { queryAll, runSql } from '../../db/client';
 import { filiereLabel } from '../../lib/labels';
 import { useAuth, type RefTab } from '../auth/types';
 import { scheduleAfterMutation } from '../sync';
+import { CAREER_ON_POSTE_SQL } from '../personnel/posteSuperieur';
 
 const COL_HEADER_KEYS: Record<string, string> = {
   category_no: 'references.colCategory',
@@ -463,8 +464,8 @@ export function ReferencesPage() {
         `SELECT COUNT(DISTINCT c.employee_id) AS n
          FROM employee_career c
          JOIN employees e ON e.id = c.employee_id AND e.is_deleted=0
-         WHERE c.is_deleted=0 AND c.poste_superieur_index=?`,
-        [pts],
+         WHERE c.is_deleted=0 AND ${CAREER_ON_POSTE_SQL}`,
+        [id, pts],
       );
       return Number(r[0]?.n ?? 0);
     }

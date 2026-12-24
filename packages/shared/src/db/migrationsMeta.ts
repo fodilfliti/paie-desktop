@@ -28,6 +28,7 @@ export const MIGRATIONS = [
   { version: 27, name: '027_bank_sort_order', file: '027_bank_sort_order.sql' },
   { version: 28, name: '028_seed_bank_sort_order', file: '028_seed_bank_sort_order.sql' },
   { version: 29, name: '029_fix_category_17_scale', file: '029_fix_category_17_scale.sql' },
+  { version: 30, name: '030_career_poste_id', file: '030_career_poste_id.sql' },
 ] as const;
 
 export type MigrationMeta = (typeof MIGRATIONS)[number];

@@ -27,6 +27,7 @@ import migration026 from '../../../../packages/shared/db/migrations/026_payroll_
 import migration027 from '../../../../packages/shared/db/migrations/027_bank_sort_order.sql?raw';
 import migration028 from '../../../../packages/shared/db/migrations/028_seed_bank_sort_order.sql?raw';
 import migration029 from '../../../../packages/shared/db/migrations/029_fix_category_17_scale.sql?raw';
+import migration030 from '../../../../packages/shared/db/migrations/030_career_poste_id.sql?raw';
 import { runMigrations, type MigrationFile, type SqlExecutor } from '@paie/shared';
 import initSqlJs, { type Database as SqlJsDatabase, type SqlJsStatic } from 'sql.js';
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
@@ -61,6 +62,7 @@ export const BUNDLED_MIGRATIONS: MigrationFile[] = [
   { version: 27, name: '027_bank_sort_order', sql: migration027 },
   { version: 28, name: '028_seed_bank_sort_order', sql: migration028 },
   { version: 29, name: '029_fix_category_17_scale', sql: migration029 },
+  { version: 30, name: '030_career_poste_id', sql: migration030 },
 ];
 
 export type DbBackend = 'tauri-sqlite' | 'sqljs';

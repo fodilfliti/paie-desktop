@@ -6,6 +6,7 @@ import { queryAll } from '../../db/client';
 import { toPlainFieldValue } from '../../crypto/fieldCrypto';
 import { effectiveEmpType, empTypeLabel, filiereLabel, pickArFr } from '../../lib/labels';
 import type { AttendanceDialogWorker } from './WorkerAttendanceDialog';
+import { CAREER_POSTE_NAME_SQL } from './posteSuperieur';
 
 interface FullEmployeeRow {
   id: string;
@@ -148,9 +149,7 @@ export function WorkerProfileDialog({
         ),
         queryAll<ProfileCareerRow>(
           `SELECT c.id, g.name_ar AS grade_name_ar, g.name_fr AS grade_name_fr,
-                  (SELECT ps.name_ar FROM ref_poste_superieur ps
-                   WHERE ps.points = c.poste_superieur_index AND ps.is_deleted=0
-                   ORDER BY ps.scale_code DESC, ps.name_ar LIMIT 1) AS poste_name_ar,
+                  ${CAREER_POSTE_NAME_SQL} AS poste_name_ar,
                   c.section, c.category_no, c.echelon, c.base_index, c.echelon_index,
                   c.poste_superieur_index, c.effective_from, c.effective_to
            FROM employee_career c

@@ -38,6 +38,7 @@ import {
   savePrintLocale,
 } from '../print/openDecomptePrint';
 import type { PersonnelReportKind } from './personnelReports';
+import { CAREER_ON_POSTE_SQL } from './posteSuperieur';
 
 export interface PersonnelReportOptions {
   year: number;
@@ -679,8 +680,8 @@ async function runListByRef(
       : options.psId;
     if (points == null) return fail('personnel.reportEmptyPsPoints');
     rows = await queryAll<EmpRow>(
-      `${EMP_SELECT} AND c.poste_superieur_index=? ORDER BY e.last_name_ar, e.first_name_ar`,
-      [points],
+      `${EMP_SELECT} AND ${CAREER_ON_POSTE_SQL} ORDER BY e.last_name_ar, e.first_name_ar`,
+      [options.psId, points],
     );
   }
 

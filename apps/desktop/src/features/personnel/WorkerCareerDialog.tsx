@@ -6,6 +6,7 @@ import { queryAll, runSql } from '../../db/client';
 import { pickArFr } from '../../lib/labels';
 import { scheduleAfterMutation } from '../sync';
 import type { AttendanceDialogWorker } from './WorkerAttendanceDialog';
+import { resolvePosteId } from './posteSuperieur';
 
 export type CareerDialogMode = 'upgrade' | 'edit';
 
@@ -21,6 +22,7 @@ export interface SidebarCareerSummary {
   base_index: number | null;
   echelon_index: number | null;
   poste_superieur_index: number | null;
+  poste_superieur_id: string | null;
   effective_from: string;
   effective_to: string | null;
 }
@@ -52,6 +54,7 @@ interface CareerDraft {
   base_index: number | null;
   echelon_index: number | null;
   poste_superieur_index: number | null;
+  poste_superieur_id: string | null;
   effective_from: string;
   effective_to: string;
 }
@@ -86,6 +89,7 @@ export function WorkerCareerDialog({
     base_index: null,
     echelon_index: null,
     poste_superieur_index: null,
+    poste_superieur_id: null,
     effective_from: new Date().toISOString().slice(0, 10),
     effective_to: '',
   });
@@ -124,6 +128,7 @@ export function WorkerCareerDialog({
           base_index: current.base_index,
           echelon_index: current.echelon_index,
           poste_superieur_index: current.poste_superieur_index,
+          poste_superieur_id: current.poste_superieur_id,
           effective_from: (current.effective_from || today).slice(0, 10),
           effective_to: (current.effective_to || '').slice(0, 10),
         });
@@ -139,6 +144,7 @@ export function WorkerCareerDialog({
           base_index: current?.base_index ?? scale?.base_index ?? null,
           echelon_index: current?.echelon_index ?? echelonPointsFromScale(scale, echelon),
           poste_superieur_index: current?.poste_superieur_index ?? null,
+          poste_superieur_id: current?.poste_superieur_id ?? null,
           effective_from: today,
           effective_to: '',
         });
@@ -170,11 +176,12 @@ export function WorkerCareerDialog({
   }
 
   function posteSelectValue(): string {
-    const pts = draft.poste_superieur_index;
-    if (pts == null || pts === 0) return '';
-    const candidates = postes.filter((p) => p.points === pts);
-    if (!candidates.length) return `__pts:${pts}`;
-    return candidates[0]!.id;
+    return resolvePosteId(postes, draft.poste_superieur_index, draft.poste_superieur_id);
+  }
+
+  function posteIdToSave(): string | null {
+    const val = posteSelectValue();
+    return !val || val.startsWith('__pts:') ? null : val;
   }
 
   async function save() {
@@ -197,7 +204,8 @@ export function WorkerCareerDialog({
       if (mode === 'edit' && current) {
         await runSql(
           `UPDATE employee_career SET grade_id=?, category_no=?, echelon=?, section=?, base_index=?, echelon_index=?,
-            poste_superieur_index=?, effective_from=?, effective_to=?, updated_at=?, is_synced=0 WHERE id=?`,
+            poste_superieur_index=?, poste_superieur_id=?, effective_from=?, effective_to=?, updated_at=?, is_synced=0
+           WHERE id=?`,
           [
             draft.grade_id,
             draft.category_no,
@@ -206,6 +214,7 @@ export function WorkerCareerDialog({
             draft.base_index,
             draft.echelon_index,
             draft.poste_superieur_index,
+            posteIdToSave(),
             draft.effective_from,
             draft.effective_to || null,
             now,
@@ -225,8 +234,9 @@ export function WorkerCareerDialog({
         await runSql(
           `INSERT INTO employee_career (
             id, employee_id, grade_id, category_no, echelon, section, base_index, echelon_index,
-            poste_superieur_index, effective_from, effective_to, created_at, updated_at, is_deleted, is_synced
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+            poste_superieur_index, poste_superieur_id, effective_from, effective_to, created_at, updated_at,
+            is_deleted, is_synced
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
           [
             newId,
             worker.id,
@@ -237,6 +247,7 @@ export function WorkerCareerDialog({
             draft.base_index,
             draft.echelon_index,
             draft.poste_superieur_index,
+            posteIdToSave(),
             draft.effective_from,
             draft.effective_to || null,
             now,
@@ -347,8 +358,13 @@ export function WorkerCareerDialog({
             value={posteSelectValue()}
             onChange={(e) => {
               const val = e.target.value;
-              const pts = !val ? null : (postes.find((p) => p.id === val)?.points ?? null);
-              setDraft({ ...draft, poste_superieur_index: pts });
+              if (val.startsWith('__pts:')) return;
+              const poste = val ? postes.find((p) => p.id === val) : undefined;
+              setDraft({
+                ...draft,
+                poste_superieur_index: poste?.points ?? null,
+                poste_superieur_id: poste?.id ?? null,
+              });
             }}
           >
             <option value="">—</option>

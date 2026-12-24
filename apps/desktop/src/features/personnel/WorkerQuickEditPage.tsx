@@ -34,6 +34,7 @@ import {
   type SidebarCareerSummary,
 } from './WorkerCareerDialog';
 import { WorkerProfileDialog } from './WorkerProfileDialog';
+import { CAREER_POSTE_NAME_SQL } from './posteSuperieur';
 import {
   WORKER_SECTION_TITLE_KEYS,
   WorkerSectionDialog,
@@ -112,11 +113,9 @@ export function WorkerQuickEditPage() {
       ),
       queryAll<SidebarCareerSummary>(
         `SELECT c.id, c.grade_id, g.name_ar AS grade_name_ar, g.name_fr AS grade_name_fr,
-                (SELECT ps.name_ar FROM ref_poste_superieur ps
-                 WHERE ps.points = c.poste_superieur_index AND ps.is_deleted=0
-                 ORDER BY ps.scale_code DESC, ps.name_ar LIMIT 1) AS poste_name_ar,
+                ${CAREER_POSTE_NAME_SQL} AS poste_name_ar,
                 c.category_no, c.echelon, c.section, c.base_index, c.echelon_index,
-                c.poste_superieur_index, c.effective_from, c.effective_to
+                c.poste_superieur_index, c.poste_superieur_id, c.effective_from, c.effective_to
          FROM employee_career c
          LEFT JOIN ref_grade g ON g.id = c.grade_id AND g.is_deleted=0
          WHERE c.employee_id=? AND c.is_deleted=0

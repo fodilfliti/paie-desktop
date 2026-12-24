@@ -81,6 +81,7 @@ import {
 import { openSlipWindow, openWorkerWindow } from '../windows/detailWindows';
 import { useDetailWindowRefresh } from '../windows/useDetailWindowRefresh';
 import type { PersonnelReportKind } from './personnelReports';
+import { CAREER_POSTE_NAME_SQL, resolvePosteId } from './posteSuperieur';
 import {
   PERSONNEL_LIST_REPORT_GROUPS,
   personnelReportsForListPage,
@@ -167,6 +168,7 @@ interface CareerRow {
   base_index: number | null;
   echelon_index: number | null;
   poste_superieur_index: number | null;
+  poste_superieur_id: string | null;
   effective_from: string;
   effective_to: string | null;
   _isNew?: boolean;
@@ -333,11 +335,9 @@ export function PersonnelListPage() {
     void (async () => {
       const rows = await queryAll<SidebarCareerSummary>(
         `SELECT c.id, c.grade_id, g.name_ar AS grade_name_ar, g.name_fr AS grade_name_fr,
-                (SELECT ps.name_ar FROM ref_poste_superieur ps
-                 WHERE ps.points = c.poste_superieur_index AND ps.is_deleted=0
-                 ORDER BY ps.scale_code DESC, ps.name_ar LIMIT 1) AS poste_name_ar,
+                ${CAREER_POSTE_NAME_SQL} AS poste_name_ar,
                 c.category_no, c.echelon, c.section, c.base_index, c.echelon_index,
-                c.poste_superieur_index, c.effective_from, c.effective_to
+                c.poste_superieur_index, c.poste_superieur_id, c.effective_from, c.effective_to
          FROM employee_career c
          LEFT JOIN ref_grade g ON g.id = c.grade_id AND g.is_deleted=0
          WHERE c.employee_id=? AND c.is_deleted=0
@@ -1243,7 +1243,7 @@ export function PersonnelDetailPage() {
     setCareer(
       await queryAll<CareerRow>(
         `SELECT id, grade_id, category_no, echelon, section, base_index, echelon_index, poste_superieur_index,
-                effective_from, effective_to
+                poste_superieur_id, effective_from, effective_to
          FROM employee_career WHERE employee_id=? AND is_deleted=0 ORDER BY effective_from DESC`,
         [id],
       ),
@@ -1520,6 +1520,7 @@ export function PersonnelDetailPage() {
       base_index: scale?.base_index ?? null,
       echelon_index: echelonPointsFromScale(scale, 1),
       poste_superieur_index: null,
+      poste_superieur_id: null,
       effective_from: new Date().toISOString().slice(0, 10),
       effective_to: null,
       _isNew: true,
@@ -1546,12 +1547,15 @@ export function PersonnelDetailPage() {
       return;
     }
     const now = new Date().toISOString();
+    const posteVal = posteSelectValue(row);
+    const posteId = !posteVal || posteVal.startsWith('__pts:') ? null : posteVal;
     if (row._isNew) {
       await runSql(
         `INSERT INTO employee_career (
           id, employee_id, grade_id, category_no, echelon, section, base_index, echelon_index,
-          poste_superieur_index, effective_from, effective_to, created_at, updated_at, is_deleted, is_synced
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+          poste_superieur_index, poste_superieur_id, effective_from, effective_to, created_at, updated_at,
+          is_deleted, is_synced
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
         [
           row.id,
           id,
@@ -1562,6 +1566,7 @@ export function PersonnelDetailPage() {
           row.base_index,
           row.echelon_index,
           row.poste_superieur_index,
+          posteId,
           row.effective_from,
           row.effective_to,
           now,
@@ -1572,7 +1577,8 @@ export function PersonnelDetailPage() {
     } else {
       await runSql(
         `UPDATE employee_career SET grade_id=?, category_no=?, echelon=?, section=?, base_index=?, echelon_index=?,
-          poste_superieur_index=?, effective_from=?, effective_to=?, updated_at=?, is_synced=0 WHERE id=?`,
+          poste_superieur_index=?, poste_superieur_id=?, effective_from=?, effective_to=?, updated_at=?, is_synced=0
+         WHERE id=?`,
         [
           row.grade_id,
           row.category_no,
@@ -1581,6 +1587,7 @@ export function PersonnelDetailPage() {
           row.base_index,
           row.echelon_index,
           row.poste_superieur_index,
+          posteId,
           row.effective_from,
           row.effective_to,
           now,
@@ -1608,11 +1615,12 @@ export function PersonnelDetailPage() {
 
   async function clearCareerPoste(row: CareerRow) {
     if (!canEdit) return;
-    patchCareer(row.id, { poste_superieur_index: null });
+    patchCareer(row.id, { poste_superieur_index: null, poste_superieur_id: null });
     if (row._isNew) return;
     const now = new Date().toISOString();
     await runSql(
-      `UPDATE employee_career SET poste_superieur_index=NULL, updated_at=?, is_synced=0 WHERE id=?`,
+      `UPDATE employee_career SET poste_superieur_index=NULL, poste_superieur_id=NULL, updated_at=?, is_synced=0
+       WHERE id=?`,
       [now, row.id],
     );
     scheduleAfterMutation('employee_career', row.id);
@@ -1663,29 +1671,23 @@ export function PersonnelDetailPage() {
     return cur.base_index !== baseIndex;
   }
 
-  function posteSelectValue(
-    points: number | null | undefined,
-    categoryNo: number | null | undefined,
-    baseIndex: number | null | undefined,
-  ): string {
-    if (points == null || points === 0) return '';
-    const candidates = postes.filter((p) => p.points === points);
-    if (!candidates.length) return `__pts:${points}`;
-    if (candidates.length === 1) return candidates[0]!.id;
-    const scale = preferAncienneScale(categoryNo, baseIndex) ? 'ancienne' : 'current';
-    const byScale = candidates.find((p) => p.scale_code === scale);
-    return (byScale ?? candidates[0])!.id;
+  function posteSelectValue(row: CareerRow): string {
+    const scale = preferAncienneScale(row.category_no, row.base_index) ? 'ancienne' : 'current';
+    return resolvePosteId(postes, row.poste_superieur_index, row.poste_superieur_id, scale);
   }
 
   async function onPosteChange(rowId: string, posteId: string) {
-    if (!canEdit) return;
-    const points = !posteId ? null : (postes.find((p) => p.id === posteId)?.points ?? null);
-    patchCareer(rowId, { poste_superieur_index: points });
+    if (!canEdit || posteId.startsWith('__pts:')) return;
+    const poste = posteId ? postes.find((p) => p.id === posteId) : undefined;
+    const points = poste?.points ?? null;
+    const storedId = poste?.id ?? null;
+    patchCareer(rowId, { poste_superieur_index: points, poste_superieur_id: storedId });
     if (career.find((c) => c.id === rowId)?._isNew) return;
     const now = new Date().toISOString();
     await runSql(
-      `UPDATE employee_career SET poste_superieur_index=?, updated_at=?, is_synced=0 WHERE id=?`,
-      [points, now, rowId],
+      `UPDATE employee_career SET poste_superieur_index=?, poste_superieur_id=?, updated_at=?, is_synced=0
+       WHERE id=?`,
+      [points, storedId, now, rowId],
     );
     scheduleAfterMutation('employee_career', rowId);
     flash(t('personnel.careerSaved'));
@@ -2660,11 +2662,7 @@ export function PersonnelDetailPage() {
             )}
             {career.map((c) => {
               const lang = i18n.language;
-              const posteVal = posteSelectValue(
-                c.poste_superieur_index,
-                c.category_no,
-                c.base_index,
-              );
+              const posteVal = posteSelectValue(c);
               const customPts =
                 posteVal.startsWith('__pts:') && c.poste_superieur_index != null
                   ? Number(c.poste_superieur_index)
