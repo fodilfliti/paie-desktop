@@ -379,6 +379,8 @@
     "fvChahid": "Fils/fille de chahid",
     "fvChahidHelp": "Mention administrative du dossier (enfants de chouhada). N’entre pas dans le calcul du salaire.",
     "careerSection": "Section",
+    "service": "Service",
+    "sectionPayImpact": "Éléments influant sur la paie",
     "cnas": "N° CNAS",
     "address": "Adresse",
     "gender": "Sexe",

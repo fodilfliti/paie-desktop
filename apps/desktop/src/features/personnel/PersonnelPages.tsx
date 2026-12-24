@@ -333,6 +333,9 @@ export function PersonnelListPage() {
     void (async () => {
       const rows = await queryAll<SidebarCareerSummary>(
         `SELECT c.id, c.grade_id, g.name_ar AS grade_name_ar, g.name_fr AS grade_name_fr,
+                (SELECT ps.name_ar FROM ref_poste_superieur ps
+                 WHERE ps.points = c.poste_superieur_index AND ps.is_deleted=0
+                 ORDER BY ps.scale_code DESC, ps.name_ar LIMIT 1) AS poste_name_ar,
                 c.category_no, c.echelon, c.section, c.base_index, c.echelon_index,
                 c.poste_superieur_index, c.effective_from, c.effective_to
          FROM employee_career c
@@ -788,10 +791,25 @@ export function PersonnelListPage() {
                     <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
                       <dt className="font-extrabold text-admin-500">{t('personnel.careerGrade')}</dt>
                       <dd className="font-extrabold">{pickArFr(lang, currentCareer.grade_name_ar, currentCareer.grade_name_fr)}</dd>
+                      {currentCareer.poste_superieur_index != null &&
+                        currentCareer.poste_superieur_index > 0 && (
+                          <>
+                            <dt className="font-extrabold text-admin-500">{t('personnel.careerPoste')}</dt>
+                            <dd className="font-extrabold">
+                              {currentCareer.poste_name_ar || `${currentCareer.poste_superieur_index}`}
+                            </dd>
+                          </>
+                        )}
                       <dt className="font-extrabold text-admin-500">{t('personnel.careerCategory')}</dt>
                       <dd className="font-mono font-extrabold">{currentCareer.category_no ?? '—'}</dd>
                       <dt className="font-extrabold text-admin-500">{t('personnel.careerEchelon')}</dt>
                       <dd className="font-mono font-extrabold">{currentCareer.echelon ?? '—'}</dd>
+                      {currentCareer.section ? (
+                        <>
+                          <dt className="font-extrabold text-admin-500">{t('personnel.careerSection')}</dt>
+                          <dd className="font-extrabold">{currentCareer.section}</dd>
+                        </>
+                      ) : null}
                       <dt className="font-extrabold text-admin-500">{t('personnel.careerBaseIndex')}</dt>
                       <dd className="font-mono font-extrabold">{currentCareer.base_index ?? '—'}</dd>
                       <dt className="font-extrabold text-admin-500">{t('personnel.careerEchelonIndex')}</dt>

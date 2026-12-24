@@ -5,16 +5,18 @@
  */
 import type { NavState } from '../auth/types';
 
-export type DetailKind = 'worker' | 'slip' | 'tresor';
+export type DetailKind = 'worker' | 'worker-quick' | 'slip' | 'tresor';
 
 export const DETAIL_WINDOW_LABEL: Record<DetailKind, string> = {
   worker: 'worker-detail',
+  'worker-quick': 'worker-quick',
   slip: 'payroll-slip',
   tresor: 'tresor-dossier',
 };
 
 const DETAIL_PAGE: Record<DetailKind, NavState['page']> = {
   worker: 'personnel-detail',
+  'worker-quick': 'personnel-detail',
   slip: 'payroll-slip',
   tresor: 'payroll-tresor',
 };
@@ -87,6 +89,9 @@ export function navFromDetailHash(): NavState | null {
   if (kind === 'worker') {
     const tab = p.get('tab');
     if (tab) nav.workerTab = tab as NavState['workerTab'];
+  } else if (kind === 'worker-quick') {
+    const runId = p.get('runId');
+    if (runId) nav.runId = runId;
   } else if (kind === 'slip') {
     const runId = p.get('runId');
     const payslipId = p.get('payslipId');
@@ -101,6 +106,8 @@ export function detailHash(kind: DetailKind, nav: NavState): string {
   if (nav.workerId) p.set('workerId', nav.workerId);
   if (kind === 'worker') {
     if (nav.workerTab) p.set('tab', nav.workerTab);
+  } else if (kind === 'worker-quick') {
+    if (nav.runId) p.set('runId', nav.runId);
   } else if (kind === 'slip') {
     if (nav.runId) p.set('runId', nav.runId);
     if (nav.payslipId) p.set('payslipId', nav.payslipId);
@@ -169,6 +176,20 @@ export function notifyDataChanged(table: string, entityId: string): void {
 
 let dirtyChecker: (() => boolean) | null = null;
 let dirtyMessageKey: string | null = null;
+let beforeCloseHook: (() => Promise<void>) | null = null;
+
+export function registerDetailBeforeClose(fn: (() => Promise<void>) | null): void {
+  beforeCloseHook = fn;
+}
+
+export async function runDetailBeforeClose(): Promise<void> {
+  if (!beforeCloseHook) return;
+  try {
+    await beforeCloseHook();
+  } catch (e) {
+    console.warn('[OjorDesk] beforeCloseHook failed', e);
+  }
+}
 
 /**
  * Detail pages register a check for unsaved edits / running work (close / switch

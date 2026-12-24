@@ -51,12 +51,14 @@ export function consumeSessionHandoff(): string | null {
 
 const DEFAULT_TITLE: Record<DetailKind, string> = {
   worker: 'ملف العامل',
+  'worker-quick': 'تعديل بيانات العامل',
   slip: 'تفاصيل الأجر',
   tresor: 'دوسية الخزينة',
 };
 
 const WINDOW_SIZE: Record<DetailKind, { width: number; height: number }> = {
   worker: { width: 1100, height: 850 },
+  'worker-quick': { width: 520, height: 820 },
   slip: { width: 1100, height: 850 },
   tresor: { width: 1280, height: 900 },
 };
@@ -119,6 +121,20 @@ export async function openWorkerWindow(
   const nav: NavState = { page: detailPageOf('worker'), workerId };
   if (tab) nav.workerTab = tab;
   if (await openDetailWindow('worker', nav)) return;
+  go(nav);
+}
+
+/** Sidebar-style worker quick-edit window (opened from payments list). */
+export async function openWorkerQuickWindow(
+  go: Go,
+  params: { workerId: string; runId?: string | null },
+): Promise<void> {
+  const nav: NavState = {
+    page: detailPageOf('worker-quick'),
+    workerId: params.workerId,
+    runId: params.runId ?? undefined,
+  };
+  if (await openDetailWindow('worker-quick', nav)) return;
   go(nav);
 }
 

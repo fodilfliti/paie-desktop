@@ -505,3 +505,56 @@ export async function persistPayslipCalc(
   scheduleAfterMutation('payroll_runs', runId);
   return slipId;
 }
+
+/**
+ * Recalculate existing payslips for the given employees in open (`draft`/`calculated`) months
+ * (or a single open `onlyRunId`). Used after confirming pay changes or closing quick-edit.
+ */
+export async function recalcWorkerSlipsInOpenMonths(
+  employeeIds: readonly string[],
+  onlyRunId?: string,
+): Promise<number> {
+  const ids = [...new Set(employeeIds.filter(Boolean))];
+  if (ids.length === 0) return 0;
+  const openRuns = onlyRunId
+    ? await queryAll<{ id: string; year: number; month: number }>(
+        `SELECT id, year, month FROM payroll_runs
+         WHERE id=? AND is_deleted=0 AND status IN ('draft','calculated')`,
+        [onlyRunId],
+      )
+    : await queryAll<{ id: string; year: number; month: number }>(
+        `SELECT id, year, month FROM payroll_runs
+         WHERE is_deleted=0 AND status IN ('draft','calculated')`,
+      );
+  if (openRuns.length === 0) return 0;
+  const placeholders = ids.map(() => '?').join(',');
+  let count = 0;
+  const now = new Date().toISOString();
+  for (const run of openRuns) {
+    const slips = await queryAll<{
+      id: string;
+      employee_id: string;
+      absence_days: number | null;
+      mutuelle_da: number | null;
+      oeuvre_social_da: number | null;
+      other_deduction_da: number | null;
+      monthly_ded_prior_year_da: number | null;
+    }>(
+      `SELECT id, employee_id, absence_days, mutuelle_da, oeuvre_social_da,
+              other_deduction_da, monthly_ded_prior_year_da
+       FROM payslips
+       WHERE run_id=? AND employee_id IN (${placeholders}) AND is_deleted=0`,
+      [run.id, ...ids],
+    );
+    for (const s of slips) {
+      const worker = await loadWorkerForCalc(s.employee_id);
+      if (!worker) continue;
+      const adj = slipAdjFromRow(s);
+      const rend = await loadRendementMensuel(s.employee_id, run.year, run.month);
+      const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
+      const slipId = await persistPayslipCalc(run.id, s.employee_id, calc, adj, now);
+      if (slipId) count += 1;
+    }
+  }
+  return count;
+}

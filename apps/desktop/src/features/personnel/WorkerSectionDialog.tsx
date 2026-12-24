@@ -291,9 +291,15 @@ export function WorkerSectionDialog({
         : row.spouse_unemployed
           ? 1
           : 0;
+    const childrenCount =
+      children.length > 0 ? countChildrenForAf(birthDates) : Math.max(0, Number(row.children_count ?? 0));
+    const childrenOver10 =
+      children.length > 0
+        ? countChildrenForMajoration(birthDates)
+        : Math.max(0, Number(row.children_over_10 ?? 0));
     await updateEmployee(
       ['marital_status', 'spouse_unemployed', 'children_count', 'children_over_10'],
-      [marital, spouseUnemployed, countChildrenForAf(birthDates), countChildrenForMajoration(birthDates)],
+      [marital, spouseUnemployed, childrenCount, childrenOver10],
     );
     return true;
   }
@@ -710,6 +716,37 @@ export function WorkerSectionDialog({
                     onChange={(e) => patch({ spouse_unemployed: e.target.checked ? 1 : 0 })}
                   />
                 )}
+                {(() => {
+                  const childDeps = deps.filter((d) => d.relation_type === 'child');
+                  const hasChildDeps = childDeps.length > 0;
+                  const birthDates = childDeps.map((d) => d.birth_date || null);
+                  const afVal = hasChildDeps ? countChildrenForAf(birthDates) : (row.children_count ?? 0);
+                  const over10Val = hasChildDeps
+                    ? countChildrenForMajoration(birthDates)
+                    : (row.children_over_10 ?? 0);
+                  return (
+                    <>
+                      <TextField
+                        label={t('personnel.childrenCount')}
+                        type="number"
+                        min={0}
+                        readOnly={hasChildDeps}
+                        disabled={!canEdit || hasChildDeps}
+                        value={afVal}
+                        onChange={(e) => patch({ children_count: Math.max(0, Number(e.target.value) || 0) })}
+                      />
+                      <TextField
+                        label={t('personnel.childrenOver10')}
+                        type="number"
+                        min={0}
+                        readOnly={hasChildDeps}
+                        disabled={!canEdit || hasChildDeps}
+                        value={over10Val}
+                        onChange={(e) => patch({ children_over_10: Math.max(0, Number(e.target.value) || 0) })}
+                      />
+                    </>
+                  );
+                })()}
               </div>
               <p className="rounded-sm border border-desk bg-admin-50 px-2 py-1.5 text-[13px] text-admin-600">
                 {t('personnel.familyPayHelp')}

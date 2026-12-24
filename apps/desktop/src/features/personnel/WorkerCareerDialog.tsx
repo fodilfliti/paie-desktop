@@ -14,6 +14,7 @@ export interface SidebarCareerSummary {
   grade_id: string | null;
   grade_name_ar: string | null;
   grade_name_fr: string | null;
+  poste_name_ar: string | null;
   category_no: number | null;
   echelon: number | null;
   section: string | null;
@@ -326,20 +327,18 @@ export function WorkerCareerDialog({
           <TextField
             label={t('personnel.careerBaseIndex')}
             type="number"
-            disabled={!canEdit}
+            min={0}
+            readOnly
+            disabled
             value={String(draft.base_index ?? '')}
-            onChange={(e) =>
-              setDraft({ ...draft, base_index: e.target.value ? Number(e.target.value) : null })
-            }
           />
           <TextField
             label={t('personnel.careerEchelonIndex')}
             type="number"
-            disabled={!canEdit}
+            min={0}
+            readOnly
+            disabled
             value={String(draft.echelon_index ?? '')}
-            onChange={(e) =>
-              setDraft({ ...draft, echelon_index: e.target.value ? Number(e.target.value) : null })
-            }
           />
           <Select
             label={t('personnel.careerPoste')}

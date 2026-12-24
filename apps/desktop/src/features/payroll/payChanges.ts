@@ -15,6 +15,7 @@ import {
 import { toPlainFieldValue } from '../../crypto/fieldCrypto';
 import { queryAll, runSql } from '../../db/client';
 import { scheduleAfterMutation } from '../sync';
+import { recalcWorkerSlipsInOpenMonths } from './payrollCalc';
 
 export interface PendingPayDiff extends PayFieldDiff {
   /** Resolved display text for grade / payment / secret fields (null → format raw value). */
@@ -162,6 +163,7 @@ export async function confirmPayChanges(
 ): Promise<number> {
   if (employeeIds.length === 0) return 0;
   const fresh = await loadRawPending(employeeIds);
+  const confirmedIds: string[] = [];
   let n = 0;
   for (const p of fresh) {
     const now = new Date().toISOString();
@@ -191,7 +193,11 @@ export async function confirmPayChanges(
     );
     scheduleAfterMutation('employee_payroll_snapshot', p.employeeId);
     scheduleAfterMutation('payroll_change_log', logId);
+    confirmedIds.push(p.employeeId);
     n += 1;
+  }
+  if (confirmedIds.length > 0) {
+    await recalcWorkerSlipsInOpenMonths(confirmedIds);
   }
   return n;
 }

@@ -5,6 +5,7 @@ import { LockOverlay } from '../auth/LoginPage';
 import { useAuth, type NavState } from '../auth/types';
 import { Button, FlashProvider, Icons, PageErrorBoundary } from '../../components/ui';
 import { PersonnelDetailPage } from '../personnel/PersonnelPages';
+import { WorkerQuickEditPage } from '../personnel/WorkerQuickEditPage';
 import { PayslipDetailPage } from '../payroll/PayrollPages';
 import { PayrollReportProvider } from '../payroll/PayrollReportProvider';
 import { TresorDossierPage } from '../payroll/TresorDossierPage';
@@ -19,6 +20,7 @@ import {
   emitToWindow,
   isTauriRuntime,
   listenHere,
+  runDetailBeforeClose,
   type DetailClosedPayload,
 } from './detailEvents';
 
@@ -56,6 +58,7 @@ function DetailRouter() {
           e.preventDefault();
           return;
         }
+        await runDetailBeforeClose();
         await emitToWindow<DetailClosedPayload>(MAIN_WINDOW_LABEL, EV_DETAIL_CLOSED, { kind });
       });
       if (cancelled) unlisten();
@@ -83,6 +86,8 @@ function DetailRouter() {
   const page =
     kind === 'worker' ? (
       <PersonnelDetailPage key={nav.workerId ?? ''} />
+    ) : kind === 'worker-quick' ? (
+      <WorkerQuickEditPage key={nav.workerId ?? ''} />
     ) : kind === 'slip' ? (
       <PayslipDetailPage key={nav.workerId ?? nav.payslipId ?? ''} />
     ) : (

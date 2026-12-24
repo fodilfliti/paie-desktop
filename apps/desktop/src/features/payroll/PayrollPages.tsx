@@ -74,7 +74,7 @@ import {
   isDetailWindow,
   setDetailWindowTitle,
 } from '../windows/detailEvents';
-import { openSlipWindow } from '../windows/detailWindows';
+import { openSlipWindow, openWorkerQuickWindow } from '../windows/detailWindows';
 import { useDetailWindowRefresh } from '../windows/useDetailWindowRefresh';
 
 interface AddCandidate {
@@ -1059,7 +1059,7 @@ export function PayrollPage() {
                 {
                   id: 'print-grp-cnas',
                   labelKey: 'payroll.printGroupCnas',
-                  icon: Icons.cnas,
+                  icon: Icons.declarations,
                   kinds: ['print-cnas', 'print-cnas-detail', 'print-cos'],
                 },
                 {
@@ -1376,6 +1376,22 @@ export function PayrollPage() {
                 },
               ]
             : []),
+          {
+            key: 'quickEdit',
+            header: t('personnel.editFile'),
+            width: '104px',
+            stopRowClick: true,
+            cell: (s) => (
+              <Button
+                icon={Icons.edit}
+                variant="secondary"
+                className="!px-2 whitespace-nowrap"
+                onClick={() => void openWorkerQuickWindow(go, { workerId: s.employee_id, runId })}
+              >
+                {t('common.edit')}
+              </Button>
+            ),
+          },
           ...(focusWorkerId
             ? [
                 {
@@ -2011,6 +2027,29 @@ export function PayslipDetailPage() {
   const deductions = mainLines.filter((l) => l.line_kind === 'deduction');
   const infos = mainLines.filter((l) => l.line_kind === 'info');
   const nets = mainLines.filter((l) => l.line_kind === 'net');
+
+  // Comptable quick summary by budget chapter (11 / 12 / 13 / 15).
+  const chapterSums = (() => {
+    let ch11 = 0;
+    let ch12 = 0;
+    let ch13 = 0;
+    let ch15 = 0;
+    for (const l of earnings) {
+      const c = (l.code ?? '').trim().toUpperCase();
+      const v = parseDa(l.amount_enc);
+      if (c === 'BASE' || c === 'IEP') ch11 += v;
+      else if (c === 'POSTE' || c === 'ICR') ch13 += v;
+      else if (c === 'AF' || c === 'MAJ' || c === 'SU' || c === 'FAM') ch15 += v;
+      else ch12 += v;
+    }
+    const r2 = (n: number) => Math.round(n * 100) / 100;
+    return [
+      { code: '11', label: i18n.language === 'fr' ? 'Traitements' : 'الرواتب', value: r2(ch11) },
+      { code: '12', label: i18n.language === 'fr' ? 'Primes & ind.' : 'العلاوات', value: r2(ch12) },
+      { code: '13', label: i18n.language === 'fr' ? 'Majorations (Poste)' : 'الزيادات', value: r2(ch13) },
+      { code: '15', label: i18n.language === 'fr' ? 'Alloc. fam. / SU' : 'المنح العائلية / أ.و', value: r2(ch15) },
+    ];
+  })();
   const priNotes = legacyLines.filter((l) => isPriNoteLine(l.code));
   const priAmounts = legacyLines.filter((l) => isPriAmountLine(l.code));
   const priCompanions = legacyLines.filter(
@@ -2272,6 +2311,26 @@ export function PayslipDetailPage() {
                 <LineTable title={t('payroll.sectionNet')} rows={nets} />
               </div>
             </div>
+
+            {earnings.length > 0 && (
+              <section className="overflow-hidden rounded-sm border border-strong bg-desk-raised">
+                <div className="grid grid-cols-2 divide-x divide-desk sm:grid-cols-4 rtl:divide-x-reverse">
+                  {chapterSums.map((ch) => (
+                    <div key={ch.code} className="flex items-center justify-between gap-2 px-3 py-1.5 text-xs">
+                      <span className="flex items-center gap-1.5">
+                        <span className="rounded-sm bg-grid-header px-1.5 py-0.5 font-mono font-bold text-grid-header">
+                          {ch.code}
+                        </span>
+                        <span className="text-ink-secondary">{ch.label}</span>
+                      </span>
+                      <span className="font-mono font-bold tabular-nums text-navy">
+                        {ch.value.toFixed(2)}
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </section>
+            )}
 
             {legacyLines.length > 0 && (
               <section className="space-y-2 rounded-sm border border-desk bg-desk-chrome p-2">
