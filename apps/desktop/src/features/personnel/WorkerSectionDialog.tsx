@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import {
   countChildrenForAf,
   countChildrenForMajoration,
+  isMaleDependentGender,
   isMarriedForAllowances,
   normalizeMaritalStatus,
 } from '@paie/shared';
@@ -94,6 +95,7 @@ interface DepDraft {
   in_school: number;
   relation_type: 'spouse' | 'child';
   is_unemployed: number;
+  is_excluded_af: number;
   isNew: boolean;
   dirty: boolean;
 }
@@ -169,8 +171,9 @@ export function WorkerSectionDialog({
           in_school: number | null;
           relation_type: string | null;
           is_unemployed: number | null;
+          is_excluded_af: number | null;
         }>(
-          `SELECT id, full_name, birth_date, gender, in_school, relation_type, is_unemployed
+          `SELECT id, full_name, birth_date, gender, in_school, relation_type, is_unemployed, is_excluded_af
            FROM employee_dependents WHERE employee_id=? AND is_deleted=0
            ORDER BY CASE relation_type WHEN 'spouse' THEN 0 ELSE 1 END, birth_date, full_name`,
           [worker.id],
@@ -185,6 +188,7 @@ export function WorkerSectionDialog({
               in_school: d.in_school ?? 0,
               relation_type: d.relation_type === 'spouse' ? 'spouse' : 'child',
               is_unemployed: d.is_unemployed ?? 0,
+              is_excluded_af: d.is_excluded_af ?? 0,
               isNew: false,
               dirty: false,
             })),
@@ -216,6 +220,7 @@ export function WorkerSectionDialog({
         in_school: 0,
         relation_type: kind,
         is_unemployed: 0,
+        is_excluded_af: 0,
         isNew: true,
         dirty: true,
       },
@@ -262,26 +267,26 @@ export function WorkerSectionDialog({
         d.relation_type === 'child' ? d.in_school : 0,
         d.relation_type,
         d.relation_type === 'spouse' ? d.is_unemployed : 0,
+        d.relation_type === 'child' && !isMaleDependentGender(d.gender) ? d.is_excluded_af : 0,
       ];
       if (d.isNew) {
         await runSql(
           `INSERT INTO employee_dependents (
-            id, employee_id, full_name, birth_date, gender, in_school, relation_type, is_unemployed,
+            id, employee_id, full_name, birth_date, gender, in_school, relation_type, is_unemployed, is_excluded_af,
             created_at, updated_at, is_deleted, is_synced
-          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
           [d.id, row.id, ...values, now, now],
         );
       } else {
         await runSql(
           `UPDATE employee_dependents SET full_name=?, birth_date=?, gender=?, in_school=?,
-            relation_type=?, is_unemployed=?, updated_at=? WHERE id=?`,
+            relation_type=?, is_unemployed=?, is_excluded_af=?, updated_at=? WHERE id=?`,
           [...values, now, d.id],
         );
       }
     }
     const children = deps.filter((d) => d.relation_type === 'child');
     const spouses = deps.filter((d) => d.relation_type === 'spouse');
-    const birthDates = children.map((d) => d.birth_date || null);
     const spouseUnemployed = !married
       ? 0
       : spouses.length > 0
@@ -292,11 +297,11 @@ export function WorkerSectionDialog({
           ? 1
           : 0;
     const childrenCount =
-      children.length > 0 ? countChildrenForAf(birthDates) : Math.max(0, Number(row.children_count ?? 0));
-    const childrenOver10 = Math.min(
-      childrenCount,
-      Math.max(0, Math.round(Number(row.children_over_10 ?? 0))),
-    );
+      children.length > 0 ? countChildrenForAf(children) : Math.max(0, Number(row.children_count ?? 0));
+    const childrenOver10 =
+      children.length > 0
+        ? countChildrenForMajoration(children)
+        : Math.min(childrenCount, Math.max(0, Math.round(Number(row.children_over_10 ?? 0))));
     await updateEmployee(
       ['marital_status', 'spouse_unemployed', 'children_count', 'children_over_10'],
       [marital, spouseUnemployed, childrenCount, childrenOver10],
@@ -719,9 +724,10 @@ export function WorkerSectionDialog({
                 {(() => {
                   const childDeps = deps.filter((d) => d.relation_type === 'child');
                   const hasChildDeps = childDeps.length > 0;
-                  const birthDates = childDeps.map((d) => d.birth_date || null);
-                  const afVal = hasChildDeps ? countChildrenForAf(birthDates) : (row.children_count ?? 0);
-                  const over10Val = Math.min(afVal, Math.max(0, Number(row.children_over_10 ?? 0)));
+                  const afVal = hasChildDeps ? countChildrenForAf(childDeps) : (row.children_count ?? 0);
+                  const over10Val = hasChildDeps
+                    ? countChildrenForMajoration(childDeps)
+                    : Math.min(afVal, Math.max(0, Number(row.children_over_10 ?? 0)));
                   return (
                     <>
                       <TextField
@@ -744,7 +750,8 @@ export function WorkerSectionDialog({
                         type="number"
                         min={0}
                         max={afVal}
-                        disabled={!canEdit}
+                        readOnly={hasChildDeps}
+                        disabled={!canEdit || hasChildDeps}
                         value={over10Val}
                         onChange={(e) =>
                           patch({
@@ -879,6 +886,16 @@ function DepRowEditor({
         </Button>
       ) : (
         <span />
+      )}
+      {dep.relation_type === 'child' && !isMaleDependentGender(dep.gender) && (
+        <div className="sm:col-span-full">
+          <Checkbox
+            label={t('personnel.depExcludeAf')}
+            disabled={!canEdit}
+            checked={!!dep.is_excluded_af}
+            onChange={(e) => onPatch({ is_excluded_af: e.target.checked ? 1 : 0 })}
+          />
+        </div>
       )}
     </div>
   );

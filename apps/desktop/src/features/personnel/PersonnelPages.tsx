@@ -60,6 +60,7 @@ import {
   countChildrenForMajoration,
   echelonPointsFromScale,
   isContractEchelon,
+  isMaleDependentGender,
   isMarriedForAllowances,
   isWorkforceActive,
   normalizeCareerState,
@@ -218,6 +219,7 @@ interface DepRow {
   in_school: number | null;
   relation_type: string | null;
   is_unemployed: number | null;
+  is_excluded_af?: number | null;
   _isNew?: boolean;
 }
 
@@ -1286,7 +1288,7 @@ export function PersonnelDetailPage() {
     );
     setDeps(
       await queryAll<DepRow>(
-        `SELECT id, full_name, birth_date, gender, in_school, relation_type, is_unemployed
+        `SELECT id, full_name, birth_date, gender, in_school, relation_type, is_unemployed, is_excluded_af
          FROM employee_dependents WHERE employee_id=? AND is_deleted=0
          ORDER BY CASE relation_type WHEN 'spouse' THEN 0 ELSE 1 END, full_name`,
         [id],
@@ -1738,12 +1740,8 @@ export function PersonnelDetailPage() {
     const list = all.filter((d) => !d._isNew);
     const children = list.filter((d) => (d.relation_type ?? 'child') === 'child');
     const spouses = list.filter((d) => d.relation_type === 'spouse');
-    const birthDates = children.map((d) => d.birth_date);
-    const afCount = countChildrenForAf(birthDates);
-    const over10 = Math.min(
-      afCount,
-      Math.max(0, worker.children_over_10 ?? countChildrenForMajoration(birthDates)),
-    );
+    const afCount = countChildrenForAf(children);
+    const over10 = countChildrenForMajoration(children);
     const married = isMarriedForAllowances(worker.marital_status);
     // Prefer spouse rows when present; otherwise keep the worker-level flag (Paradox FEMME_FOYER).
     const spouseUnemployed = !married
@@ -1790,6 +1788,7 @@ export function PersonnelDetailPage() {
       in_school: 0,
       relation_type: kind,
       is_unemployed: 0,
+      is_excluded_af: 0,
       _isNew: true,
     };
     setDeps((prev) => (kind === 'spouse' ? [draft, ...prev] : [...prev, draft]));
@@ -1806,12 +1805,16 @@ export function PersonnelDetailPage() {
       return;
     }
     const now = new Date().toISOString();
+    const excludedAf =
+      (row.relation_type ?? 'child') === 'child' && !isMaleDependentGender(row.gender)
+        ? (row.is_excluded_af ?? 0)
+        : 0;
     if (row._isNew) {
       await runSql(
         `INSERT INTO employee_dependents (
-          id, employee_id, full_name, birth_date, gender, in_school, relation_type, is_unemployed,
+          id, employee_id, full_name, birth_date, gender, in_school, relation_type, is_unemployed, is_excluded_af,
           created_at, updated_at, is_deleted, is_synced
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
         [
           row.id,
           id,
@@ -1821,6 +1824,7 @@ export function PersonnelDetailPage() {
           row.in_school ?? 0,
           row.relation_type ?? 'child',
           row.is_unemployed ?? 0,
+          excludedAf,
           now,
           now,
         ],
@@ -1828,7 +1832,7 @@ export function PersonnelDetailPage() {
     } else {
       await runSql(
         `UPDATE employee_dependents SET full_name=?, birth_date=?, gender=?, in_school=?,
-          relation_type=?, is_unemployed=?, updated_at=?
+          relation_type=?, is_unemployed=?, is_excluded_af=?, updated_at=?
          WHERE id=?`,
         [
           row.full_name,
@@ -1837,6 +1841,7 @@ export function PersonnelDetailPage() {
           row.in_school ?? 0,
           row.relation_type ?? 'child',
           row.is_unemployed ?? 0,
+          excludedAf,
           now,
           row.id,
         ],
@@ -1858,7 +1863,7 @@ export function PersonnelDetailPage() {
     flash(t('personnel.depDeleted'));
     await reloadExtras();
     const remaining = await queryAll<DepRow>(
-      `SELECT id, full_name, birth_date, gender, in_school, relation_type, is_unemployed
+      `SELECT id, full_name, birth_date, gender, in_school, relation_type, is_unemployed, is_excluded_af
        FROM employee_dependents WHERE employee_id=? AND is_deleted=0`,
       [id],
     );
@@ -3059,6 +3064,24 @@ export function PersonnelDetailPage() {
                       <Button icon={Icons.delete} variant="danger" onClick={() => (d._isNew ? discardDep(d.id) : setConfirmDep(d.id))}>
                         {t('common.delete')}
                       </Button>
+                    </div>
+                  )}
+                  {!isMaleDependentGender(d.gender) && (
+                    <div className="sm:col-span-full">
+                      <Checkbox
+                        label={t('personnel.depExcludeAf')}
+                        disabled={!canEdit}
+                        checked={!!d.is_excluded_af}
+                        onChange={(e) =>
+                          setDeps((prev) =>
+                            prev.map((x) =>
+                              x.id === d.id
+                                ? { ...x, is_excluded_af: e.target.checked ? 1 : 0 }
+                                : x,
+                            ),
+                          )
+                        }
+                      />
                     </div>
                   )}
                 </div>

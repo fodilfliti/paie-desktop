@@ -154,29 +154,50 @@ export function ageInYears(birthDate: string, asOf: Date = new Date()): number |
   return age;
 }
 
+export type ChildDependentLike =
+  | string
+  | null
+  | undefined
+  | {
+      birth_date?: string | null;
+      gender?: string | null;
+      is_excluded_af?: number | boolean | null;
+    };
+
+export function isMaleDependentGender(gender: string | null | undefined): boolean {
+  const g = (gender ?? '').trim().toLowerCase();
+  return g === 'm' || g === 'h' || g === 'male' || g === 'homme' || g === 'ذكر';
+}
+
+function childAgeIfEligible(item: ChildDependentLike, asOf: Date): number | null {
+  if (!item) return null;
+  if (typeof item === 'string') {
+    const age = ageInYears(item, asOf);
+    return age !== null && age >= 0 && age < AF_MAX_AGE_YEARS ? age : null;
+  }
+  if (item.is_excluded_af) return null;
+  if (!item.birth_date) return null;
+  const age = ageInYears(item.birth_date, asOf);
+  if (age === null || age < 0) return null;
+  // Boys stop at 21; girls and unset-gender children stay eligible unless excluded by checkbox.
+  if (isMaleDependentGender(item.gender) && age >= AF_MAX_AGE_YEARS) return null;
+  return age;
+}
+
 export function countChildrenForAf(
-  birthDates: Array<string | null | undefined>,
+  items: ChildDependentLike[],
   asOf: Date = new Date(),
 ): number {
-  return birthDates.filter((d) => {
-    if (!d) return false;
-    const age = ageInYears(d, asOf);
-    return age !== null && age >= 0 && age < AF_MAX_AGE_YEARS;
-  }).length;
+  return items.filter((item) => childAgeIfEligible(item, asOf) !== null).length;
 }
 
 export function countChildrenForMajoration(
-  birthDates: Array<string | null | undefined>,
+  items: ChildDependentLike[],
   asOf: Date = new Date(),
 ): number {
-  return birthDates.filter((d) => {
-    if (!d) return false;
-    const age = ageInYears(d, asOf);
-    return (
-      age !== null &&
-      age >= MAJORATION_MIN_AGE_YEARS &&
-      age < AF_MAX_AGE_YEARS
-    );
+  return items.filter((item) => {
+    const age = childAgeIfEligible(item, asOf);
+    return age !== null && age >= MAJORATION_MIN_AGE_YEARS;
   }).length;
 }
 

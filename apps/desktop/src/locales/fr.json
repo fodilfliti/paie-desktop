@@ -351,6 +351,7 @@
     "depBirth": "Date de naissance",
     "depGender": "Sexe",
     "depInSchool": "Scolarisé (bourses scolaires plus tard)",
+    "depExcludeAf": "Exclure des allocations familiales (non à charge)",
     "deleteDep": "Supprimer l'ayant droit",
     "deleteDepConfirm": "Confirmer la suppression de cet ayant droit ?",
     "matricule": "Matricule",
