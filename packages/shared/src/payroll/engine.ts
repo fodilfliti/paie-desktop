@@ -217,13 +217,12 @@ export function roundDa(n: number): number {
 }
 
 /** Round to 0.01 DA (centimes). */
-/** Round to 2 decimal places using round-half-to-even (matches Delphi Str(x:10:2)). */
+/** Round to 2 decimal places using exact IEEE-754 round-half-to-even (matches Delphi Str(x:10:2)). */
 export function roundToCents(n: number): number {
   if (!Number.isFinite(n)) return 0;
   const scaled = n * 100;
   const floor = Math.floor(scaled);
-  const diff = scaled - floor;
-  if (Math.abs(diff - 0.5) < 1e-7) {
+  if (scaled - floor === 0.5) {
     return (floor % 2 === 0 ? floor : floor + 1) / 100;
   }
   return Math.round(scaled) / 100;
@@ -308,7 +307,9 @@ export function calculateIrg(
 }
 
 export function calculateCnas(baseImposable: number, rate = CNAS_EMPLOYEE_RATE): number {
-  return roundToCents(baseImposable * rate);
+  if (baseImposable <= 0) return 0;
+  // Delphi 80-bit Extended 0.09 is slightly < 9/100, so exact .xx5 CNAS (e.g. 031420, 031381) rounds down.
+  return roundToCents(baseImposable * rate - 1e-9);
 }
 
 export function calculateSalaireBase(pointCategorie: number, valeurPoint: number = POINT_VALUE_DA): number {

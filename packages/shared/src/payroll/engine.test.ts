@@ -346,7 +346,7 @@ describe('IRG / poste / absence / contractuel', () => {
       gradeLabel: 'سائق السيارات من المستوي الأول',
     });
     assert.equal(cat2.iep, 6599.25);
-    assert.equal(cat2.baseImposable, 41763.23);
+    assert.equal(cat2.baseImposable, 41763.24);
 
     // 031420: cat 10, échelon 0, technique -> SS 53054.50 * 0.09 = 4774.905 -> 4774.90 -> net 42946.60
     const w031420 = calculatePayslipReference({
@@ -359,6 +359,19 @@ describe('IRG / poste / absence / contractuel', () => {
     assert.equal(w031420.baseImposable, 53054.5);
     assert.equal(w031420.ss, 4774.9);
     assert.equal(w031420.net, 42946.6);
+
+    // 031381: cat 8, échelon 2, technique, poste 145 pts -> SS 59055.50 * 0.09 = 5314.99 -> net 46930.51
+    const w031381 = calculatePayslipReference({
+      ...baseInput,
+      filiere: 'technique',
+      categoryNo: 8,
+      pointCategorie: 579,
+      pointEchelon: 58,
+      primePoste: 6525,
+    });
+    assert.equal(w031381.baseImposable, 59055.5);
+    assert.equal(w031381.ss, 5314.99);
+    assert.equal(w031381.net, 46930.51);
   });
 });
 
