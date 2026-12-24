@@ -64,7 +64,7 @@ export function buildTresorCnas14100Document(opts: {
     mandatNo,
     mandatDate: opts.mandatDate || printDate,
     printDate,
-    paymentMode: 'Mandat',
+    paymentMode: 'الخزينة العمومية',
     beneficiaryCount: 1,
     workerKind_ar: 'مرسمين و متعاقدين',
     workerKind_fr: 'Titulaires et contractuels',

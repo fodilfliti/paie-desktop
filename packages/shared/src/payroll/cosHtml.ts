@@ -55,7 +55,8 @@ function sanadHeader(
   const fr = locale === 'fr';
   const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
   const subject = (fr ? doc.subject_fr : doc.subject_ar) ?? '';
-  const mode = paymentModeLabel(doc.channel, fr ? 'fr' : 'ar');
+  // COS / social deductions settle through the Trésor only, regardless of salary channel.
+  const mode = paymentModeLabel('TRESOR', fr ? 'fr' : 'ar');
   const L = cosLabels(locale);
   return buildSanadFormHeaderHtml({
     title,

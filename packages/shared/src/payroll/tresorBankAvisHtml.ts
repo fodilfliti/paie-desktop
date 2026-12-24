@@ -5,7 +5,6 @@
 import type { TresorBankAvisDocument } from './tresorBankAvis';
 import { tresorBankAvisLabels } from './tresorBankAvis';
 import type { DocumentLocale } from './decompteHtml';
-import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 import { pageGeometryCss } from '../print/pageGeometry';
 import { buildTresorFormHeaderHtml, TRESOR_FORM_HEADER_CSS } from './tresorFormHeaderHtml';
 
@@ -33,7 +32,6 @@ function avisHtml(doc: TresorBankAvisDocument, locale: DocumentLocale): string {
   const mode = bank && !rawMode.includes(bank) ? `${rawMode} - ${bank}` : rawMode;
   const subProgram = fr ? doc.subProgram_fr : doc.subProgram_ar;
   const reference = fr ? doc.reference_fr : doc.reference_ar;
-  const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
 
   const header = buildTresorFormHeaderHtml({
     title: L.title,
@@ -76,10 +74,7 @@ function avisHtml(doc: TresorBankAvisDocument, locale: DocumentLocale): string {
         <td class="ref">${esc(reference)}</td>
       </tr>
     </tbody>
-  </table>
-  <footer class="foot">
-    ${amountWordsLineHtml(L.amountWordsPrefix, words, fr ? 'fr' : 'ar', esc)}
-  </footer>`;
+  </table>`;
 }
 
 const CSS = `
@@ -167,10 +162,6 @@ td.num {
   font-size: 10.5pt;
   font-weight: 700;
 }
-.foot { margin-top: 2.5mm; font-weight: 700; font-size: 9.5pt; }
-${AMOUNT_WORDS_CSS}
-/* Arabic amount in words: -4px vs the shared +4px (back to the line size). */
-.slip .words[dir="rtl"] > * { font-size: 1em; }
 `;
 
 export function buildTresorBankAvisHtml(

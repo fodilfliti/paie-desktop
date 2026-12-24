@@ -7,6 +7,7 @@ import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 import { pageGeometryCss } from '../print/pageGeometry';
 import { CNAS_SS_EMPLOYER_RATE } from './cnasFr3';
+import { paymentModeLabel } from './tresorSlices';
 import {
   buildSanadAccountMetaTableHtml,
   buildSanadFormHeaderHtml,
@@ -149,8 +150,8 @@ export function buildTresorCnas25SanadHtml(
     ordonnateurCode: doc.ordonnateurCode,
     employeesLabel: '',
     subject,
-    paymentMode: fr ? 'Tous modes' : 'كل طرق الدفع',
-    bankLabel: fr ? 'Tous modes' : 'كل طرق الدفع',
+    paymentMode: paymentModeLabel('TRESOR', fr ? 'fr' : 'ar'),
+    bankLabel: paymentModeLabel('TRESOR', fr ? 'fr' : 'ar'),
     accountNo: doc.accountNo,
     mandatNo: doc.mandatNo,
     mandatDate: doc.mandatDate,

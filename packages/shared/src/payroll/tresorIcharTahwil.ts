@@ -10,7 +10,7 @@ import {
   formatSubProgramCell,
   type TresorMeta,
 } from '../config/tresorSettings';
-import { padTresorMandatNo } from './tresorSlices';
+import { padTresorMandatNo, paymentModeLabel } from './tresorSlices';
 import {
   tresorFormPackFromMeta,
   type TresorFormPackMeta,
@@ -121,13 +121,16 @@ export function buildTresorIcharDocument(opts: {
   const printDate =
     opts.printDate ??
     new Date().toISOString().slice(0, 10).replace(/-/g, '/');
+  // COS transfer notice settles through the Trésor only, regardless of salary channel.
+  const tresorModeAr = paymentModeLabel('TRESOR', 'ar');
+  const tresorModeFr = paymentModeLabel('TRESOR', 'fr');
   const pack = tresorFormPackFromMeta(opts.meta, {
     mandatNo: opts.mandatNo,
     mandatDate: opts.mandatDate,
     subject_ar: TRESOR_ICHAR_AR.subjectCos,
     subject_fr: TRESOR_ICHAR_FR.subjectCos,
-    paymentMode_ar: opts.paymentMode_ar,
-    paymentMode_fr: opts.paymentMode_fr,
+    paymentMode_ar: tresorModeAr,
+    paymentMode_fr: tresorModeFr,
   });
 
   return {
@@ -141,10 +144,10 @@ export function buildTresorIcharDocument(opts: {
     employeesLabel_fr: opts.employeesLabel_fr,
     subject_ar: TRESOR_ICHAR_AR.subjectCos,
     subject_fr: TRESOR_ICHAR_FR.subjectCos,
-    paymentMode_ar: opts.paymentMode_ar,
-    paymentMode_fr: opts.paymentMode_fr,
-    bankLabel_ar: opts.bankLabel_ar,
-    bankLabel_fr: opts.bankLabel_fr,
+    paymentMode_ar: tresorModeAr,
+    paymentMode_fr: tresorModeFr,
+    bankLabel_ar: tresorModeAr,
+    bankLabel_fr: tresorModeFr,
     beneficiary_ar: opts.meta.cos_committee_ar,
     beneficiary_fr: opts.meta.cos_committee_fr,
     creditorAccount: (opts.meta.cos_account ?? '').trim(),
