@@ -275,7 +275,6 @@ export function buildTresorHawalaTableHtml(
     <table>
       <tr><td class="k">${esc(t.ordonnateur)}</td><td class="code">${esc(doc.ordonnateurCode)}</td></tr>
       <tr><td class="k">${esc(t.year)}</td><td class="code">${esc(String(doc.year))}</td></tr>
-      <tr><td class="k">${esc(t.tableNo)}</td><td class="code">${esc(doc.tableNo)}</td></tr>
       <tr><td class="k">${esc(t.tableDate)}</td><td class="code">${esc(doc.tableDate)}</td></tr>
       <tr><td class="k">${esc(t.accountant)}</td><td>${esc(accountant)}</td></tr>
     </table>
