@@ -1168,9 +1168,101 @@ export function TresorDossierPage() {
       <ConfirmDialog
         open={confirmAutoPrint}
         title={t('tresor.autoPrintConfirmTitle')}
-        message={
-          <span className="whitespace-pre-line">{autoPrintSummary}</span>
-        }
+        message={(() => {
+          const fr = uiLocale === 'fr';
+          const chosenSlices = slices.filter((s) => selected[s.id]);
+          const scopedReports = applyPrintScope(reports, printScope);
+          const chosenReports = REPORT_KEYS.filter((r) => scopedReports[r.key]);
+          const g7List: string[] = [];
+          if (includeCnas14100 && matchesPrintScope('tresorCnas14100', printScope)) {
+            g7List.push(t('tresor.cnas14100'));
+          }
+          if (includeCnas25Sanad && matchesPrintScope('tresorCnas25Sanad', printScope)) {
+            g7List.push(t('tresor.cnas25Sanad'));
+          }
+          if (includeCnas25Bayan && matchesPrintScope('tresorCnas25Bayan', printScope)) {
+            g7List.push(t('tresor.cnas25Bayan'));
+          }
+          if (includeHawalaTable && matchesPrintScope('tresorHawalaTable', printScope)) {
+            g7List.push(t('tresor.hawalaTable'));
+          }
+          return (
+            <div className="space-y-3 text-[14px] leading-relaxed text-ink">
+              <div className="rounded-sm border border-strong bg-desk-chrome p-2.5">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="font-semibold text-navy">
+                    {autoPrintByPaper ? t('tresor.autoPrinterA4') : t('tresor.devPrinter')}:
+                  </span>
+                  <span className="font-bold text-ink">{printer.trim()}</span>
+                </div>
+                {autoPrintByPaper ? (
+                  <div className="mt-1 flex flex-wrap items-baseline justify-between gap-2 border-t border-desk pt-1">
+                    <span className="font-semibold text-navy">{t('tresor.autoPrinterSpecial')}:</span>
+                    <span className="font-bold text-ink">{specialPrinter.trim()}</span>
+                  </div>
+                ) : null}
+              </div>
+
+              {chosenSlices.length > 0 ? (
+                <div>
+                  <div className="mb-1 font-bold text-navy">
+                    {fr ? `Groupes (${chosenSlices.length})` : `المجموعات (${chosenSlices.length})`}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {chosenSlices.map((s) => (
+                      <span
+                        key={s.id}
+                        className="rounded-sm border border-desk bg-desk-raised px-2 py-0.5 text-[13px] font-medium text-ink"
+                      >
+                        {shortSliceLabel(s.slice, uiLocale)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {chosenReports.length > 0 ? (
+                <div>
+                  <div className="mb-1 font-bold text-navy">
+                    {fr ? `Rapports (${chosenReports.length})` : `التقارير (${chosenReports.length})`}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {chosenReports.map((r) => (
+                      <span
+                        key={r.key}
+                        className="rounded-sm border border-desk bg-desk-raised px-2 py-0.5 text-[13px] font-medium text-ink"
+                      >
+                        {t(r.labelKey)}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              {g7List.length > 0 ? (
+                <div>
+                  <div className="mb-1 font-bold text-navy">
+                    {fr ? `Groupe 7 (${g7List.length})` : `المجموعة 7 (${g7List.length})`}
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {g7List.map((name) => (
+                      <span
+                        key={name}
+                        className="rounded-sm border border-desk bg-desk-raised px-2 py-0.5 text-[13px] font-medium text-ink"
+                      >
+                        {name}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+              ) : null}
+
+              <p className="border-t border-strong pt-2 text-[14px] font-bold text-navy">
+                {t('tresor.autoPrintConfirmAsk')}
+              </p>
+            </div>
+          );
+        })()}
         confirmLabel={t('tresor.actionAutoStart')}
         cancelLabel={t('common.cancel')}
         onCancel={() => {
