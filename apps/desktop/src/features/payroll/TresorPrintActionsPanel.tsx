@@ -146,20 +146,20 @@ export function TresorPrintActionsPanel(p: TresorPrintActionsPanelProps) {
 
       <div role="radiogroup" aria-label={t('tresor.stepHowTitle')} className="flex flex-col gap-2">
         <ModeTile
-          icon={Icons.print}
-          title={t('tresor.modeAutoTitle')}
-          desc={t('tresor.modeAutoDesc')}
-          on={p.mode === 'auto'}
-          disabled={p.busy}
-          onSelect={() => p.onModeChange('auto')}
-        />
-        <ModeTile
           icon={Icons.view}
           title={t('tresor.modePreviewTitle')}
           desc={t('tresor.modePreviewDesc')}
           on={p.mode === 'preview'}
           disabled={p.busy}
           onSelect={() => p.onModeChange('preview')}
+        />
+        <ModeTile
+          icon={Icons.print}
+          title={t('tresor.modeAutoTitle')}
+          desc={t('tresor.modeAutoDesc')}
+          on={p.mode === 'auto'}
+          disabled={p.busy}
+          onSelect={() => p.onModeChange('auto')}
         />
         <ModeTile
           icon={Icons.folder}
@@ -275,9 +275,9 @@ export function TresorPrintActionsPanel(p: TresorPrintActionsPanelProps) {
         type="button"
         disabled={startDisabled}
         onClick={p.onStart}
-        className="btn btn-primary mt-3 inline-flex h-14 w-full items-center justify-center gap-2 !text-[19px] font-extrabold tracking-tight disabled:cursor-not-allowed disabled:opacity-60"
+        className="btn btn-primary mt-3 inline-flex h-10 w-full items-center justify-center gap-2 !text-[14px] font-semibold disabled:cursor-not-allowed disabled:opacity-60"
       >
-        <StartIcon size={24} aria-hidden />
+        <StartIcon size={17} aria-hidden />
         {startLabel}
       </button>
     </section>
