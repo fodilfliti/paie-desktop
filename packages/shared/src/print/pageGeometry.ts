@@ -54,14 +54,14 @@ export const PRINT_PAPER_FORMS: {
   labelAr: string;
   labelFr: string;
 }[] = [
-  // English paper terms in both UI languages (same wording as the Windows driver).
+  // French paper terms in both UI languages (familiar to Algerian accountants).
   { kind: 'a4-portrait', labelAr: 'A4 Portrait', labelFr: 'A4 Portrait' },
-  { kind: 'a4-landscape', labelAr: 'A4 Landscape', labelFr: 'A4 Landscape' },
-  { kind: 'a3-landscape', labelAr: 'A3 Landscape', labelFr: 'A3 Landscape' },
+  { kind: 'a4-landscape', labelAr: 'A4 Paysage', labelFr: 'A4 Paysage' },
+  { kind: 'a3-landscape', labelAr: 'A3 Paysage', labelFr: 'A3 Paysage' },
   {
     kind: 'continuous-15x11',
-    labelAr: 'Continuous - US Std Fanfold (LQ-2080)',
-    labelFr: 'Continuous - US Std Fanfold (LQ-2080)',
+    labelAr: 'Papier continu / Listing 15×11 (LQ-2080)',
+    labelFr: 'Papier continu / Listing 15×11 (LQ-2080)',
   },
 ];
 
@@ -184,9 +184,11 @@ export function stampPrintPageNumbers(html: string): string {
   const seen = new Map<string, number>();
   let out = html.replace(pageOpen, (open) => {
     const g = groupOf(open);
+    const total = totals.get(g)!;
     const n = (seen.get(g) ?? 0) + 1;
     seen.set(g, n);
-    return `${open}<div class="ojor-pn" aria-hidden="true">${n} / ${totals.get(g)!}</div>`;
+    if (total <= 1) return open;
+    return `${open}<div class="ojor-pn" aria-hidden="true">${n} / ${total}</div>`;
   });
 
   const style = `<style data-ojor-pn-css>${PRINT_PAGE_NUM_CSS}</style>`;

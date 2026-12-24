@@ -117,16 +117,13 @@ export function buildDeclarationG50Html(
 <style>
 ${pageGeometryCss('a4-landscape')}
 * { box-sizing: border-box; }
-body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size: 7pt; color: #000; background: #ccc; }
-.g50-page { width: 287mm; max-width: 100%; margin: 0 auto; padding: 2mm; background: #fff; }
-@media print {
-  .g50-page { padding: 5mm !important; }
-}
+body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size: 7pt; color: #000; background: #fff; }
+.g50-page { width: 100%; max-width: 277mm; margin: 0 auto; padding: 0; background: #fff; }
 .g50-table { width: 100%; border-collapse: collapse; table-layout: fixed; }
-.g50-table td, .g50-table th { border: 1px solid #000; padding: 1px 2px; vertical-align: middle; word-wrap: break-word; overflow: hidden; line-height: 1.15; }
+.g50-table td, .g50-table th { border: 1px solid #000; padding: 0.8px 2px; vertical-align: middle; word-wrap: break-word; overflow: hidden; line-height: 1.1; }
 .g50-th th { font-weight: 700; text-align: center; font-size: 6.5pt; background: #f5f5f5; }
 .g50-total td { font-weight: 700; }
-.g50-gap td { border: none !important; height: 2.5mm; padding: 0; }
+.g50-gap td { border: none !important; height: 1.5mm; padding: 0; }
 .g50-section-num { font-weight: 700; font-size: 11pt; text-align: center; width: 8mm; vertical-align: middle; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .c-nature { width: 11%; }
@@ -142,11 +139,11 @@ body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size:
 .hdr-serie { font-weight: 700; text-align: right; }
 .hdr-attention { border: 1px solid #000; padding: 1mm; margin-top: 1mm; font-size: 6pt; }
 .g50-hawala {
-  margin-top: 2mm;
+  margin-top: 1.2mm;
   border: 2px solid #000;
-  padding: 2mm 3mm;
+  padding: 1mm 2.5mm;
   text-align: center;
-  font-size: 12pt;
+  font-size: 11pt;
   font-weight: 700;
   letter-spacing: 0.02em;
   background: #fff;
@@ -168,7 +165,7 @@ body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size:
 .recap-total td { font-weight: 700; font-size: 8pt; }
 @media print {
   body { background: #fff; }
-  .g50-page { width: 287mm; padding: 0; }
+  .g50-page { width: 100%; max-width: 277mm; padding: 0; }
 }
 </style>
 </head>
