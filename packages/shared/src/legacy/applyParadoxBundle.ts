@@ -6,7 +6,7 @@ import {
   syncCareerIndicesFromScaleRows,
   type HealableCareerRow,
 } from './healCareerIndices';
-import { buildCareerPosteSyncOps } from './healCareerPoste';
+import { buildCareerPosteSyncOps, buildContractIepSyncOps } from './healCareerPoste';
 import { resolveParadoxBankSeed, type ParadoxBankSeedLike } from './paradoxBankMap';
 import {
   emptyParadoxStats,
@@ -337,6 +337,20 @@ export async function applyParadoxBundle(
     } catch (e) {
       stats.errors.push(`career indices heal: ${e instanceof Error ? e.message : String(e)}`);
     }
+  }
+
+  // Contractuels (échelon 99): IEP ‰ comes from the latest slip NBRE_IEP, not the grille.
+  try {
+    await runOps(
+      buildContractIepSyncOps(
+        bundle.personnel,
+        paie,
+        (mat) => ctx.getMappedId('employee', mat),
+        nowIso(),
+      ),
+    );
+  } catch (e) {
+    stats.errors.push(`contract IEP sync: ${e instanceof Error ? e.message : String(e)}`);
   }
 
   if (hooks.loadFamilyForCountSync) {

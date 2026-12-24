@@ -312,6 +312,41 @@ describe('IRG / poste / absence / contractuel', () => {
     });
     assert.equal(driver.isaa, 2000);
     assert.equal(driver.ifs, 5000);
+    const driverParadox = calculateIndemnities({
+      filiere: 'contractuel',
+      categoryNo: 2,
+      salairePrincipal: sp,
+      gradeLabel: 'سائق السيارات من المستوي الأول',
+    });
+    assert.equal(driverParadox.ifs, 5000);
+  });
+
+  it('contractuel IEP = NBRE_IEP ‰ of base (031337 / 031316 Jan 2027)', () => {
+    const c = calculatePayslipReference({
+      ...baseInput,
+      filiere: 'contractuel',
+      categoryNo: 1,
+      pointCategorie: 400,
+      pointEchelon: 224,
+      valeurPointIep: 18,
+      gradeLabel: 'عامل مهني من  مستوي الأول',
+      absenceDays: 15,
+    });
+    assert.equal(c.sb, 9000);
+    assert.equal(c.iep, 2016);
+    assert.equal(c.baseImposable, 18721.6);
+    assert.equal(c.ss, 1684.94);
+    assert.equal(c.irg, 862.5);
+    const cat2 = calculatePayslipReference({
+      ...baseInput,
+      filiere: 'contractuel',
+      categoryNo: 2,
+      pointCategorie: 419,
+      pointEchelon: 350,
+      gradeLabel: 'سائق السيارات من المستوي الأول',
+    });
+    assert.equal(cat2.iep, 6599.25);
+    assert.equal(cat2.baseImposable, 41763.24);
   });
 });
 

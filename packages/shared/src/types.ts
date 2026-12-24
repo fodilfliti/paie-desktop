@@ -21,7 +21,7 @@ export type PaymentMethodCode =
   | 'AGB';
 
 export const POINT_VALUE_DA = 45 as const;
-/** Paradox contractuel IEP uses 18 DA/point (BASE still uses 45). */
+/** Unused by the engine: contractuel IEP is NBRE_IEP ‰ of the base (see calculateContractuelIep). */
 export const CONTRACTUEL_IEP_POINT_VALUE_DA = 18 as const;
 
 export const SENSITIVE_FIELD_KEYS = [

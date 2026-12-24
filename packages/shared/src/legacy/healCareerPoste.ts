@@ -102,3 +102,46 @@ export function buildCareerPosteSyncOps(
   }
   return ops;
 }
+
+/** Latest NBRE_IEP per matricule (contractuel ‰ of base: 14 per year of service). */
+export function latestNbreIepByMatricule(
+  paie: Array<PosteSyncPaieRow & { NBRE_IEP?: string | number | null }>,
+): Map<string, number> {
+  const best = new Map<string, { key: number; v: number }>();
+  for (const row of paie) {
+    const mat = matKey(row.MATRICULE);
+    if (!mat) continue;
+    const key = moisSortKey(row.MOIS_ANNEE);
+    if (key < 0) continue;
+    const prev = best.get(mat);
+    if (!prev || key > prev.key) best.set(mat, { key, v: parseMoney(row.NBRE_IEP) });
+  }
+  return new Map([...best].map(([mat, x]) => [mat, x.v]));
+}
+
+/**
+ * Contractuels (ECHELON 99) have no grille échelon: echelon_index = latest NBRE_IEP,
+ * which the engine applies as ‰ of the base.
+ */
+export function buildContractIepSyncOps(
+  personnel: Array<PosteSyncPersonnelRow & { ECHELON?: string | number | null }>,
+  paie: Array<PosteSyncPaieRow & { NBRE_IEP?: string | number | null }>,
+  getEmployeeId: (matricule: string) => string | null | undefined,
+  nowIso: string,
+): SqlOp[] {
+  const latest = latestNbreIepByMatricule(paie);
+  const ops: SqlOp[] = [];
+  for (const p of personnel) {
+    const mat = matKey(p.MATRICULE);
+    if (!mat || Number(p.ECHELON) !== 99 || !latest.has(mat)) continue;
+    const employeeId = getEmployeeId(mat);
+    if (!employeeId) continue;
+    ops.push({
+      kind: 'exec',
+      sql: `UPDATE employee_career SET echelon_index=${sqlNum(latest.get(mat)!)},
+        updated_at=${sqlStr(nowIso)}
+        WHERE employee_id=${sqlStr(employeeId)} AND is_deleted=0`,
+    });
+  }
+  return ops;
+}

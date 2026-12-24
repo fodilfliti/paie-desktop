@@ -292,6 +292,14 @@ export function calculateIep(pointEchelon: number, valeurPoint: number = POINT_V
   return roundToCents(pointEchelon * valeurPoint);
 }
 
+/**
+ * Contractuel (échelon 99) IEP: NBRE_IEP ‰ of the base — 14 ‰ (1.40 %) per year of service,
+ * e.g. 16 years → 224 → 22.4 % (maj_personnel_pas.pas: xnbre_iep * xnew_base / 1000).
+ */
+export function calculateContractuelIep(salaireBase: number, nbreIep: number): number {
+  return roundToCents((salaireBase * (Number(nbreIep) || 0)) / 1000);
+}
+
 /** IFC flat amounts by category (u_reference_tit.pas). */
 export function ifcForCategory(categoryNo: number): number {
   if (categoryNo <= 0) return 0;
@@ -337,7 +345,7 @@ export function contractuelRatesForGrade(gradeLabel: string | null | undefined):
   if (!g) return { ira: 0, nuisance: 0, ifs: 0 };
   if (g.includes('عون الوقاية')) return { ira: 0.25, nuisance: 0, ifs: 0 };
   if (g.includes('عامل مهني')) return { ira: 0, nuisance: 0.25, ifs: 0 };
-  if (g.includes('عون الخدمة') || g.includes('حارس') || g.includes('سائق سيارة')) {
+  if (g.includes('عون الخدمة') || g.includes('حارس') || g.includes('سائق')) {
     return { ira: 0, nuisance: 0, ifs: 0.25 };
   }
   return { ira: 0, nuisance: 0, ifs: 0 };
@@ -383,9 +391,10 @@ export function calculateIndemnities(input: IndemnityInput): IndemnityResult {
 
 export interface PayslipCalcInput {
   pointCategorie: number;
+  /** Titulaire: IEP points (× point value). Contractuel: NBRE_IEP ‰ of the base. */
   pointEchelon: number;
   valeurPoint?: number;
-  /** Override point value for IEP only (contractuel Paradox = 18). */
+  /** Override point value for IEP only (ignored for contractuel). */
   valeurPointIep?: number;
   filiere: Filiere;
   categoryNo: number;
@@ -469,7 +478,10 @@ export function calculatePayslipReference(input: PayslipCalcInput): PayslipCalcR
   const part = (n: number) => roundToCents(n * factor);
 
   const sbFull = calculateSalaireBase(input.pointCategorie, valeur);
-  const iepFull = calculateIep(input.pointEchelon, valeurIep);
+  const iepFull =
+    input.filiere === 'contractuel'
+      ? calculateContractuelIep(sbFull, input.pointEchelon)
+      : calculateIep(input.pointEchelon, valeurIep);
   const salairePrincipalFull = roundToCents(sbFull + iepFull);
   const indemnitiesFull = calculateIndemnities({
     filiere: input.filiere,
