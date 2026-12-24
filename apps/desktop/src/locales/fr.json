@@ -1259,7 +1259,7 @@
     "autoScopeSpecial": "Rapports papier spécial seulement",
     "autoScopeAllShort": "Tout",
     "autoScopeA4Short": "A4",
-    "autoScopeSpecialShort": "Spécial",
+    "autoScopeSpecialShort": "15×11 / A3",
     "autoNoPrinters": "Aucune imprimante. Ajoutez-en une dans Paramètres → Imprimantes.",
     "summaryTitle": "Ce qui sera traité :",
     "summaryEmpty": "Aucun rapport coché — voir l’étape 2.",
