@@ -65,7 +65,6 @@ function headerHtml(
 function docPageHtml(doc: TresorIcharDocument, locale: DocumentLocale): string {
   const fr = locale === 'fr';
   const L = tresorIcharLabels(locale);
-  const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
   const beneficiary = fr ? doc.beneficiary_fr : doc.beneficiary_ar;
   const subProgram = fr ? doc.subProgram_fr : doc.subProgram_ar;
   const reference = fr ? doc.reference_fr : doc.reference_ar;
@@ -95,9 +94,6 @@ function docPageHtml(doc: TresorIcharDocument, locale: DocumentLocale): string {
         </tr>
       </tbody>
     </table>
-    <footer class="foot">
-      ${amountWordsLineHtml(L.amountWordsPrefix, words, fr ? 'fr' : 'ar', esc)}
-    </footer>
   </div>
 </section>`;
 }

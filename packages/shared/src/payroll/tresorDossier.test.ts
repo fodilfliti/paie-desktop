@@ -691,9 +691,9 @@ describe('TD print geometry & 15 workers per page (fidelity)', () => {
     assert.match(html, /@page\s*\{\s*size:\s*A3 landscape/);
     assert.match(html, /حوالة الدفع T1/);
     assert.match(html, /القيد الميزانياتي/);
-    assert.match(html, /11210\/11200/);
-    assert.match(html, /12210\/12200/);
-    assert.match(html, /13000\/13100/);
+    assert.match(html, /11210\/11000/);
+    assert.match(html, /12210\/12000/);
+    assert.match(html, /13100\/13000/);
     assert.doesNotMatch(html, /13110/);
     assert.match(html, /15110\/15000/);
     assert.match(html, /15130\/15000/);
@@ -794,8 +794,8 @@ describe('global نفقات الراتب (Excel مرتب شهر / PAY RECAP)', (
     assert.ok(docs[2]!.budgetLines.some((b) => b.imputation.includes('11210')));
     assert.ok(docs.every((d) => d.ssEmployee >= 0 && d.irg >= 0));
     const html = buildTresorMandatRecapHtml(docs, 'ar');
-    assert.match(html, /11110\/11100/);
-    assert.match(html, /11210\/11200/);
+    assert.match(html, /11110\/11000/);
+    assert.match(html, /11210\/11000/);
     assert.match(html, /CNASAT|الضمان/);
     assert.match(html, /IRG|الضريبة/);
     assert.match(html, /الخدمات الإجتماعية|لجنة الخدمات/);

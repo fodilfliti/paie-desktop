@@ -144,6 +144,8 @@ export interface TresorFormHeaderInput {
   pack: TresorFormPackMeta;
   pageNo?: number;
   headerMode?: TresorFormHeaderMode;
+  /** Show عدد حالات الدفع even in compact mode (used by R4). */
+  showPaymentCount?: boolean;
   /** When false, omit the middle meta table (R6: LOLF table only). */
   showMidTable?: boolean;
   /** سند الإيرادات — CNAS/COS account (middle table, رقم الحساب). */
@@ -373,7 +375,7 @@ export function buildTresorFormHeaderHtml(input: TresorFormHeaderInput): string 
   }
   metaRows.push([L.subject, input.subject]);
   metaRows.push([L.paymentMode, input.paymentMode]);
-  if (!compact && input.paymentCount.trim()) {
+  if ((!compact || input.showPaymentCount) && input.paymentCount.trim()) {
     metaRows.push([L.paymentCount, input.paymentCount]);
   }
 

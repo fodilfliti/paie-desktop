@@ -177,13 +177,13 @@ body {
 .amounts .row.tot { margin-top: 10mm; }
 .foot {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: center;
   margin-top: 24px;
   font-weight: 700;
   direction: inherit;
 }
-.foot .place { text-align: start; }
+.foot .place { text-align: center; }
 .foot .stamp { min-width: 45mm; min-height: 28mm; }
 table.body {
   width: 100%;

@@ -78,6 +78,8 @@ export interface TresorAvisDocument {
   headcount: number;
   pageNo: number;
   pageCount: number;
+  /** Number of pages of this bank group (for BANKS) or slice (CCP/TRESOR). */
+  groupPageCount: number;
   showAmountWords: boolean;
   legacyQrp: string;
 }
@@ -193,6 +195,7 @@ function buildPageDoc(
     subProgram_fr: string;
     pageNo: number;
     pageCount: number;
+    groupPageCount: number;
   },
 ): TresorAvisDocument {
   const positive = chunk.filter((s) => round2(s.net) > 0);
@@ -231,6 +234,7 @@ function buildPageDoc(
     headcount: rows.length,
     pageNo: opts.pageNo,
     pageCount: opts.pageCount,
+    groupPageCount: opts.groupPageCount,
     showAmountWords: true,
     legacyQrp: legacyQrpFor(opts.channel, opts.workerKind),
   };
@@ -314,12 +318,17 @@ export function buildTresorAvisDocumentsForSlice(opts: {
     opts.channel === 'BANKS'
       ? groupByBank(positive, opts.bankLabel_ar, opts.bankLabel_fr)
       : [{ bankLabel_ar: opts.bankLabel_ar, bankLabel_fr: opts.bankLabel_fr, slips: positive }];
-  const chunks = groups.flatMap((g) =>
-    chunkSlips(g.slips, TRESOR_AVIS_ROWS_PER_PAGE).map((slips) => ({ group: g, slips })),
-  );
+  const chunks = groups.flatMap((g) => {
+    const groupChunks = chunkSlips(g.slips, TRESOR_AVIS_ROWS_PER_PAGE);
+    return groupChunks.map((slips) => ({
+      group: g,
+      slips,
+      groupPageCount: groupChunks.length,
+    }));
+  });
   const pageCount = chunks.length;
 
-  const docs = chunks.map(({ group, slips: chunk }, i) =>
+  const docs = chunks.map(({ group, slips: chunk, groupPageCount }, i) =>
     buildPageDoc(chunk, {
       channel: opts.channel,
       workerKind: opts.workerKind,
@@ -343,6 +352,7 @@ export function buildTresorAvisDocumentsForSlice(opts: {
       subProgram_fr,
       pageNo: i + 1,
       pageCount,
+      groupPageCount,
     }),
   );
   // Per-group global total: set on a group's last page only when that group

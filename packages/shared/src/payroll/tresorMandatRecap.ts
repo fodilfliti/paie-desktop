@@ -93,6 +93,12 @@ function padMandat(n: string): string {
   return d.padStart(3, '0').slice(-3);
 }
 
+/** T1 القيد الميزانياتي: detail code before `/`, chapter after `/` (11000, 12000, 13000, 15000). */
+function t1Imputation(article: string, chapter: string): string {
+  const detail = article.split('/')[0]?.trim() || article.trim();
+  return `${detail}/${chapter}`;
+}
+
 /** R1 المنح العائلية column = AF + majoration. */
 function familyAllowColumn(c: PayslipCalcResult): number {
   return round2((c.af ?? 0) + (c.majoration ?? 0));
@@ -194,7 +200,9 @@ export function buildTresorMandatRecap(opts: {
     meta,
     slips[0]?.isContractuel ?? false,
   );
-  const articlePosteCode = '13000/13100';
+  const articleSalaryCode = t1Imputation(payArticles.article_salary, '11000');
+  const articleIndemnityCode = t1Imputation(payArticles.article_indemnity, '12000');
+  const articlePosteCode = '13100/13000';
 
   const budgetLines: TresorT1BudgetLine[] = [
     {
@@ -204,7 +212,7 @@ export function buildTresorMandatRecap(opts: {
       beneficiaryLabel_ar: 'الضمان الإجتماعي (P,O) CNASAT',
       beneficiaryLabel_fr: 'Sécurité sociale (P,O) CNASAT',
       rightAmount: articleSalary,
-      imputation: payArticles.article_salary,
+      imputation: articleSalaryCode,
     },
     {
       note: '',
@@ -213,7 +221,7 @@ export function buildTresorMandatRecap(opts: {
       beneficiaryLabel_ar: 'الضريبة على الدخل الإجمالي (IRG)',
       beneficiaryLabel_fr: 'IRG',
       rightAmount: articleIndemnity,
-      imputation: payArticles.article_indemnity,
+      imputation: articleIndemnityCode,
     },
     {
       note: noteMonth,

@@ -117,14 +117,14 @@ table.amt td.num {
 .words-box { margin-top: 8mm; font-size: 13pt; }
 .foot {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: center;
   margin-top: auto;
   padding-top: 10mm;
   font-weight: 700;
   direction: inherit;
 }
-.foot .place { text-align: start; }
+.foot .place { text-align: center; }
 .foot .stamp { min-width: 45mm; min-height: 28mm; }
 `;
 

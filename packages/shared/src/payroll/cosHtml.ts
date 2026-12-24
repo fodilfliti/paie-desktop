@@ -249,14 +249,14 @@ table.body td.num {
 table.body tr.tot td { font-weight: 700; }
 .foot {
   display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
+  flex-direction: column;
+  align-items: center;
   /* No box around the place/date line (same as CNAS / 25% sanad). */
   margin-top: 24px;
   font-weight: 700;
   direction: inherit;
 }
-.foot .place { text-align: start; }
+.foot .place { text-align: center; }
 .foot .stamp { min-width: 45mm; min-height: 22mm; }
 .amounts {
   border: 1px solid #000;

@@ -119,12 +119,15 @@ describe('R4 بيان بالتحويل — bank channel', () => {
     assert.equal(docs.length, 3);
     // BNA page 1 & 2 → grandTotal on page 2 only (sum of BNA's 22 workers)
     assert.equal(docs[0]!.bankLabel_ar, 'BNA');
+    assert.equal(docs[0]!.groupPageCount, 2);
     assert.equal(docs[0]!.grandTotal, undefined);
     assert.equal(docs[1]!.bankLabel_ar, 'BNA');
+    assert.equal(docs[1]!.groupPageCount, 2);
     const bnaExpected = bna.reduce((a, x) => a + 40000 + x.i, 0);
     assert.equal(docs[1]!.grandTotal, bnaExpected);
-    // CPA single page → no grandTotal
+    // CPA single page → no grandTotal, groupPageCount = 1 (not global 3)
     assert.equal(docs[2]!.bankLabel_ar, 'CPA');
+    assert.equal(docs[2]!.groupPageCount, 1);
     assert.equal(docs[2]!.grandTotal, undefined);
   });
 });
