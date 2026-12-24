@@ -24,7 +24,7 @@ import {
   Icons,
   useFlashMsg,
 } from '../../components/ui';
-import { showAdvancedAdminTools, showCnasDetailReport } from '../../config/env';
+import { showCnasDetailReport } from '../../config/env';
 import { useAuth } from '../auth/types';
 import {
   closeCurrentDetailWindow,
@@ -49,6 +49,14 @@ import {
   saveDevSpecialPrinter,
 } from './autoPrintTresorDossier';
 import { exportTresorDossierFolder } from './exportTresorDossierFolder';
+import {
+  StepHeader,
+  TresorPrintActionsPanel,
+  loadTresorActionMode,
+  saveTresorActionMode,
+  type TresorActionMode,
+  type TresorPrintScope,
+} from './TresorPrintActionsPanel';
 import {
   listPayrollRuns,
   pickDefaultPayrollRun,
@@ -127,8 +135,8 @@ function specialPaperTag(paperKind: string): string | null {
   return null;
 }
 
-/** Print-time paper filter. Does not change the Reports checkboxes. */
-export type PrintScope = 'all' | 'a4' | 'special';
+/** Auto-print paper filter. Does not change the Reports checkboxes. */
+type PrintScope = TresorPrintScope;
 
 /** Check whether a report/group-7 item matches the selected auto-print paper scope. */
 function matchesPrintScope(paperKind: string, scope: PrintScope): boolean {
@@ -155,11 +163,11 @@ const REPORT_KEYS = REPORT_KEYS_ALL.filter(
 );
 
 const CARD = 'rounded-sm border border-strong bg-desk-raised p-3 shadow-sm';
+const SUB_CARD = 'rounded-sm border border-desk bg-desk p-2.5';
 
 export function TresorDossierPage() {
   const { t, i18n } = useTranslation();
-  const { go, user } = useAuth();
-  const showDevPrint = showAdvancedAdminTools(user?.username);
+  const { go } = useAuth();
   const savedSel = useMemo(() => loadTresorDossierSelection(), []);
   const savedParams = useMemo(() => loadTresorPrintParams(), []);
   const [runs, setRuns] = useState<{ id: string; year: number; month: number }[]>(
@@ -189,6 +197,7 @@ export function TresorDossierPage() {
     },
   );
   const [printScope, setPrintScope] = useState<PrintScope>('all');
+  const [actionMode, setActionMode] = useState<TresorActionMode>(() => loadTresorActionMode());
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   busyRef.current = busy;
@@ -283,7 +292,6 @@ export function TresorDossierPage() {
   }, []);
 
   useEffect(() => {
-    if (!showDevPrint) return;
     const added = loadAddedPrinters();
     if (added.length > 0) {
       setPrinters(added);
@@ -311,7 +319,7 @@ export function TresorDossierPage() {
     return () => {
       cancelled = true;
     };
-  }, [showDevPrint]);
+  }, []);
 
   useEffect(() => {
     if (!selectedRun) {
@@ -454,15 +462,6 @@ export function TresorDossierPage() {
       includeCnas25Bayan,
       ...extra,
     };
-  }
-
-  function anyGroup7Selected(): boolean {
-    return (
-      includeHawalaTable ||
-      includeCnas14100 ||
-      includeCnas25Sanad ||
-      includeCnas25Bayan
-    );
   }
 
   /**
@@ -705,6 +704,37 @@ export function TresorDossierPage() {
 
   const uiLocale = (i18n.language?.startsWith('fr') ? 'fr' : 'ar') as 'ar' | 'fr';
 
+  /** The paper filter only applies to automatic printing. */
+  const activeScope: PrintScope = actionMode === 'auto' ? printScope : 'all';
+  const summarySliceCount = slices.filter((s) => selected[s.id]).length;
+  const scopedForSummary = applyPrintScope(reports, activeScope);
+  const summaryReportCount =
+    summarySliceCount > 0 ? REPORT_KEYS.filter((r) => scopedForSummary[r.key]).length : 0;
+  const summaryGroup7Count = (
+    [
+      [includeCnas14100, 'tresorCnas14100'],
+      [includeCnas25Sanad, 'tresorCnas25Sanad'],
+      [includeCnas25Bayan, 'tresorCnas25Bayan'],
+      [includeHawalaTable, 'tresorHawalaTable'],
+    ] as const
+  ).filter(([on, kind]) => on && matchesPrintScope(kind, activeScope)).length;
+
+  function changeActionMode(mode: TresorActionMode) {
+    setActionMode(mode);
+    saveTresorActionMode(mode);
+  }
+
+  function startAction() {
+    if (actionMode === 'auto') {
+      const special = specialPrinter.trim();
+      requestAutoPrint(Boolean(special) && special !== printer.trim());
+    } else if (actionMode === 'preview') {
+      void printPack();
+    } else {
+      void saveFolder();
+    }
+  }
+
   return (
     <PageFrame
       title={t('tresor.pageTitle')}
@@ -721,21 +751,6 @@ export function TresorDossierPage() {
             </Button>
           )}
           <CommandSep />
-          <Button icon={Icons.print}
-            variant="primary"
-            disabled={busy || !selectedRun}
-            onClick={() => void printPack()}
-          >
-            {busy ? t('tresor.printing') : t('tresor.printPack')}
-          </Button>
-          <Button icon={Icons.save}
-            variant="secondary"
-            disabled={busy || !selectedRun}
-            onClick={() => void saveFolder()}
-          >
-            {t('tresor.saveFolder')}
-          </Button>
-          <CommandSep />
           <Button icon={Icons.settings}
             variant="secondary"
             disabled={busy}
@@ -747,11 +762,11 @@ export function TresorDossierPage() {
       }
     >
       <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
-        <div className="grid items-start gap-3 lg:grid-cols-[minmax(300px,1fr)_minmax(0,2fr)]">
+        <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,2fr)_minmax(320px,1fr)]">
         <div className="flex min-w-0 flex-col gap-3">
         <section className={CARD}>
-          <h2 className="mb-2.5 text-sm font-semibold text-navy">{t('tresor.params')}</h2>
-          <div className="grid gap-3 sm:grid-cols-2">
+          <StepHeader n={1} title={t('tresor.stepMonthTitle')} />
+          <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <label className="flex flex-col gap-0.5">
               <span className="font-medium text-ink">{t('tresor.month')}</span>
               <ToolbarSelect
@@ -801,192 +816,14 @@ export function TresorDossierPage() {
               </ToolbarSelect>
             </label>
           </div>
-          {showDevPrint && (
-            <div className="mt-3 border border-dashed border-amber-600/50 bg-amber-50/40 p-3 dark:bg-amber-950/20">
-              <h3 className="mb-1 text-sm font-semibold text-ink">
-                {t('tresor.devAutoPrintTitle')}
-              </h3>
-              <p className="mb-2 text-[13px] text-ink-muted">{t('tresor.devAutoPrintHint')}</p>
-              <label className="mb-2 flex flex-col gap-0.5">
-                <span className="font-medium text-ink">{t('tresor.devPrinterA4')}</span>
-                <ToolbarSelect
-                  value={printer}
-                  disabled={busy || printersLoading}
-                  onChange={(e) => {
-                    setPrinter(e.target.value);
-                    saveDevPrinter(e.target.value);
-                  }}
-                >
-                  {printers.length === 0 ? (
-                    <option value="">
-                      {printersLoading
-                        ? t('tresor.devPrintersLoading')
-                        : t('tresor.devPrintersEmpty')}
-                    </option>
-                  ) : (
-                    printers.map((p) => (
-                      <option key={p} value={p}>
-                        {p}
-                      </option>
-                    ))
-                  )}
-                </ToolbarSelect>
-              </label>
-              <label className="mb-2 flex flex-col gap-0.5">
-                <span className="font-medium text-ink">{t('tresor.devPrinterSpecial')}</span>
-                <ToolbarSelect
-                  value={specialPrinter}
-                  disabled={busy || printersLoading}
-                  onChange={(e) => {
-                    setSpecialPrinter(e.target.value);
-                    saveDevSpecialPrinter(e.target.value);
-                  }}
-                >
-                  {printers.length === 0 ? (
-                    <option value="">
-                      {printersLoading
-                        ? t('tresor.devPrintersLoading')
-                        : t('tresor.devPrintersEmpty')}
-                    </option>
-                  ) : (
-                    <>
-                      <option value="">—</option>
-                      {printers.map((p) => (
-                        <option key={p} value={p}>
-                          {p}
-                        </option>
-                      ))}
-                    </>
-                  )}
-                </ToolbarSelect>
-              </label>
-              <label className="mb-2 flex flex-col gap-0.5">
-                <span className="font-medium text-ink">
-                  {i18n.language === 'fr' ? 'Papiers à imprimer' : 'الأوراق للطباعة'}
-                </span>
-                <ToolbarSelect
-                  value={printScope}
-                  disabled={busy}
-                  onChange={(e) => setPrintScope(e.target.value as PrintScope)}
-                >
-                  <option value="all">
-                    {i18n.language === 'fr' ? 'Tous les papiers' : 'كل الأوراق'}
-                  </option>
-                  <option value="a4">
-                    {i18n.language === 'fr' ? 'A4 uniquement' : 'A4 فقط'}
-                  </option>
-                  <option value="special">
-                    {i18n.language === 'fr' ? 'Papier spécial uniquement' : 'ورق خاص فقط'}
-                  </option>
-                </ToolbarSelect>
-              </label>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  icon={Icons.print}
-                  variant="primary"
-                  disabled={busy || !selectedRun || !printer}
-                  onClick={() => requestAutoPrint(false)}
-                >
-                  {busy ? t('tresor.autoPrinting') : t('tresor.devAutoPrintStart')}
-                </Button>
-                <Button
-                  icon={Icons.print}
-                  variant="secondary"
-                  disabled={busy || !selectedRun || !printer || !specialPrinter}
-                  onClick={() => requestAutoPrint(true)}
-                >
-                  {busy ? t('tresor.autoPrinting') : t('tresor.devAutoPrintByPaper')}
-                </Button>
-              </div>
-            </div>
-          )}
         </section>
 
         <section className={CARD}>
+          <StepHeader n={2} title={t('tresor.stepWhatTitle')} hint={t('tresor.stepWhatHint')} />
+          <div className="flex flex-col gap-3">
+        <div className={SUB_CARD}>
           <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-navy">{t('tresor.group7Title')}</h2>
-            <div className="flex flex-wrap items-center gap-1.5">
-              <Button
-                icon={Icons.selectAll}
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  setIncludeCnas14100(true);
-                  setIncludeCnas25Sanad(true);
-                  setIncludeCnas25Bayan(true);
-                  setIncludeHawalaTable(true);
-                }}
-              >
-                {t('tresor.group7All')}
-              </Button>
-              <Button
-                icon={Icons.selectNone}
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  setIncludeCnas14100(false);
-                  setIncludeCnas25Sanad(false);
-                  setIncludeCnas25Bayan(false);
-                  setIncludeHawalaTable(false);
-                }}
-              >
-                {t('tresor.group7None')}
-              </Button>
-            </div>
-          </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-1.5">
-            {(
-              [
-                [includeCnas14100, setIncludeCnas14100, 'tresor.cnas14100', 'tresorCnas14100'],
-                [includeCnas25Sanad, setIncludeCnas25Sanad, 'tresor.cnas25Sanad', 'tresorCnas25Sanad'],
-                [includeCnas25Bayan, setIncludeCnas25Bayan, 'tresor.cnas25Bayan', 'tresorCnas25Bayan'],
-                [includeHawalaTable, setIncludeHawalaTable, 'tresor.hawalaTable', 'tresorHawalaTable'],
-              ] as const
-            ).map(([checked, setChecked, labelKey, paperKind]) => {
-              const specialTag = specialPaperTag(paperKind);
-              return (
-                <label
-                  key={labelKey}
-                  title={t(labelKey)}
-                  className={`flex cursor-pointer items-center gap-2 rounded-sm border px-2.5 py-1.5 text-[13px] transition-colors ${
-                    checked
-                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-navy'
-                      : 'border-desk bg-desk-raised text-ink hover:bg-[var(--control-hover)]'
-                  }`}
-                >
-                  <input
-                    type="checkbox"
-                    className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
-                    checked={checked}
-                    onChange={(e) => setChecked(e.target.checked)}
-                  />
-                  <span className="min-w-0 flex-1 truncate">{t(labelKey)}</span>
-                  {specialTag ? (
-                    <span
-                      className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-amber-500/60 bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900"
-                      title={
-                        i18n.language === 'fr'
-                          ? `Papier spécial (${specialTag})`
-                          : `ورق خاص (${specialTag})`
-                      }
-                    >
-                      <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                        <path d="M3 1.5A1.5 1.5 0 0 1 4.5 0h7A1.5 1.5 0 0 1 13 1.5v13a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 14.5v-13ZM4.5 1a.5.5 0 0 0-.5.5V3h8V1.5a.5.5 0 0 0-.5-.5h-7ZM12 4H4v8h8V4Zm-8 9v1.5a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5V13H4Z" />
-                      </svg>
-                      {specialTag}
-                    </span>
-                  ) : null}
-                </label>
-              );
-            })}
-          </div>
-        </section>
-        </div>
-
-        <div className="flex min-w-0 flex-col gap-3">
-        <section className={CARD}>
-          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-            <h2 className="text-sm font-semibold text-navy">{t('tresor.slicesTitle')}</h2>
+            <h3 className="text-[13px] font-semibold text-navy">{t('tresor.slicesTitle')}</h3>
             {slices.length > 0 && (
               <span className="inline-flex items-center rounded-sm border border-strong bg-desk-chrome px-2 py-0.5 text-[12px] font-semibold tabular-nums text-navy">
                 {slices.filter((s) => selected[s.id]).length} / {slices.length}
@@ -1071,11 +908,11 @@ export function TresorDossierPage() {
               </div>
             </>
           )}
-        </section>
+        </div>
 
-        <section className={CARD}>
+        <div className={SUB_CARD}>
             <div className="mb-1 flex flex-wrap items-center justify-between gap-2">
-              <h2 className="text-sm font-semibold text-navy">{t('tresor.reportsTitle')}</h2>
+              <h3 className="text-[13px] font-semibold text-navy">{t('tresor.reportsTitle')}</h3>
               <div className="flex flex-wrap items-center gap-1.5">
                 <Button
                   icon={Icons.selectAll}
@@ -1158,7 +995,116 @@ export function TresorDossierPage() {
                 );
               })}
             </div>
+        </div>
+
+        <div className={SUB_CARD}>
+          <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-[13px] font-semibold text-navy">{t('tresor.group7Title')}</h3>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <Button
+                icon={Icons.selectAll}
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setIncludeCnas14100(true);
+                  setIncludeCnas25Sanad(true);
+                  setIncludeCnas25Bayan(true);
+                  setIncludeHawalaTable(true);
+                }}
+              >
+                {t('tresor.group7All')}
+              </Button>
+              <Button
+                icon={Icons.selectNone}
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setIncludeCnas14100(false);
+                  setIncludeCnas25Sanad(false);
+                  setIncludeCnas25Bayan(false);
+                  setIncludeHawalaTable(false);
+                }}
+              >
+                {t('tresor.group7None')}
+              </Button>
+            </div>
+          </div>
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-1.5">
+            {(
+              [
+                [includeCnas14100, setIncludeCnas14100, 'tresor.cnas14100', 'tresorCnas14100'],
+                [includeCnas25Sanad, setIncludeCnas25Sanad, 'tresor.cnas25Sanad', 'tresorCnas25Sanad'],
+                [includeCnas25Bayan, setIncludeCnas25Bayan, 'tresor.cnas25Bayan', 'tresorCnas25Bayan'],
+                [includeHawalaTable, setIncludeHawalaTable, 'tresor.hawalaTable', 'tresorHawalaTable'],
+              ] as const
+            ).map(([checked, setChecked, labelKey, paperKind]) => {
+              const specialTag = specialPaperTag(paperKind);
+              return (
+                <label
+                  key={labelKey}
+                  title={t(labelKey)}
+                  className={`flex cursor-pointer items-center gap-2 rounded-sm border px-2.5 py-1.5 text-[13px] transition-colors ${
+                    checked
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-navy'
+                      : 'border-desk bg-desk-raised text-ink hover:bg-[var(--control-hover)]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+                    checked={checked}
+                    onChange={(e) => setChecked(e.target.checked)}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{t(labelKey)}</span>
+                  {specialTag ? (
+                    <span
+                      className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-amber-500/60 bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900"
+                      title={
+                        i18n.language === 'fr'
+                          ? `Papier spécial (${specialTag})`
+                          : `ورق خاص (${specialTag})`
+                      }
+                    >
+                      <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <path d="M3 1.5A1.5 1.5 0 0 1 4.5 0h7A1.5 1.5 0 0 1 13 1.5v13a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 14.5v-13ZM4.5 1a.5.5 0 0 0-.5.5V3h8V1.5a.5.5 0 0 0-.5-.5h-7ZM12 4H4v8h8V4Zm-8 9v1.5a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5V13H4Z" />
+                      </svg>
+                      {specialTag}
+                    </span>
+                  ) : null}
+                </label>
+              );
+            })}
+          </div>
+        </div>
+          </div>
         </section>
+        </div>
+
+        <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-0">
+          <TresorPrintActionsPanel
+            mode={actionMode}
+            onModeChange={changeActionMode}
+            busy={busy}
+            hasRun={Boolean(selectedRun)}
+            printers={printers}
+            printersLoading={printersLoading}
+            printer={printer}
+            onPrinterChange={(name) => {
+              setPrinter(name);
+              saveDevPrinter(name);
+            }}
+            specialPrinter={specialPrinter}
+            onSpecialPrinterChange={(name) => {
+              setSpecialPrinter(name);
+              saveDevSpecialPrinter(name);
+            }}
+            printScope={printScope}
+            onPrintScopeChange={setPrintScope}
+            sliceCount={summarySliceCount}
+            reportCount={summaryReportCount}
+            group7Count={summaryGroup7Count}
+            onStart={startAction}
+          />
         </div>
         </div>
       </div>
@@ -1253,7 +1199,7 @@ export function TresorDossierPage() {
         message={
           <span className="whitespace-pre-line">{autoPrintSummary}</span>
         }
-        confirmLabel={t('tresor.devAutoPrintStart')}
+        confirmLabel={t('tresor.actionAutoStart')}
         cancelLabel={t('common.cancel')}
         onCancel={() => {
           setConfirmAutoPrint(false);
