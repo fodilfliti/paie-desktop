@@ -5,6 +5,7 @@
 import { listSystemPrinters } from '../payroll/autoPrintTresorDossier';
 
 const STORAGE_KEY = 'ojor.print.printersByKind';
+const ADDED_PRINTERS_KEY = 'ojor.print.addedPrinters';
 
 /** Report kinds that appear in Settings (stable order). */
 export const PRINT_PRINTER_KINDS: { kind: string; labelAr: string; labelFr: string }[] = [
@@ -78,6 +79,62 @@ export function setPrinterForKind(kind: string, printer: string): void {
   if (printer.trim()) map[kind] = printer.trim();
   else delete map[kind];
   savePrintersByKind(map);
+}
+
+/** Curated list of printers added to the app on this PC (avoids querying Windows every preview). */
+export function loadAddedPrinters(): string[] {
+  try {
+    const raw = localStorage.getItem(ADDED_PRINTERS_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const seen = new Set<string>();
+    const out: string[] = [];
+    for (const item of parsed) {
+      if (typeof item !== 'string') continue;
+      const name = item.trim();
+      if (name && !seen.has(name)) {
+        seen.add(name);
+        out.push(name);
+      }
+    }
+    return out;
+  } catch {
+    return [];
+  }
+}
+
+export function saveAddedPrinters(printers: string[]): void {
+  try {
+    const seen = new Set<string>();
+    const clean: string[] = [];
+    for (const item of printers) {
+      const name = item.trim();
+      if (name && !seen.has(name)) {
+        seen.add(name);
+        clean.push(name);
+      }
+    }
+    localStorage.setItem(ADDED_PRINTERS_KEY, JSON.stringify(clean));
+  } catch {
+    /* ignore */
+  }
+}
+
+export function addAppPrinter(name: string): string[] {
+  const clean = name.trim();
+  const list = loadAddedPrinters();
+  if (clean && !list.includes(clean)) {
+    list.push(clean);
+    saveAddedPrinters(list);
+  }
+  return list;
+}
+
+export function removeAppPrinter(name: string): string[] {
+  const next = loadAddedPrinters().filter((p) => p !== name);
+  saveAddedPrinters(next);
+  return next;
 }
 
 export { listSystemPrinters };

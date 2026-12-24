@@ -14,6 +14,7 @@ import {
 import {
   getPrinterForKind,
   listSystemPrinters,
+  loadAddedPrinters,
   setPrinterForKind,
 } from './printPrinterPrefs';
 import {
@@ -60,7 +61,9 @@ export function PrintPreviewPage() {
       return;
     }
     setPayload(p);
-    setPrinter(getPrinterForKind(p.kind || ''));
+    const savedForKind = getPrinterForKind(p.kind || '');
+    const added = loadAddedPrinters();
+    setPrinter(savedForKind || (added.length === 1 ? added[0]! : ''));
     setPaper(getPaperForKind(p.kind || ''));
     document.title = '\u00A0';
     try {
@@ -72,6 +75,12 @@ export function PrintPreviewPage() {
   }, []);
 
   useEffect(() => {
+    const added = loadAddedPrinters();
+    if (added.length > 0) {
+      setPrinters(added);
+      setPrintersLoading(false);
+      return;
+    }
     let cancelled = false;
     setPrintersLoading(true);
     void listSystemPrinters()
@@ -230,7 +239,7 @@ export function PrintPreviewPage() {
                     ? 'اختر طابعة'
                     : 'Choisir une imprimante'}
               </option>
-              {printers.map((p) => (
+              {(printer && !printers.includes(printer) ? [printer, ...printers] : printers).map((p) => (
                 <option key={p} value={p} title={p}>
                   {p}
                 </option>

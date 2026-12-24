@@ -1,13 +1,16 @@
 /**
  * Admin: default printer per report kind (local to this PC).
  */
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, Icons, useFlash } from '../../components/ui';
 import {
   PRINT_PRINTER_KINDS,
+  addAppPrinter,
   listSystemPrinters,
+  loadAddedPrinters,
   loadPrintersByKind,
+  removeAppPrinter,
   savePrintersByKind,
   type PrintersByKind,
 } from '../print/printPrinterPrefs';
@@ -24,29 +27,49 @@ import type { PrintPageKind } from '@paie/shared';
 export function PrinterPrefsPanel({ embedded = false }: { embedded?: boolean }) {
   const { t, i18n } = useTranslation();
   const ar = !i18n.language?.startsWith('fr');
-  const [printers, setPrinters] = useState<string[]>([]);
+  const [addedPrinters, setAddedPrinters] = useState<string[]>(() => loadAddedPrinters());
+  const [systemPrinters, setSystemPrinters] = useState<string[]>([]);
+  const [selectedSystemPrinter, setSelectedSystemPrinter] = useState('');
   const [map, setMap] = useState<PrintersByKind>(() => loadPrintersByKind());
   const [paperMap, setPaperMap] = useState<PaperByKind>(() => loadPaperByKind());
   const [loading, setLoading] = useState(false);
   const { flash } = useFlash();
 
-  useEffect(() => {
-    let cancelled = false;
+  const onLoadSystemPrinters = () => {
     setLoading(true);
     void listSystemPrinters()
       .then((names) => {
-        if (!cancelled) setPrinters(names);
+        setSystemPrinters(names);
+        const firstNew = names.find((n) => !addedPrinters.includes(n)) ?? '';
+        setSelectedSystemPrinter(firstNew);
+        if (names.length === 0) {
+          flash(t('admin.printerPrefsEmpty'), 'error');
+        }
       })
       .catch(() => {
-        if (!cancelled) setPrinters([]);
+        setSystemPrinters([]);
+        flash(t('admin.printerPrefsEmpty'), 'error');
       })
       .finally(() => {
-        if (!cancelled) setLoading(false);
+        setLoading(false);
       });
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+  };
+
+  const onAddPrinter = () => {
+    const name = selectedSystemPrinter.trim();
+    if (!name) return;
+    const next = addAppPrinter(name);
+    setAddedPrinters(next);
+    const nextCandidate = systemPrinters.find((n) => !next.includes(n)) ?? '';
+    setSelectedSystemPrinter(nextCandidate);
+  };
+
+  const onRemovePrinter = (name: string) => {
+    const next = removeAppPrinter(name);
+    setAddedPrinters(next);
+  };
+
+  const availableSystemPrinters = systemPrinters.filter((p) => !addedPrinters.includes(p));
 
   const onChange = (kind: string, value: string) => {
     setMap((prev) => {
@@ -91,14 +114,97 @@ export function PrinterPrefsPanel({ embedded = false }: { embedded?: boolean }) 
           <p className="mb-3 text-[13px] text-ink-secondary">{t('admin.printerPrefsHint')}</p>
         </>
       )}
-      {loading ? (
-        <p className="mb-2 text-[13px] text-ink-muted">{t('admin.printerPrefsLoading')}</p>
-      ) : printers.length === 0 ? (
-        <p className="mb-2 text-[13px] text-danger">{t('admin.printerPrefsEmpty')}</p>
-      ) : null}
+      {/* Curated app printers: select from Windows once so previews never run PowerShell */}
+      <div className="mb-3 rounded-sm border border-desk bg-desk-chrome p-2.5">
+        <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
+          <span className="text-[13px] font-semibold text-navy">
+            {ar ? 'طابعات التطبيق المضافة' : "Imprimantes ajoutées à l'application"}
+          </span>
+          <Button
+            icon={Icons.refresh}
+            variant="secondary"
+            type="button"
+            disabled={loading}
+            onClick={onLoadSystemPrinters}
+          >
+            {loading
+              ? t('admin.printerPrefsLoading')
+              : ar
+                ? 'جلب طابعات النظام'
+                : 'Charger imprimantes système'}
+          </Button>
+        </div>
+
+        {systemPrinters.length > 0 ? (
+          <div className="mb-2 flex flex-wrap items-center gap-2">
+            <select
+              className="desk-control h-7 min-w-[14rem] flex-1 px-1.5 text-[13px]"
+              value={selectedSystemPrinter}
+              onChange={(e) => setSelectedSystemPrinter(e.target.value)}
+            >
+              <option value="">
+                {availableSystemPrinters.length === 0
+                  ? ar
+                    ? 'تمت إضافة جميع طابعات النظام'
+                    : 'Toutes les imprimantes sont ajoutées'
+                  : ar
+                    ? 'اختر طابعة من النظام…'
+                    : 'Choisir une imprimante système…'}
+              </option>
+              {availableSystemPrinters.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </select>
+            <Button
+              icon={Icons.add}
+              variant="primary"
+              type="button"
+              disabled={!selectedSystemPrinter}
+              onClick={onAddPrinter}
+            >
+              {ar ? 'إضافة' : 'Ajouter'}
+            </Button>
+          </div>
+        ) : null}
+
+        {addedPrinters.length > 0 ? (
+          <div className="flex flex-wrap gap-1.5">
+            {addedPrinters.map((p) => (
+              <span
+                key={p}
+                className="inline-flex items-center gap-1.5 rounded-sm border border-strong bg-desk-raised px-2 py-0.5 text-[12px] font-medium text-ink"
+              >
+                <span>{p}</span>
+                <button
+                  type="button"
+                  className="text-danger hover:opacity-80"
+                  title={ar ? 'حذف الطابعة' : "Retirer l'imprimante"}
+                  onClick={() => onRemovePrinter(p)}
+                >
+                  ×
+                </button>
+              </span>
+            ))}
+          </div>
+        ) : (
+          <p className="text-[12px] text-ink-muted">
+            {ar
+              ? 'لم تتم إضافة أي طابعة بعد. اضغط «جلب طابعات النظام» لاختيار طابعة وإضافتها للتطبيق.'
+              : "Aucune imprimante ajoutée. Cliquez sur « Charger imprimantes système » pour en ajouter une."}
+          </p>
+        )}
+      </div>
+
       <div className="max-h-72 space-y-1.5 overflow-auto rounded-sm border border-desk bg-desk-chrome p-2">
         {PRINT_PRINTER_KINDS.map((row) => {
           const paperChoices = paperChoicesForKind(row.kind);
+          const currentVal = map[row.kind] ?? '';
+          const rowPrinters =
+            currentVal && !addedPrinters.includes(currentVal)
+              ? [currentVal, ...addedPrinters]
+              : addedPrinters;
           return (
             <div
               key={row.kind}
@@ -113,12 +219,11 @@ export function PrinterPrefsPanel({ embedded = false }: { embedded?: boolean }) 
               </span>
               <select
                 className="desk-control h-7 w-full px-1 text-[13px]"
-                value={map[row.kind] ?? ''}
-                disabled={loading}
+                value={currentVal}
                 onChange={(e) => onChange(row.kind, e.target.value)}
               >
                 <option value="">{t('admin.printerPrefsSystemDefault')}</option>
-                {printers.map((p) => (
+                {rowPrinters.map((p) => (
                   <option key={p} value={p}>
                     {p}
                   </option>

@@ -38,6 +38,7 @@ import {
   saveTresorIdentityVisibility,
 } from '../print/loadTresorMeta';
 import type { DocumentLocale } from '../../types/printTemplate';
+import { loadAddedPrinters } from '../print/printPrinterPrefs';
 import {
   autoPrintTresorDossier,
   listSystemPrinters,
@@ -61,7 +62,9 @@ import {
   DEFAULT_TRESOR_GROUP7,
   DEFAULT_TRESOR_REPORTS,
   loadTresorDossierSelection,
+  loadTresorPrintParams,
   saveTresorDossierSelection,
+  saveTresorPrintParams,
   selectionFromFilters,
   type TresorChannelFilter,
   type TresorKindFilter,
@@ -124,12 +127,15 @@ export function TresorDossierPage() {
   const { go, user } = useAuth();
   const showDevPrint = showAdvancedAdminTools(user?.username);
   const savedSel = useMemo(() => loadTresorDossierSelection(), []);
+  const savedParams = useMemo(() => loadTresorPrintParams(), []);
   const [runs, setRuns] = useState<{ id: string; year: number; month: number }[]>(
     [],
   );
   const [runKey, setRunKey] = useState('');
-  const [mandatNo, setMandatNo] = useState('001');
-  const [mandatDate, setMandatDate] = useState(todayDdMmYyyy);
+  const [mandatNo, setMandatNo] = useState(() => savedParams?.mandatNo || '001');
+  const [mandatDate, setMandatDate] = useState(
+    () => savedParams?.mandatDate || todayDdMmYyyy(),
+  );
   const [locale, setLocale] = useState<DocumentLocale>(() => loadPrintLocale());
   const [slices, setSlices] = useState<TresorSlicePreview[]>([]);
   const [selected, setSelected] = useState<Record<string, boolean>>({});
@@ -241,6 +247,13 @@ export function TresorDossierPage() {
 
   useEffect(() => {
     if (!showDevPrint) return;
+    const added = loadAddedPrinters();
+    if (added.length > 0) {
+      setPrinters(added);
+      setPrinter((prev) => (prev && added.includes(prev) ? prev : (added[0] ?? prev)));
+      setPrintersLoading(false);
+      return;
+    }
     let cancelled = false;
     setPrintersLoading(true);
     void (async () => {
@@ -447,6 +460,7 @@ export function TresorDossierPage() {
     setMsg('');
     try {
       savePrintLocale(locale);
+      saveTresorPrintParams({ mandatNo, mandatDate });
       const res = await runTresorDossier(opts);
       setMsg(
         t(res.messageKey, res.messageParams as Record<string, string | number>),
