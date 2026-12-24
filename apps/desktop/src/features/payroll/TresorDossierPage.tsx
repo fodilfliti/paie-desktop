@@ -39,6 +39,7 @@ import {
 } from '../print/loadTresorMeta';
 import type { DocumentLocale } from '../../types/printTemplate';
 import { loadAddedPrinters } from '../print/printPrinterPrefs';
+import { getPaperForKind } from '../print/printPaperPrefs';
 import {
   autoPrintTresorDossier,
   listSystemPrinters,
@@ -104,19 +105,50 @@ function shortSliceLabel(
 const REPORT_KEYS_ALL: Array<{
   key: keyof TresorSliceReportFlags;
   labelKey: string;
+  paperKind: string;
 }> = [
-  { key: 'includeR1', labelKey: 'tresor.reportR1' },
-  { key: 'includeR2', labelKey: 'tresor.reportR2' },
-  { key: 'includeR4', labelKey: 'tresor.reportR4' },
-  { key: 'includeR4Bank', labelKey: 'tresor.reportR4Bank' },
-  { key: 'includeR5', labelKey: 'tresor.reportR5' },
-  { key: 'includeR6', labelKey: 'tresor.reportR6' },
-  { key: 'includeR3Cnas', labelKey: 'tresor.reportR3Cnas' },
-  { key: 'includeR3CnasDetail', labelKey: 'tresor.reportR3CnasDetail' },
-  { key: 'includeR3CosGlobal', labelKey: 'tresor.reportR3CosGlobal' },
-  { key: 'includeR3Cos', labelKey: 'tresor.reportR3Cos' },
-  { key: 'includeRIrg', labelKey: 'tresor.reportRIrg' },
+  { key: 'includeR1', labelKey: 'tresor.reportR1', paperKind: 'paieList' },
+  { key: 'includeR2', labelKey: 'tresor.reportR2', paperKind: 'tresorRecap' },
+  { key: 'includeR4', labelKey: 'tresor.reportR4', paperKind: 'tresorAvis' },
+  { key: 'includeR4Bank', labelKey: 'tresor.reportR4Bank', paperKind: 'tresorBankAvis' },
+  { key: 'includeR5', labelKey: 'tresor.reportR5', paperKind: 'tresorIchar' },
+  { key: 'includeR6', labelKey: 'tresor.reportR6', paperKind: 'tresorChahadat' },
+  { key: 'includeR3Cnas', labelKey: 'tresor.reportR3Cnas', paperKind: 'cnas' },
+  { key: 'includeR3CnasDetail', labelKey: 'tresor.reportR3CnasDetail', paperKind: 'cnasDetail' },
+  { key: 'includeR3CosGlobal', labelKey: 'tresor.reportR3CosGlobal', paperKind: 'cos' },
+  { key: 'includeR3Cos', labelKey: 'tresor.reportR3Cos', paperKind: 'cos' },
+  { key: 'includeRIrg', labelKey: 'tresor.reportRIrg', paperKind: 'declG50' },
 ];
+
+function specialPaperTag(paperKind: string): string | null {
+  const p = getPaperForKind(paperKind);
+  if (p === 'continuous-15x11') return '15×11';
+  if (p === 'a3-landscape') return 'A3';
+  return null;
+}
+
+/** Print-time paper filter. Does not change the Reports checkboxes. */
+export type PrintScope = 'all' | 'a4' | 'special';
+
+/** Check whether a report/group-7 item matches the selected auto-print paper scope. */
+function matchesPrintScope(paperKind: string, scope: PrintScope): boolean {
+  if (scope === 'all') return true;
+  const special = Boolean(specialPaperTag(paperKind));
+  return scope === 'special' ? special : !special;
+}
+
+/** Keep only the selected reports that match the print scope (checkboxes untouched). */
+function applyPrintScope(
+  flags: Required<TresorSliceReportFlags>,
+  scope: PrintScope,
+): Required<TresorSliceReportFlags> {
+  if (scope === 'all') return flags;
+  const out = { ...flags };
+  for (const r of REPORT_KEYS_ALL) {
+    if (!matchesPrintScope(r.paperKind, scope)) out[r.key] = false;
+  }
+  return out;
+}
 
 const REPORT_KEYS = REPORT_KEYS_ALL.filter(
   (r) => r.key !== 'includeR3CnasDetail' || showCnasDetailReport(),
@@ -156,6 +188,7 @@ export function TresorDossierPage() {
       return base;
     },
   );
+  const [printScope, setPrintScope] = useState<PrintScope>('all');
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   busyRef.current = busy;
@@ -399,6 +432,11 @@ export function TresorDossierPage() {
 
   function dossierOptions(extra?: {
     hawalaTableOnly?: boolean;
+    reports?: Required<TresorSliceReportFlags>;
+    includeHawalaTable?: boolean;
+    includeCnas14100?: boolean;
+    includeCnas25Sanad?: boolean;
+    includeCnas25Bayan?: boolean;
   }): TresorDossierOptions | null {
     if (!selectedRun) return null;
     return {
@@ -431,14 +469,25 @@ export function TresorDossierPage() {
    * Validate slice/reports/group-7 selection. Group-7 alone is allowed
    * (hawalaTableOnly) — same rules for print, save, and auto-print.
    */
-  function prepareDossierOpts():
+  function prepareDossierOpts(scope: PrintScope = 'all'):
     | { ok: true; opts: TresorDossierOptions }
     | { ok: false; messageKey: string } {
-    const opts = dossierOptions();
+    const scoped = applyPrintScope(reports, scope);
+    const g7Hawala = includeHawalaTable && matchesPrintScope('tresorHawalaTable', scope);
+    const g7Cnas14100 = includeCnas14100 && matchesPrintScope('tresorCnas14100', scope);
+    const g7Cnas25Sanad = includeCnas25Sanad && matchesPrintScope('tresorCnas25Sanad', scope);
+    const g7Cnas25Bayan = includeCnas25Bayan && matchesPrintScope('tresorCnas25Bayan', scope);
+    const opts = dossierOptions({
+      reports: scoped,
+      includeHawalaTable: g7Hawala,
+      includeCnas14100: g7Cnas14100,
+      includeCnas25Sanad: g7Cnas25Sanad,
+      includeCnas25Bayan: g7Cnas25Bayan,
+    });
     if (!opts) return { ok: false, messageKey: 'tresor.noRun' };
     const hasSlice = (opts.sliceIds?.length ?? 0) > 0;
-    const hasReports = anySliceReportSelected(reports);
-    const hasG7 = anyGroup7Selected();
+    const hasReports = anySliceReportSelected(scoped);
+    const hasG7 = g7Hawala || g7Cnas14100 || g7Cnas25Sanad || g7Cnas25Bayan;
     if ((!hasSlice || !hasReports) && !hasG7) {
       return {
         ok: false,
@@ -503,7 +552,8 @@ export function TresorDossierPage() {
       lines.push(t('tresor.autoPrintConfirmNoSlices'));
     }
 
-    const reportNames = REPORT_KEYS.filter((r) => reports[r.key]).map((r) =>
+    const scopedReports = applyPrintScope(reports, printScope);
+    const reportNames = REPORT_KEYS.filter((r) => scopedReports[r.key]).map((r) =>
       t(r.labelKey),
     );
     if (reportNames.length > 0) {
@@ -517,10 +567,18 @@ export function TresorDossierPage() {
     }
 
     const g7: string[] = [];
-    if (includeCnas14100) g7.push(t('tresor.cnas14100'));
-    if (includeCnas25Sanad) g7.push(t('tresor.cnas25Sanad'));
-    if (includeCnas25Bayan) g7.push(t('tresor.cnas25Bayan'));
-    if (includeHawalaTable) g7.push(t('tresor.hawalaTable'));
+    if (includeCnas14100 && matchesPrintScope('tresorCnas14100', printScope)) {
+      g7.push(t('tresor.cnas14100'));
+    }
+    if (includeCnas25Sanad && matchesPrintScope('tresorCnas25Sanad', printScope)) {
+      g7.push(t('tresor.cnas25Sanad'));
+    }
+    if (includeCnas25Bayan && matchesPrintScope('tresorCnas25Bayan', printScope)) {
+      g7.push(t('tresor.cnas25Bayan'));
+    }
+    if (includeHawalaTable && matchesPrintScope('tresorHawalaTable', printScope)) {
+      g7.push(t('tresor.hawalaTable'));
+    }
     if (g7.length > 0) {
       lines.push(
         t('tresor.autoPrintConfirmGroup7', {
@@ -536,7 +594,7 @@ export function TresorDossierPage() {
   /** Validate selection + printer, then ask confirm — only selected items will print. */
   function requestAutoPrint(byPaper = false) {
     if (!selectedRun) return;
-    const prepared = prepareDossierOpts();
+    const prepared = prepareDossierOpts(printScope);
     if (!prepared.ok) {
       setMsg(t(prepared.messageKey));
       setMsgTone('error');
@@ -554,7 +612,7 @@ export function TresorDossierPage() {
 
   async function autoPrintAll() {
     if (!selectedRun) return;
-    const prepared = prepareDossierOpts();
+    const prepared = prepareDossierOpts(printScope);
     if (!prepared.ok) {
       setMsg(t(prepared.messageKey));
       setMsgTone('error');
@@ -802,6 +860,26 @@ export function TresorDossierPage() {
                   )}
                 </ToolbarSelect>
               </label>
+              <label className="mb-2 flex flex-col gap-0.5">
+                <span className="font-medium text-ink">
+                  {i18n.language === 'fr' ? 'Papiers à imprimer' : 'الأوراق للطباعة'}
+                </span>
+                <ToolbarSelect
+                  value={printScope}
+                  disabled={busy}
+                  onChange={(e) => setPrintScope(e.target.value as PrintScope)}
+                >
+                  <option value="all">
+                    {i18n.language === 'fr' ? 'Tous les papiers' : 'كل الأوراق'}
+                  </option>
+                  <option value="a4">
+                    {i18n.language === 'fr' ? 'A4 uniquement' : 'A4 فقط'}
+                  </option>
+                  <option value="special">
+                    {i18n.language === 'fr' ? 'Papier spécial uniquement' : 'ورق خاص فقط'}
+                  </option>
+                </ToolbarSelect>
+              </label>
               <div className="flex flex-wrap gap-2">
                 <Button
                   icon={Icons.print}
@@ -1013,8 +1091,9 @@ export function TresorDossierPage() {
             </div>
             <p className="mb-2 text-[12px] text-ink-muted">{t('tresor.reportsHint')}</p>
             <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-1.5">
-              {REPORT_KEYS.map(({ key, labelKey }) => {
+              {REPORT_KEYS.map(({ key, labelKey, paperKind }) => {
                 const isOn = !!reports[key];
+                const specialTag = specialPaperTag(paperKind);
                 return (
                   <label
                     key={key}
@@ -1032,7 +1111,22 @@ export function TresorDossierPage() {
                         setReports((prev) => ({ ...prev, [key]: e.target.checked }))
                       }
                     />
-                    <span className="truncate">{t(labelKey)}</span>
+                    <span className="min-w-0 flex-1 truncate">{t(labelKey)}</span>
+                    {specialTag ? (
+                      <span
+                        className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-amber-500/60 bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900"
+                        title={
+                          i18n.language === 'fr'
+                            ? `Papier spécial (${specialTag})`
+                            : `ورق خاص (${specialTag})`
+                        }
+                      >
+                        <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                          <path d="M3 1.5A1.5 1.5 0 0 1 4.5 0h7A1.5 1.5 0 0 1 13 1.5v13a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 14.5v-13ZM4.5 1a.5.5 0 0 0-.5.5V3h8V1.5a.5.5 0 0 0-.5-.5h-7ZM12 4H4v8h8V4Zm-8 9v1.5a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5V13H4Z" />
+                        </svg>
+                        {specialTag}
+                      </span>
+                    ) : null}
                   </label>
                 );
               })}
