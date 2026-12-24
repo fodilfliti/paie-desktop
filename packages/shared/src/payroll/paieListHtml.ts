@@ -285,13 +285,13 @@ function docPageHtml(
     ${amountWordsLineHtml(L.amountInWordsPrefix, words, fr ? 'fr' : 'ar', esc)}
     ${
       doc.groupGross != null
-        ? `<div class="grand-total"><span class="gt-lab">${esc(L.grandTotal)} :</span> <strong class="gt-num">${esc(fmtDa(doc.groupGross))}</strong></div>
+        ? `<div class="grand-total-wrap"><div class="grand-total"><span class="gt-lab">${esc(L.grandTotal)} :</span> <strong class="gt-num">${esc(fmtDa(doc.groupGross))}</strong></div>
     ${amountWordsLineHtml(
       L.amountInWordsGlobalPrefix,
       (fr ? doc.groupAmountInWords_fr : doc.groupAmountInWords_ar) ?? '',
       fr ? 'fr' : 'ar',
       esc,
-    )}`
+    )}</div>`
         : ''
     }
     <div class="sign">
@@ -361,6 +361,8 @@ body {
   background: #fff;
 }
 .page { direction: rtl; }
+/* Hidden for now (global recap page follows R1); keep markup in case needed later. */
+.grand-total-wrap { display: none; }
 .grand-total { margin-top: 2mm; font-weight: 700; font-size: 10pt; }
 .grand-total .gt-num { font-variant-numeric: tabular-nums; }
 .page.break { page-break-after: always; break-after: page; }

@@ -18,7 +18,7 @@ export const PRINT_PRINTER_KINDS: { kind: string; labelAr: string; labelFr: stri
   { kind: 'cos', labelAr: 'سند الأعمال الاجتماعية', labelFr: 'Titre recettes COS' },
   { kind: 'tresorRecap', labelAr: 'نفقات الراتب (T1)', labelFr: 'Nafaqat / RECAP' },
   { kind: 'tresorAvis', labelAr: 'بيان بالتحويل', labelFr: 'Avis de virement' },
-  { kind: 'tresorBankAvis', labelAr: 'إشعار بالتحويل (البنوك)', labelFr: 'Avis de virement (banques)' },
+  { kind: 'tresorBankAvis', labelAr: 'إشعار بالتحويل (البنوك / الخزينة)', labelFr: 'Avis de virement (banques / Trésor)' },
   { kind: 'tresorIchar', labelAr: 'إشعار بالتحويل', labelFr: 'Avis COS' },
   { kind: 'tresorChahadat', labelAr: 'شهادة أداء الخدمة', labelFr: 'Attestation de service' },
   { kind: 'tresorSosial', labelAr: 'مساهمة الخدمات الاجتماعية', labelFr: 'Cotisation OS' },

@@ -615,7 +615,7 @@ function buildPackForSlice(
   });
 
   const r4BankAvis =
-    slice.channel === 'BANKS'
+    slice.channel === 'BANKS' || slice.channel === 'TRESOR'
       ? buildTresorBankAvisDocuments({
           groups: bankGroups.map((group) => ({
             bankLabel_ar: group[0]?.bankLabel_ar || paymentMode_ar,

@@ -380,7 +380,12 @@ function sumRows(rows: PaieListRow[]): PaieListTotals {
   const sum = (fn: (r: PaieListRow) => number) =>
     round2(rows.reduce((s, r) => s + fn(r), 0));
   const gross = sum((r) => r.gross);
-  const employerSs = round2(gross * PAIE_LIST_SS_EMPLOYER_RATE);
+  const af = sum((r) => r.af);
+  const salaireUnique = sum((r) => r.salaireUnique);
+  // 25% employer CNAS = (gross - chapter 15000 [15110 AF + 15130 salaire unique]) × 0.25
+  const employerSs = round2(
+    Math.max(0, round2(gross - af - salaireUnique)) * PAIE_LIST_SS_EMPLOYER_RATE,
+  );
   return {
     net: sum((r) => r.net),
     monthlyDedPriorYear: sum((r) => r.monthlyDedPriorYear),
@@ -390,8 +395,8 @@ function sumRows(rows: PaieListRow[]): PaieListTotals {
     otherDed: sum((r) => r.otherDed),
     irg: sum((r) => r.irg),
     oeuvreSocial: sum((r) => r.oeuvreSocial),
-    af: sum((r) => r.af),
-    salaireUnique: sum((r) => r.salaireUnique),
+    af,
+    salaireUnique,
     allowances: sum((r) => r.allowances),
     indemnities: sum((r) => r.indemnities),
     increases: sum((r) => r.increases),

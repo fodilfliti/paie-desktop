@@ -189,7 +189,7 @@ export function buildTresorBankAvisHtml(
 <html lang="${locale}" dir="${locale === 'fr' ? 'ltr' : 'rtl'}">
 <head>
 <meta charset="utf-8"/>
-<title>${locale === 'fr' ? 'Avis de virement — banques' : 'إشعار بالتحويل — البنوك'}</title>
+<title>${locale === 'fr' ? 'Avis de virement — banques / Trésor' : 'إشعار بالتحويل — البنوك / الخزينة'}</title>
 <style>${CSS}</style>
 </head>
 <body class="${langClass}">

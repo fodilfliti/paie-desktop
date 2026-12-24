@@ -884,11 +884,9 @@ describe('paie list بيان الراتب (TX2)', () => {
     assert.equal(titRecap.rows.length, 1);
     assert.equal(titRecap.rows[0]!.designation, PAIE_LIST_AR.recapCcp);
     assert.equal(contRecap.rows[0]!.designation, 'BEA');
-    const gross =
-      calc.baseImposable + calc.af + calc.salaireUnique + (calc.majoration ?? 0);
     assert.equal(
       tit.totals.employerSs,
-      Math.round(gross * PAIE_LIST_SS_EMPLOYER_RATE * 100) / 100,
+      Math.round(calc.baseImposable * PAIE_LIST_SS_EMPLOYER_RATE * 100) / 100,
     );
   });
 

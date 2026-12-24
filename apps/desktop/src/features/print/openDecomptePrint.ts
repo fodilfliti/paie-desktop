@@ -767,7 +767,7 @@ export async function openTresorBankAvisPrint(
 ): Promise<boolean> {
   if (docs.length === 0) return false;
   const html = buildTresorBankAvisHtml(docs, locale);
-  const title = locale === 'fr' ? 'Avis de virement — banques' : 'إشعار بالتحويل — البنوك';
+  const title = locale === 'fr' ? 'Avis de virement — banques / Trésor' : 'إشعار بالتحويل — البنوك / الخزينة';
   return openPrintPreview({ html, title, locale, kind: 'tresorBankAvis' });
 }
 
