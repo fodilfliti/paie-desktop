@@ -19,6 +19,7 @@ export interface TresorRecapSlipInput {
   calc: PayslipCalcResult;
   paymentMethodCode: string | null | undefined;
   paymentMethodLabel?: string | null;
+  bankSortOrder?: number | null;
   isContractuel: boolean;
   oeuvreSocial?: number;
 }
@@ -133,6 +134,7 @@ export function buildTresorMandatRecap(opts: {
   let netBanks = 0;
   let baseImposable = 0;
   const bankNets = new Map<string, number>();
+  const bankSortOrders = new Map<string, number>();
 
   for (const s of slips) {
     const c = s.calc;
@@ -167,6 +169,14 @@ export function buildTresorMandatRecap(opts: {
         (s.paymentMethodCode && String(s.paymentMethodCode).trim()) ||
         'Banque';
       bankNets.set(lab, round2((bankNets.get(lab) ?? 0) + (c.net ?? 0)));
+      const ord =
+        s.bankSortOrder != null && Number.isFinite(s.bankSortOrder)
+          ? s.bankSortOrder
+          : 9999;
+      const prevOrd = bankSortOrders.get(lab);
+      if (prevOrd === undefined || ord < prevOrd) {
+        bankSortOrders.set(lab, ord);
+      }
     }
   }
 
@@ -234,7 +244,7 @@ export function buildTresorMandatRecap(opts: {
       imputation: articlePosteCode,
     },
     {
-      note: String(year),
+      note: '',
       leftAmount: round2(mutuelle + otherDed),
       beneficiaryAccount: '4317000000',
       beneficiaryLabel_ar: 'اقتطاع سند التحصيد ( الخصم +العطل المرضية)',
@@ -256,7 +266,13 @@ export function buildTresorMandatRecap(opts: {
   const netChannelLines: TresorNetChannelLine[] = [];
   if (netCcp > 0) netChannelLines.push({ label: 'ح ب ج', amount: netCcp });
   if (netTresor > 0) netChannelLines.push({ label: 'الخزينة', amount: netTresor });
-  for (const [label, amount] of bankNets) {
+  const sortedBanks = [...bankNets.entries()].sort((a, b) => {
+    const oa = bankSortOrders.get(a[0]) ?? 9999;
+    const ob = bankSortOrders.get(b[0]) ?? 9999;
+    if (oa !== ob) return oa - ob;
+    return a[0].localeCompare(b[0]);
+  });
+  for (const [label, amount] of sortedBanks) {
     if (amount > 0) netChannelLines.push({ label, amount });
   }
   if (netChannelLines.length === 0 && net > 0) {

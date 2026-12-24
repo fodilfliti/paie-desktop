@@ -456,6 +456,7 @@ function buildPackForSlice(
       calc: s.calc,
       paymentMethodCode: s.paymentMethodCode,
       paymentMethodLabel: s.bankLabel_ar || s.bankLabel_fr || s.paymentMethodCode,
+      bankSortOrder: s.bankSortOrder,
       isContractuel: s.isContractuel,
       oeuvreSocial: s.oeuvreSocial,
     })),

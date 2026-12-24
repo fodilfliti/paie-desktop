@@ -304,17 +304,17 @@ body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size:
 .page { direction: rtl; padding: 3mm 4mm; }
 .page.break { page-break-after: always; break-after: page; }
 .lang-fr .page { direction: ltr; }
-.top { text-align: center; margin-bottom: 3mm; }
+.top { text-align: center; margin-bottom: 1.5mm; }
 .republic { font-weight: 700; font-size: calc(12pt + 4px); }
 .republic-fr { font-weight: 700; font-size: calc(9.5pt + 4px); margin-top: 1px; letter-spacing: 0.02em; }
-.form-id { font-weight: 700; font-size: 13pt; margin-top: 2px; }
-.scope { font-size: 10pt; margin-top: 2px; }
+.form-id { font-weight: 700; font-size: 13pt; margin-top: 1px; }
+.scope { font-size: 10pt; margin-top: 1px; }
 .hdr-row {
   display: flex;
   justify-content: space-between;
   align-items: flex-start;
   gap: 10px;
-  margin-bottom: 4mm;
+  margin-bottom: 2mm;
 }
 .hdr-row .meta-kv {
   flex: 1 1 0;
@@ -331,7 +331,7 @@ body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size:
   margin-bottom: 0;
 }
 .mid-row {
-  margin-bottom: 4mm;
+  margin-bottom: 2mm;
 }
 .mid-row .net-block { max-width: 50%; }
 .ded-row {
@@ -339,7 +339,7 @@ body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size:
   justify-content: space-between;
   align-items: flex-start;
   gap: 10px;
-  margin-bottom: 4mm;
+  margin-bottom: 2mm;
 }
 .meta-kv {
   font-size: 9pt;
@@ -367,14 +367,14 @@ table.art-tbl {
 table.box2, table.lolf3, table.net-tbl {
   width: 100%;
   border-collapse: collapse;
-  margin-bottom: 4mm;
+  margin-bottom: 2mm;
 }
 table.box2 td, table.lolf3 td,
 table.net-tbl td, table.art-tbl td,
 table.ded td,
 table.lolf3 th, table.net-tbl th, table.art-tbl th, table.ded th {
   border: 1px solid #000;
-  padding: 2.2mm 2mm;
+  padding: 1.2mm 1.8mm;
   vertical-align: middle;
   color: #000;
 }
@@ -387,7 +387,7 @@ table.lolf3 th, table.art-tbl th, table.ded th, table.net-tbl th {
   text-align: center;
   font-size: 8.5pt;
   background: #cfcfcf;
-  padding: 2.5mm 2mm;
+  padding: 1.4mm 1.8mm;
 }
 table.lolf3 .c, .num {
   text-align: center;
@@ -428,7 +428,7 @@ tr.tot { font-weight: 700; }
   justify-content: space-between;
   align-items: flex-start;
   gap: 10px;
-  margin-top: 5mm;
+  margin-top: 2mm;
 }
 .frame-amount {
   flex: 1 1 0;
@@ -436,8 +436,8 @@ tr.tot { font-weight: 700; }
   font-size: 9pt;
 }
 .frame {
-  flex: 0 0 55%;
-  max-width: 55%;
+  flex: 0 0 35%;
+  max-width: 35%;
 }
 table.frame-tbl {
   width: 100%;
@@ -447,7 +447,7 @@ table.frame-tbl {
 table.frame-tbl th,
 table.frame-tbl td {
   border: 1px solid #000;
-  padding: 2.2mm 2mm;
+  padding: 1.1mm 1.8mm;
   vertical-align: middle;
   color: #000;
 }
@@ -456,8 +456,8 @@ table.frame-tbl thead th {
   font-weight: 700;
   font-size: 9pt;
   text-align: center;
-  line-height: 1.3;
-  padding: 2.5mm 2mm;
+  line-height: 1.25;
+  padding: 1.3mm 1.8mm;
 }
 table.frame-tbl tbody td.lab {
   width: 62%;
@@ -468,53 +468,51 @@ table.frame-tbl tbody td.lab {
 }
 table.frame-tbl tbody td.val {
   background: #fff;
-  min-height: 9mm;
-  height: 9mm;
+  min-height: 6mm;
+  height: 6mm;
 }
 .sign-row {
   display: grid;
   grid-template-columns: 1fr 1fr;
   gap: 10px;
-  margin-top: 6mm;
+  margin-top: 2.5mm;
   align-items: start;
   font-weight: 700;
   font-size: 9pt;
 }
-.sign-row .stamp { min-height: 18mm; }
+.sign-row .stamp { min-height: 10mm; }
 .sign-ord { text-align: start; }
 .sign-acc { text-align: end; }
 ${AMOUNT_WORDS_CSS}
 ${TRESOR_LARGE_PRINT_CSS}
-/* T1 body tables: bigger labels + values (this report has spare room), bolder, key figures biggest. */
-table.net-tbl, table.art-tbl, table.ded, table.frame-tbl { font-size: calc(9pt + 5px); }
-table.net-tbl th, table.art-tbl th, table.ded th { font-size: calc(8.5pt + 5px); }
-/* مبلغ الإجمالي للدفع (الإجمالي الخام- مجموع الإقتطاعات): +4px over the previous size */
-table.net-tbl th.net-h { font-size: calc(8pt + 6px); max-width: 80mm; }
-table.net-tbl td, table.art-tbl td, table.ded td { padding: 2.4mm 2.4mm; font-weight: 600; }
-.ded .acc { font-size: calc(8.5pt + 9px); font-weight: 700; }
-/* حساب المستفيد column: header +2px as well */
-table.ded th:nth-child(2) { font-size: calc(8.5pt + 7px); }
-table.ded tbody td.ben { font-size: calc(9pt + 7px); font-weight: 700; }
-.ded td.note { font-size: calc(8.5pt + 5px); }
+/* T1 body tables: compact padding + readable figures so bank lists & frame fit on 1 page. */
+table.net-tbl, table.art-tbl, table.ded, table.frame-tbl { font-size: calc(9pt + 2px); }
+table.net-tbl th, table.art-tbl th, table.ded th { font-size: calc(8.5pt + 2px); }
+table.net-tbl th.net-h { font-size: calc(8pt + 3px); max-width: 80mm; }
+table.net-tbl td, table.art-tbl td, table.ded td { padding: 1.1mm 1.8mm; font-weight: 600; }
+.ded .acc { font-size: calc(8.5pt + 4px); font-weight: 700; }
+table.ded th:nth-child(2) { font-size: calc(8.5pt + 3px); }
+table.ded tbody td.ben { font-size: calc(9pt + 3px); font-weight: 700; }
+.ded td.note { font-size: calc(8.5pt + 2px); }
 .art-tbl .art { font-weight: 700; }
-.num { font-size: calc(9pt + 6px); }
-.num-key { font-size: calc(9pt + 7px); font-weight: 700; }
-.num-imp { font-size: calc(9pt + 8px); font-weight: 700; }
+.num { font-size: calc(9pt + 2px); }
+.num-key { font-size: calc(9pt + 3px); font-weight: 700; }
+.num-imp { font-size: calc(9pt + 4px); font-weight: 700; }
 table.net-tbl tr.tot td,
 table.art-tbl tr.tot td,
 table.ded tr.tot td {
-  padding: 3.4mm 2.4mm;
-  font-size: calc(9pt + 8px);
+  padding: 1.5mm 1.8mm;
+  font-size: calc(9pt + 3px);
   font-weight: 700;
   border-top: 2px solid #000;
 }
 table.net-tbl tr.tot td.num-imp,
 table.art-tbl tr.tot td.num-imp,
-table.ded tr.tot td.num-imp { font-size: calc(9pt + 10px); }
-table.frame-tbl thead th { font-size: calc(9pt + 4px); }
-table.frame-tbl tbody td.lab { font-size: calc(8.5pt + 4px); }
-table.frame-tbl tbody td.val { height: 10mm; min-height: 10mm; }
-.frame-amount, .sign-row { font-size: 12pt; }`;
+table.ded tr.tot td.num-imp { font-size: calc(9pt + 5px); }
+table.frame-tbl thead th { font-size: calc(9pt + 2px); }
+table.frame-tbl tbody td.lab { font-size: calc(8.5pt + 2px); }
+table.frame-tbl tbody td.val { height: 6mm; min-height: 6mm; }
+.frame-amount, .sign-row { font-size: 11pt; }`;
 
 export function buildTresorMandatRecapHtml(
   doc: TresorRecapDocument | TresorRecapDocument[],
