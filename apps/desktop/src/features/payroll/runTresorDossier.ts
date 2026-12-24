@@ -795,17 +795,19 @@ export async function buildTresorDossierPacks(
     group7Slices.length,
     true,
   );
-  const cnas14100 = want14100
-    ? buildTresorCnas14100Document({
-        slips: allHawalaSlips,
-        year: options.year,
-        month: options.month,
-        mandatNo: group7MandatNo,
-        mandatDate: options.mandatDate,
-        org,
-        meta: metaForReport(meta, 'cnas14100'),
-      })
-    : null;
+  const cnas14100Doc =
+    want14100 || wantTable
+      ? buildTresorCnas14100Document({
+          slips: allHawalaSlips,
+          year: options.year,
+          month: options.month,
+          mandatNo: group7MandatNo,
+          mandatDate: options.mandatDate,
+          org,
+          meta: metaForReport(meta, 'cnas14100'),
+        })
+      : null;
+  const cnas14100 = want14100 ? cnas14100Doc : null;
   const hawalaTable = wantTable
     ? buildTresorHawalaTableDocument({
         slices: group7Slices,
@@ -814,10 +816,10 @@ export async function buildTresorDossierPacks(
         tableDate: options.mandatDate,
         org,
         meta: metaForReport(meta, 'hawalaTable'),
-        cnas14100: cnas14100
+        cnas14100: cnas14100Doc
           ? {
               mandatNo: group7MandatNo,
-              amount: cnas14100.net,
+              amount: cnas14100Doc.net,
               article: tresorCnas14100Article(meta),
             }
           : null,
