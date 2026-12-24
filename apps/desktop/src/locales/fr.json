@@ -1199,7 +1199,7 @@
     "printOk": "{{count}} tranche(s) imprimée(s)",
     "printBlocked": "Impression arrêtée après {{printed}} / {{total}}",
     "packsReady": "{{count}} pack(s) prêts",
-    "group7Title": "Groupe 7 — rapports du mois (tous types)",
+    "group7Title": "Rapports globaux du mois (CNAS 25 % et mandats)",
     "group7All": "Tous les rapports du mois",
     "group7None": "Aucun",
     "cnas14100": "Mandat 14100 — cotisation sécurité sociale (25 %)",

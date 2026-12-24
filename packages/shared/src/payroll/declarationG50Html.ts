@@ -130,6 +130,7 @@ body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size:
 .c-code { width: 9%; text-align: center; }
 .c-label { width: 34%; font-size: 6.5pt; }
 .c-amt { width: 13%; }
+.c-amt.num { font-size: calc(7pt + 5px); font-weight: 700; }
 .c-taux { width: 8%; text-align: center; }
 .hdr-admin { width: 32%; vertical-align: top; font-size: 7pt; }
 .hdr-center { width: 36%; text-align: center; vertical-align: middle; }
@@ -155,14 +156,16 @@ body { margin: 0; font-family: Arial, "Segoe UI", Tahoma, sans-serif; font-size:
   letter-spacing: 0.08em;
 }
 .id-label { font-size: 6.5pt; white-space: nowrap; }
-.id-val { min-height: 4mm; font-size: 7pt; }
+.id-val { min-height: 4mm; font-size: calc(7pt + 2px); }
 .id-val.ar { direction: rtl; text-align: right; }
-.nif-digits { letter-spacing: 0.35em; font-weight: 700; text-align: center; }
+.nif-digits { letter-spacing: normal; font-weight: 700; text-align: center; font-size: calc(7pt + 3px); }
 .recap-line { width: 28%; font-size: 6.5pt; }
 .recap-acct { width: 22%; font-size: 6.5pt; }
 .recap-amt { width: 14%; }
+.recap-amt.num { font-size: calc(7pt + 5px); font-weight: 700; }
 .recap-cadre { font-size: 6pt; vertical-align: top; min-height: 8mm; }
 .recap-total td { font-weight: 700; font-size: 8pt; }
+.recap-total td.recap-amt.num { font-size: calc(8pt + 5px); }
 @media print {
   body { background: #fff; }
   .g50-page { width: 100%; max-width: 277mm; padding: 0; }

@@ -934,24 +934,51 @@ export function TresorDossierPage() {
               </Button>
             </div>
           </div>
-          <div className="flex flex-col gap-2">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-1.5">
             {(
               [
-                [includeCnas14100, setIncludeCnas14100, 'tresor.cnas14100', 'tresor.cnas14100Hint'],
-                [includeCnas25Sanad, setIncludeCnas25Sanad, 'tresor.cnas25Sanad', 'tresor.cnas25SanadHint'],
-                [includeCnas25Bayan, setIncludeCnas25Bayan, 'tresor.cnas25Bayan', 'tresor.cnas25BayanHint'],
-                [includeHawalaTable, setIncludeHawalaTable, 'tresor.hawalaTable', 'tresor.hawalaTableHint'],
+                [includeCnas14100, setIncludeCnas14100, 'tresor.cnas14100', 'tresorCnas14100'],
+                [includeCnas25Sanad, setIncludeCnas25Sanad, 'tresor.cnas25Sanad', 'tresorCnas25Sanad'],
+                [includeCnas25Bayan, setIncludeCnas25Bayan, 'tresor.cnas25Bayan', 'tresorCnas25Bayan'],
+                [includeHawalaTable, setIncludeHawalaTable, 'tresor.hawalaTable', 'tresorHawalaTable'],
               ] as const
-            ).map(([checked, setChecked, labelKey, hintKey]) => (
-              <div key={labelKey}>
-                <Checkbox
-                  checked={checked}
-                  onChange={(e) => setChecked(e.target.checked)}
-                  label={t(labelKey)}
-                />
-                <p className="ms-6 mt-0.5 text-[12px] text-ink-muted">{t(hintKey)}</p>
-              </div>
-            ))}
+            ).map(([checked, setChecked, labelKey, paperKind]) => {
+              const specialTag = specialPaperTag(paperKind);
+              return (
+                <label
+                  key={labelKey}
+                  title={t(labelKey)}
+                  className={`flex cursor-pointer items-center gap-2 rounded-sm border px-2.5 py-1.5 text-[13px] transition-colors ${
+                    checked
+                      ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-navy'
+                      : 'border-desk bg-desk-raised text-ink hover:bg-[var(--control-hover)]'
+                  }`}
+                >
+                  <input
+                    type="checkbox"
+                    className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+                    checked={checked}
+                    onChange={(e) => setChecked(e.target.checked)}
+                  />
+                  <span className="min-w-0 flex-1 truncate">{t(labelKey)}</span>
+                  {specialTag ? (
+                    <span
+                      className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-amber-500/60 bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900"
+                      title={
+                        i18n.language === 'fr'
+                          ? `Papier spécial (${specialTag})`
+                          : `ورق خاص (${specialTag})`
+                      }
+                    >
+                      <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+                        <path d="M3 1.5A1.5 1.5 0 0 1 4.5 0h7A1.5 1.5 0 0 1 13 1.5v13a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 14.5v-13ZM4.5 1a.5.5 0 0 0-.5.5V3h8V1.5a.5.5 0 0 0-.5-.5h-7ZM12 4H4v8h8V4Zm-8 9v1.5a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5V13H4Z" />
+                      </svg>
+                      {specialTag}
+                    </span>
+                  ) : null}
+                </label>
+              );
+            })}
           </div>
         </section>
         </div>
