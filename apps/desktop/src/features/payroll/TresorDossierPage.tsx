@@ -828,7 +828,7 @@ export function TresorDossierPage() {
                           checked={isOn}
                           onChange={() => toggleSlice(s.id)}
                         />
-                        <span className={`truncate text-[13px] ${isOn ? 'font-semibold text-navy' : 'font-medium text-ink'}`}>
+                        <span className={`leading-snug text-[13px] ${isOn ? 'font-semibold text-navy' : 'font-medium text-ink'}`}>
                           {shortSliceLabel(s.slice, uiLocale)}
                         </span>
                       </span>
@@ -908,7 +908,7 @@ export function TresorDossierPage() {
                         setReports((prev) => ({ ...prev, [key]: e.target.checked }))
                       }
                     />
-                    <span className="min-w-0 flex-1 truncate">{t(labelKey)}</span>
+                    <span className="min-w-0 flex-1 leading-snug">{t(labelKey)}</span>
                     {specialTag ? (
                       <span
                         className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-amber-500/60 bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900"
@@ -918,9 +918,6 @@ export function TresorDossierPage() {
                             : `ورق خاص (${specialTag})`
                         }
                       >
-                        <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                          <path d="M3 1.5A1.5 1.5 0 0 1 4.5 0h7A1.5 1.5 0 0 1 13 1.5v13a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 14.5v-13ZM4.5 1a.5.5 0 0 0-.5.5V3h8V1.5a.5.5 0 0 0-.5-.5h-7ZM12 4H4v8h8V4Zm-8 9v1.5a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5V13H4Z" />
-                        </svg>
                         {specialTag}
                       </span>
                     ) : null}
@@ -988,7 +985,7 @@ export function TresorDossierPage() {
                     checked={checked}
                     onChange={(e) => setChecked(e.target.checked)}
                   />
-                  <span className="min-w-0 flex-1 truncate">{t(labelKey)}</span>
+                  <span className="min-w-0 flex-1 leading-snug">{t(labelKey)}</span>
                   {specialTag ? (
                     <span
                       className="inline-flex shrink-0 items-center gap-1 rounded-sm border border-amber-500/60 bg-amber-100 px-1.5 py-0.5 text-[11px] font-semibold text-amber-900"
@@ -998,9 +995,6 @@ export function TresorDossierPage() {
                           : `ورق خاص (${specialTag})`
                       }
                     >
-                      <svg width="11" height="11" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
-                        <path d="M3 1.5A1.5 1.5 0 0 1 4.5 0h7A1.5 1.5 0 0 1 13 1.5v13a1.5 1.5 0 0 1-1.5 1.5h-7A1.5 1.5 0 0 1 3 14.5v-13ZM4.5 1a.5.5 0 0 0-.5.5V3h8V1.5a.5.5 0 0 0-.5-.5h-7ZM12 4H4v8h8V4Zm-8 9v1.5a.5.5 0 0 0 .5.5h7a.5.5 0 0 0 .5-.5V13H4Z" />
-                      </svg>
                       {specialTag}
                     </span>
                   ) : null}
