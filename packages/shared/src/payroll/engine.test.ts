@@ -346,7 +346,19 @@ describe('IRG / poste / absence / contractuel', () => {
       gradeLabel: 'سائق السيارات من المستوي الأول',
     });
     assert.equal(cat2.iep, 6599.25);
-    assert.equal(cat2.baseImposable, 41763.24);
+    assert.equal(cat2.baseImposable, 41763.23);
+
+    // 031420: cat 10, échelon 0, technique -> SS 53054.50 * 0.09 = 4774.905 -> 4774.90 -> net 42946.60
+    const w031420 = calculatePayslipReference({
+      ...baseInput,
+      filiere: 'technique',
+      categoryNo: 10,
+      pointCategorie: 653,
+      pointEchelon: 0,
+    });
+    assert.equal(w031420.baseImposable, 53054.5);
+    assert.equal(w031420.ss, 4774.9);
+    assert.equal(w031420.net, 42946.6);
   });
 });
 

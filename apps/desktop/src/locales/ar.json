@@ -332,7 +332,7 @@
     "careerBaseIndex": "الرقم الاستدلالي للصنف",
     "careerEchelonIndex": "درجة استدلالية (نقاط)",
     "careerEchelonContract": "99 — متعاقد",
-    "careerContractYears": "سنوات الخبرة (1.40% لكل سنة = {{pct}}%)",
+    "careerContractYears": "سنوات الخبرة (1.40%)",
     "careerPoste": "المنصب العالي",
     "careerPosteNone": "بدون منصب عالي",
     "careerPosteCustom": "نقاط مخصصة: {{n}}",

@@ -115,7 +115,7 @@ export function WorkerCareerDialog({
         ),
         queryAll<{ id: string; name_ar: string; points: number; scale_code: string }>(
           `SELECT id, name_ar, points, scale_code
-           FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY scale_code DESC, points, name_ar`,
+           FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY points DESC, scale_code DESC, name_ar`,
         ).then((rows) => rows.map((r) => ({ ...r, name_fr: null }))),
       ]);
       if (cancelled) return;
@@ -338,50 +338,63 @@ export function WorkerCareerDialog({
             label={t('personnel.careerEchelon')}
             disabled={!canEdit}
             value={String(draft.echelon)}
-            onChange={(e) => onEchelonChange(Number(e.target.value) || 1)}
+            onChange={(e) => {
+              const v = Number(e.target.value);
+              onEchelonChange(Number.isFinite(v) ? v : 0);
+            }}
           >
-            {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+            {Array.from({ length: 13 }, (_, i) => i).map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>
             ))}
             <option value={CONTRACT_ECHELON}>{t('personnel.careerEchelonContract')}</option>
           </Select>
-          <TextField
-            label={t('personnel.careerBaseIndex')}
-            type="number"
-            min={0}
-            readOnly
-            disabled
-            value={String(draft.base_index ?? '')}
-          />
-          {isContractEchelon ? (
+          <div className="grid grid-cols-1 items-end gap-1.5 sm:col-span-2 sm:grid-cols-[3fr_5fr]">
             <TextField
-              label={t('personnel.careerContractYears', {
-                pct: (((draft.echelon_index ?? 0) / 10) || 0).toLocaleString(lang, {
-                  maximumFractionDigits: 2,
-                }),
-              })}
-              type="number"
-              min={0}
-              step={1}
-              disabled={!canEdit}
-              value={String(Math.round((draft.echelon_index ?? 0) / CONTRACT_IEP_PER_YEAR))}
-              onChange={(e) => {
-                const years = Math.max(0, Math.round(Number(e.target.value) || 0));
-                setDraft({ ...draft, echelon_index: years * CONTRACT_IEP_PER_YEAR });
-              }}
-            />
-          ) : (
-            <TextField
-              label={t('personnel.careerEchelonIndex')}
+              label={t('personnel.careerBaseIndex')}
               type="number"
               min={0}
               readOnly
               disabled
-              value={String(draft.echelon_index ?? '')}
+              value={String(draft.base_index ?? '')}
             />
-          )}
+            {isContractEchelon ? (
+              <div className="flex items-end gap-1">
+                <TextField
+                  className="min-w-0 flex-1"
+                  label={t('personnel.careerContractYears')}
+                  type="number"
+                  min={0}
+                  step={1}
+                  disabled={!canEdit}
+                  value={String(Math.round((draft.echelon_index ?? 0) / CONTRACT_IEP_PER_YEAR))}
+                  onChange={(e) => {
+                    const years = Math.max(0, Math.round(Number(e.target.value) || 0));
+                    setDraft({ ...draft, echelon_index: years * CONTRACT_IEP_PER_YEAR });
+                  }}
+                />
+                <span
+                  dir="ltr"
+                  className="flex h-[26px] min-w-[3.5rem] shrink-0 items-center justify-center rounded-sm border border-desk bg-desk-sunken px-1.5 font-mono text-xs text-desk-muted tabular-nums"
+                >
+                  {(((draft.echelon_index ?? 0) / 10) || 0).toLocaleString(lang, {
+                    maximumFractionDigits: 2,
+                  })}
+                  %
+                </span>
+              </div>
+            ) : (
+              <TextField
+                label={t('personnel.careerEchelonIndex')}
+                type="number"
+                min={0}
+                readOnly
+                disabled
+                value={String(draft.echelon_index ?? '')}
+              />
+            )}
+          </div>
           <Select
             label={t('personnel.careerPoste')}
             className="sm:col-span-2"

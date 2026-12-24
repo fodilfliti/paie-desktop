@@ -293,10 +293,10 @@ export function WorkerSectionDialog({
           : 0;
     const childrenCount =
       children.length > 0 ? countChildrenForAf(birthDates) : Math.max(0, Number(row.children_count ?? 0));
-    const childrenOver10 =
-      children.length > 0
-        ? countChildrenForMajoration(birthDates)
-        : Math.max(0, Number(row.children_over_10 ?? 0));
+    const childrenOver10 = Math.min(
+      childrenCount,
+      Math.max(0, Math.round(Number(row.children_over_10 ?? 0))),
+    );
     await updateEmployee(
       ['marital_status', 'spouse_unemployed', 'children_count', 'children_over_10'],
       [marital, spouseUnemployed, childrenCount, childrenOver10],
@@ -721,9 +721,7 @@ export function WorkerSectionDialog({
                   const hasChildDeps = childDeps.length > 0;
                   const birthDates = childDeps.map((d) => d.birth_date || null);
                   const afVal = hasChildDeps ? countChildrenForAf(birthDates) : (row.children_count ?? 0);
-                  const over10Val = hasChildDeps
-                    ? countChildrenForMajoration(birthDates)
-                    : (row.children_over_10 ?? 0);
+                  const over10Val = Math.min(afVal, Math.max(0, Number(row.children_over_10 ?? 0)));
                   return (
                     <>
                       <TextField
@@ -733,16 +731,29 @@ export function WorkerSectionDialog({
                         readOnly={hasChildDeps}
                         disabled={!canEdit || hasChildDeps}
                         value={afVal}
-                        onChange={(e) => patch({ children_count: Math.max(0, Number(e.target.value) || 0) })}
+                        onChange={(e) => {
+                          const nextCount = Math.max(0, Math.round(Number(e.target.value) || 0));
+                          patch({
+                            children_count: nextCount,
+                            children_over_10: Math.min(nextCount, Math.max(0, Number(row.children_over_10 ?? 0))),
+                          });
+                        }}
                       />
                       <TextField
                         label={t('personnel.childrenOver10')}
                         type="number"
                         min={0}
-                        readOnly={hasChildDeps}
-                        disabled={!canEdit || hasChildDeps}
+                        max={afVal}
+                        disabled={!canEdit}
                         value={over10Val}
-                        onChange={(e) => patch({ children_over_10: Math.max(0, Number(e.target.value) || 0) })}
+                        onChange={(e) =>
+                          patch({
+                            children_over_10: Math.min(
+                              afVal,
+                              Math.max(0, Math.round(Number(e.target.value) || 0)),
+                            ),
+                          })
+                        }
                       />
                     </>
                   );

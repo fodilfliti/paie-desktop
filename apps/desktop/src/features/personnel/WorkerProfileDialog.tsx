@@ -1,6 +1,12 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { isWorkforceActive, normalizeMaritalStatus } from '@paie/shared';
+import {
+  contractPctFromIep,
+  contractYearsFromIep,
+  isContractEchelon,
+  isWorkforceActive,
+  normalizeMaritalStatus,
+} from '@paie/shared';
 import { Button, Dialog, Icons } from '../../components/ui';
 import { queryAll } from '../../db/client';
 import { toPlainFieldValue } from '../../crypto/fieldCrypto';
@@ -254,16 +260,34 @@ export function WorkerProfileDialog({
                     value={ps > 0 ? cur?.poste_name_ar || String(ps) : '—'}
                   />
                   <Field label={t('personnel.careerCategory')} value={v(cur?.category_no)} />
-                  <Field label={t('personnel.careerEchelon')} value={v(cur?.echelon)} />
+                  <Field
+                    label={t('personnel.careerEchelon')}
+                    value={
+                      isContractEchelon(cur?.echelon)
+                        ? t('personnel.careerEchelonContract')
+                        : v(cur?.echelon)
+                    }
+                  />
                   <Field label={t('personnel.careerSection')} value={v(cur?.section)} />
                   <Field label={t('personnel.careerBaseIndex')} value={v(cur?.base_index)} />
-                  <Field label={t('personnel.careerEchelonIndex')} value={v(cur?.echelon_index)} />
+                  {isContractEchelon(cur?.echelon) ? (
+                    <Field
+                      label={t('personnel.careerContractYears')}
+                      value={`${contractYearsFromIep(cur?.echelon_index)} (${contractPctFromIep(
+                        cur?.echelon_index,
+                      ).toLocaleString(lang, { maximumFractionDigits: 2 })}%)`}
+                    />
+                  ) : (
+                    <Field label={t('personnel.careerEchelonIndex')} value={v(cur?.echelon_index)} />
+                  )}
                   <Field label={t('personnel.careerPsIndex')} value={ps > 0 ? String(ps) : '—'} />
                   <Field
                     label={t('personnel.careerTotalIndex')}
                     value={
                       cur
-                        ? String((cur.base_index ?? 0) + (cur.echelon_index ?? 0) + ps)
+                        ? isContractEchelon(cur.echelon)
+                          ? '—'
+                          : String((cur.base_index ?? 0) + (cur.echelon_index ?? 0) + ps)
                         : '—'
                     }
                   />
@@ -310,7 +334,15 @@ export function WorkerProfileDialog({
                 <tbody>
                   {careers.map((c) => {
                     const ps = c.poste_superieur_index ?? 0;
-                    const total = (c.base_index ?? 0) + (c.echelon_index ?? 0) + ps;
+                    const isContract = isContractEchelon(c.echelon);
+                    const total = isContract
+                      ? '—'
+                      : (c.base_index ?? 0) + (c.echelon_index ?? 0) + ps;
+                    const echDisplay = isContract
+                      ? `${contractYearsFromIep(c.echelon_index)} (${contractPctFromIep(
+                          c.echelon_index,
+                        ).toLocaleString(lang, { maximumFractionDigits: 2 })}%)`
+                      : v(c.echelon);
                     return (
                       <tr key={c.id} className="border-b border-desk/60">
                         <td className="px-2 py-1 font-medium">
@@ -318,7 +350,7 @@ export function WorkerProfileDialog({
                         </td>
                         <td className="px-2 py-1">{ps > 0 ? c.poste_name_ar || ps : '—'}</td>
                         <td className="px-2 py-1 tabular-nums">{v(c.category_no)}</td>
-                        <td className="px-2 py-1 tabular-nums">{v(c.echelon)}</td>
+                        <td className="px-2 py-1 tabular-nums">{echDisplay}</td>
                         <td className="px-2 py-1">{v(c.section)}</td>
                         <td className="px-2 py-1 font-semibold tabular-nums text-navy">{total}</td>
                         <td className="px-2 py-1 tabular-nums">{fmtDate(c.effective_from)}</td>

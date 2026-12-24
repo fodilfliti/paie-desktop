@@ -7,7 +7,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Button, ConfirmDialog, Icons, useFlash } from '../../components/ui';
 import { queryAll } from '../../db/client';
-import { isWorkforceActive } from '@paie/shared';
+import {
+  contractPctFromIep,
+  contractYearsFromIep,
+  isContractEchelon,
+  isWorkforceActive,
+} from '@paie/shared';
 import { effectiveEmpType, empTypeLabel, filiereLabel, pickArFr } from '../../lib/labels';
 import { useAuth } from '../auth/types';
 import { useCanEditPersonnel } from '../auth/personnelEditAccess';
@@ -283,7 +288,11 @@ export function WorkerQuickEditPage() {
             <dt className="font-extrabold text-admin-500">{t('personnel.careerCategory')}</dt>
             <dd className="font-mono font-extrabold">{currentCareer.category_no ?? '—'}</dd>
             <dt className="font-extrabold text-admin-500">{t('personnel.careerEchelon')}</dt>
-            <dd className="font-mono font-extrabold">{currentCareer.echelon ?? '—'}</dd>
+            <dd className="font-mono font-extrabold">
+              {isContractEchelon(currentCareer.echelon)
+                ? t('personnel.careerEchelonContract')
+                : (currentCareer.echelon ?? '—')}
+            </dd>
             {currentCareer.section ? (
               <>
                 <dt className="font-extrabold text-admin-500">{t('personnel.careerSection')}</dt>
@@ -292,8 +301,27 @@ export function WorkerQuickEditPage() {
             ) : null}
             <dt className="font-extrabold text-admin-500">{t('personnel.careerBaseIndex')}</dt>
             <dd className="font-mono font-extrabold">{currentCareer.base_index ?? '—'}</dd>
-            <dt className="font-extrabold text-admin-500">{t('personnel.careerEchelonIndex')}</dt>
-            <dd className="font-mono font-extrabold">{currentCareer.echelon_index ?? '—'}</dd>
+            {isContractEchelon(currentCareer.echelon) ? (
+              <>
+                <dt className="font-extrabold text-admin-500">
+                  {t('personnel.careerContractYears')}
+                </dt>
+                <dd className="font-mono font-extrabold">
+                  <span dir="ltr">
+                    {contractYearsFromIep(currentCareer.echelon_index)} (
+                    {contractPctFromIep(currentCareer.echelon_index).toLocaleString(lang, {
+                      maximumFractionDigits: 2,
+                    })}
+                    %)
+                  </span>
+                </dd>
+              </>
+            ) : (
+              <>
+                <dt className="font-extrabold text-admin-500">{t('personnel.careerEchelonIndex')}</dt>
+                <dd className="font-mono font-extrabold">{currentCareer.echelon_index ?? '—'}</dd>
+              </>
+            )}
             {currentCareer.poste_superieur_index != null &&
               currentCareer.poste_superieur_index > 0 && (
                 <>
@@ -301,12 +329,16 @@ export function WorkerQuickEditPage() {
                   <dd className="font-mono font-extrabold">{currentCareer.poste_superieur_index}</dd>
                 </>
               )}
-            <dt className="font-extrabold text-navy">{t('personnel.careerTotalIndex')}</dt>
-            <dd className="font-mono font-extrabold text-navy">
-              {(currentCareer.base_index ?? 0) +
-                (currentCareer.echelon_index ?? 0) +
-                (currentCareer.poste_superieur_index ?? 0)}
-            </dd>
+            {!isContractEchelon(currentCareer.echelon) && (
+              <>
+                <dt className="font-extrabold text-navy">{t('personnel.careerTotalIndex')}</dt>
+                <dd className="font-mono font-extrabold text-navy">
+                  {(currentCareer.base_index ?? 0) +
+                    (currentCareer.echelon_index ?? 0) +
+                    (currentCareer.poste_superieur_index ?? 0)}
+                </dd>
+              </>
+            )}
             <dt className="font-extrabold text-admin-500">{t('personnel.careerFrom')}</dt>
             <dd className="font-mono font-extrabold">
               {(currentCareer.effective_from || '').slice(0, 10)}

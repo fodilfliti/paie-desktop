@@ -25,6 +25,18 @@ export const CONTRACT_ECHELON = 99;
 /** NBRE_IEP gained per year of service (1.40 %). */
 export const CONTRACT_IEP_PER_YEAR = 14;
 
+export function isContractEchelon(echelon: number | null | undefined): boolean {
+  return Number(echelon) === CONTRACT_ECHELON;
+}
+
+export function contractYearsFromIep(echelonIndex: number | null | undefined): number {
+  return Math.round((Number(echelonIndex) || 0) / CONTRACT_IEP_PER_YEAR);
+}
+
+export function contractPctFromIep(echelonIndex: number | null | undefined): number {
+  return (Number(echelonIndex) || 0) / 10;
+}
+
 /** Last-resort defaults when career + scale are both missing (legacy hardcoded). */
 export const FALLBACK_BASE_INDEX = 498;
 export const FALLBACK_ECHELON_INDEX = 25;
@@ -51,7 +63,8 @@ export function echelonPointsFromScale(
 ): number | null {
   if (!scale || echelon == null) return null;
   const n = Number(echelon);
-  if (!Number.isFinite(n) || n < 1 || n > 12) return null;
+  if (!Number.isFinite(n) || n < 0 || n > 12) return null;
+  if (n === 0) return 0;
   const key = ECHELON_KEYS[n - 1]!;
   const v = scale[key];
   if (v == null) return null;

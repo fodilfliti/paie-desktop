@@ -166,6 +166,35 @@ export function saveTresorDossierSelection(
   }
 }
 
+const PRINT_PARAMS_KEY = 'ojor.tresor.printParams.v1';
+
+export interface TresorPrintParams {
+  mandatNo: string;
+  mandatDate: string;
+}
+
+export function loadTresorPrintParams(): TresorPrintParams | null {
+  try {
+    const raw = localStorage.getItem(PRINT_PARAMS_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as Partial<TresorPrintParams>;
+    const mandatNo = typeof parsed.mandatNo === 'string' ? parsed.mandatNo : '';
+    const mandatDate = typeof parsed.mandatDate === 'string' ? parsed.mandatDate : '';
+    if (!mandatNo && !mandatDate) return null;
+    return { mandatNo, mandatDate };
+  } catch {
+    return null;
+  }
+}
+
+export function saveTresorPrintParams(params: TresorPrintParams): void {
+  try {
+    localStorage.setItem(PRINT_PARAMS_KEY, JSON.stringify(params));
+  } catch {
+    /* ignore quota / private mode */
+  }
+}
+
 export function anySliceReportSelected(
   reports: TresorSliceReportFlags,
 ): boolean {

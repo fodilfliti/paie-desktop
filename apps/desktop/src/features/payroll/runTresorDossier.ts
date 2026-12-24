@@ -740,6 +740,8 @@ export async function buildTresorDossierPacks(
   for (const slice of TRESOR_SLICE_ORDER) {
     const filtered = filterSlipsForTresorSlice(built, slice);
     if (filtered.length === 0) continue;
+    // Number only non-empty slices in the month, before applying checkbox filter:
+    // empty methods are skipped, while unchecked existing methods keep their reserved number.
     const mandatNo = tresorMandatNoForSlice(
       options.mandatNoStart,
       globalIndex,

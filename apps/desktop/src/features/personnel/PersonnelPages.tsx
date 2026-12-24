@@ -54,9 +54,12 @@ import { scheduleAfterMutation } from '../sync';
 import {
   CONTRACT_ECHELON,
   CONTRACT_IEP_PER_YEAR,
+  contractPctFromIep,
+  contractYearsFromIep,
   countChildrenForAf,
   countChildrenForMajoration,
   echelonPointsFromScale,
+  isContractEchelon,
   isMarriedForAllowances,
   isWorkforceActive,
   normalizeCareerState,
@@ -805,7 +808,11 @@ export function PersonnelListPage() {
                       <dt className="font-extrabold text-admin-500">{t('personnel.careerCategory')}</dt>
                       <dd className="font-mono font-extrabold">{currentCareer.category_no ?? '—'}</dd>
                       <dt className="font-extrabold text-admin-500">{t('personnel.careerEchelon')}</dt>
-                      <dd className="font-mono font-extrabold">{currentCareer.echelon ?? '—'}</dd>
+                      <dd className="font-mono font-extrabold">
+                        {isContractEchelon(currentCareer.echelon)
+                          ? t('personnel.careerEchelonContract')
+                          : (currentCareer.echelon ?? '—')}
+                      </dd>
                       {currentCareer.section ? (
                         <>
                           <dt className="font-extrabold text-admin-500">{t('personnel.careerSection')}</dt>
@@ -814,8 +821,31 @@ export function PersonnelListPage() {
                       ) : null}
                       <dt className="font-extrabold text-admin-500">{t('personnel.careerBaseIndex')}</dt>
                       <dd className="font-mono font-extrabold">{currentCareer.base_index ?? '—'}</dd>
-                      <dt className="font-extrabold text-admin-500">{t('personnel.careerEchelonIndex')}</dt>
-                      <dd className="font-mono font-extrabold">{currentCareer.echelon_index ?? '—'}</dd>
+                      {isContractEchelon(currentCareer.echelon) ? (
+                        <>
+                          <dt className="font-extrabold text-admin-500">
+                            {t('personnel.careerContractYears')}
+                          </dt>
+                          <dd className="font-mono font-extrabold">
+                            <span dir="ltr">
+                              {contractYearsFromIep(currentCareer.echelon_index)} (
+                              {contractPctFromIep(currentCareer.echelon_index).toLocaleString(lang, {
+                                maximumFractionDigits: 2,
+                              })}
+                              %)
+                            </span>
+                          </dd>
+                        </>
+                      ) : (
+                        <>
+                          <dt className="font-extrabold text-admin-500">
+                            {t('personnel.careerEchelonIndex')}
+                          </dt>
+                          <dd className="font-mono font-extrabold">
+                            {currentCareer.echelon_index ?? '—'}
+                          </dd>
+                        </>
+                      )}
                       {currentCareer.poste_superieur_index != null &&
                         currentCareer.poste_superieur_index > 0 && (
                           <>
@@ -823,12 +853,16 @@ export function PersonnelListPage() {
                             <dd className="font-mono font-extrabold">{currentCareer.poste_superieur_index}</dd>
                           </>
                         )}
-                      <dt className="font-extrabold text-navy">{t('personnel.careerTotalIndex')}</dt>
-                      <dd className="font-mono font-extrabold text-navy">
-                        {(currentCareer.base_index ?? 0) +
-                          (currentCareer.echelon_index ?? 0) +
-                          (currentCareer.poste_superieur_index ?? 0)}
-                      </dd>
+                      {!isContractEchelon(currentCareer.echelon) && (
+                        <>
+                          <dt className="font-extrabold text-navy">{t('personnel.careerTotalIndex')}</dt>
+                          <dd className="font-mono font-extrabold text-navy">
+                            {(currentCareer.base_index ?? 0) +
+                              (currentCareer.echelon_index ?? 0) +
+                              (currentCareer.poste_superieur_index ?? 0)}
+                          </dd>
+                        </>
+                      )}
                       <dt className="font-extrabold text-admin-500">{t('personnel.careerFrom')}</dt>
                       <dd className="font-mono font-extrabold">{(currentCareer.effective_from || '').slice(0, 10)}</dd>
                     </dl>
@@ -1301,7 +1335,7 @@ export function PersonnelDetailPage() {
       setPostes(
         await queryAll<PosteRef>(
           `SELECT id, name_ar, points, scale_code FROM ref_poste_superieur
-           WHERE is_deleted=0 ORDER BY scale_code DESC, points, name_ar`,
+           WHERE is_deleted=0 ORDER BY points DESC, scale_code DESC, name_ar`,
         ).then((rows) => rows.map((r) => ({ ...r, name_fr: null }))),
       );
       setBanks(
@@ -1706,7 +1740,10 @@ export function PersonnelDetailPage() {
     const spouses = list.filter((d) => d.relation_type === 'spouse');
     const birthDates = children.map((d) => d.birth_date);
     const afCount = countChildrenForAf(birthDates);
-    const over10 = countChildrenForMajoration(birthDates);
+    const over10 = Math.min(
+      afCount,
+      Math.max(0, worker.children_over_10 ?? countChildrenForMajoration(birthDates)),
+    );
     const married = isMarriedForAllowances(worker.marital_status);
     // Prefer spouse rows when present; otherwise keep the worker-level flag (Paradox FEMME_FOYER).
     const spouseUnemployed = !married
@@ -2563,19 +2600,30 @@ export function PersonnelDetailPage() {
                 min={0}
                 disabled={!canEdit}
                 value={worker.children_count ?? 0}
-                onChange={(e) =>
-                  setWorker({ ...worker, children_count: Number(e.target.value) })
-                }
+                onChange={(e) => {
+                  const nextCount = Math.max(0, Math.round(Number(e.target.value) || 0));
+                  setWorker({
+                    ...worker,
+                    children_count: nextCount,
+                    children_over_10: Math.min(nextCount, Math.max(0, worker.children_over_10 ?? 0)),
+                  });
+                }}
               />
               <TextField
                 label={t('personnel.childrenOver10')}
                 type="number"
                 min={0}
+                max={Math.max(0, worker.children_count ?? 0)}
                 disabled={!canEdit}
-                value={worker.children_over_10 ?? 0}
-                onChange={(e) =>
-                  setWorker({ ...worker, children_over_10: Number(e.target.value) })
-                }
+                value={Math.min(
+                  Math.max(0, worker.children_count ?? 0),
+                  Math.max(0, worker.children_over_10 ?? 0),
+                )}
+                onChange={(e) => {
+                  const max = Math.max(0, worker.children_count ?? 0);
+                  const next = Math.min(max, Math.max(0, Math.round(Number(e.target.value) || 0)));
+                  setWorker({ ...worker, children_over_10: next });
+                }}
               />
               <p className="sm:col-span-2 rounded-sm border border-desk bg-admin-50 px-2 py-1.5 text-[13px] text-admin-600">
                 {t('personnel.familyPayHelp')}
@@ -2722,7 +2770,7 @@ export function PersonnelDetailPage() {
                   }
                 >
                   <option value="">—</option>
-                  {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
+                  {Array.from({ length: 13 }, (_, i) => i).map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>
@@ -2735,41 +2783,51 @@ export function PersonnelDetailPage() {
                   value={c.section ?? ''}
                   onChange={(e) => patchCareer(c.id, { section: e.target.value || null })}
                 />
-                <TextField
-                  label={t('personnel.careerBaseIndex')}
-                  type="number"
-                  min={0}
-                  readOnly
-                  disabled
-                  value={c.base_index ?? ''}
-                />
-                {c.echelon === CONTRACT_ECHELON ? (
+                <div className="grid grid-cols-1 items-end gap-1.5 sm:col-span-2 sm:grid-cols-[3fr_5fr]">
                   <TextField
-                    label={t('personnel.careerContractYears', {
-                      pct: ((c.echelon_index ?? 0) / 10).toLocaleString(i18n.language, {
-                        maximumFractionDigits: 2,
-                      }),
-                    })}
-                    type="number"
-                    min={0}
-                    step={1}
-                    disabled={!canEdit}
-                    value={Math.round((c.echelon_index ?? 0) / CONTRACT_IEP_PER_YEAR)}
-                    onChange={(e) => {
-                      const years = Math.max(0, Math.round(Number(e.target.value) || 0));
-                      patchCareer(c.id, { echelon_index: years * CONTRACT_IEP_PER_YEAR });
-                    }}
-                  />
-                ) : (
-                  <TextField
-                    label={t('personnel.careerEchelonIndex')}
+                    label={t('personnel.careerBaseIndex')}
                     type="number"
                     min={0}
                     readOnly
                     disabled
-                    value={c.echelon_index ?? ''}
+                    value={c.base_index ?? ''}
                   />
-                )}
+                  {c.echelon === CONTRACT_ECHELON ? (
+                    <div className="flex items-end gap-1">
+                      <TextField
+                        className="min-w-0 flex-1"
+                        label={t('personnel.careerContractYears')}
+                        type="number"
+                        min={0}
+                        step={1}
+                        disabled={!canEdit}
+                        value={Math.round((c.echelon_index ?? 0) / CONTRACT_IEP_PER_YEAR)}
+                        onChange={(e) => {
+                          const years = Math.max(0, Math.round(Number(e.target.value) || 0));
+                          patchCareer(c.id, { echelon_index: years * CONTRACT_IEP_PER_YEAR });
+                        }}
+                      />
+                      <span
+                        dir="ltr"
+                        className="flex h-[26px] min-w-[3.5rem] shrink-0 items-center justify-center rounded-sm border border-desk bg-desk-sunken px-1.5 font-mono text-xs text-desk-muted tabular-nums"
+                      >
+                        {(((c.echelon_index ?? 0) / 10) || 0).toLocaleString(i18n.language, {
+                          maximumFractionDigits: 2,
+                        })}
+                        %
+                      </span>
+                    </div>
+                  ) : (
+                    <TextField
+                      label={t('personnel.careerEchelonIndex')}
+                      type="number"
+                      min={0}
+                      readOnly
+                      disabled
+                      value={c.echelon_index ?? ''}
+                    />
+                  )}
+                </div>
                 <Select
                   label={t('personnel.careerPoste')}
                   disabled={!canEdit}

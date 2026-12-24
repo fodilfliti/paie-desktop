@@ -197,9 +197,16 @@ export function roundDa(n: number): number {
 }
 
 /** Round to 0.01 DA (centimes). */
+/** Round to 2 decimal places using round-half-to-even (matches Delphi Str(x:10:2)). */
 export function roundToCents(n: number): number {
   if (!Number.isFinite(n)) return 0;
-  return Math.round((n + Math.sign(n) * 1e-9) * 100) / 100;
+  const scaled = n * 100;
+  const floor = Math.floor(scaled);
+  const diff = scaled - floor;
+  if (Math.abs(diff - 0.5) < 1e-7) {
+    return (floor % 2 === 0 ? floor : floor + 1) / 100;
+  }
+  return Math.round(scaled) / 100;
 }
 
 /** Floor imposable to tens (legacy Trunc(imposable/10)*10). */

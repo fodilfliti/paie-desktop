@@ -332,7 +332,7 @@
     "careerBaseIndex": "Indice minimal catégorie",
     "careerEchelonIndex": "Indice d'échelon (points)",
     "careerEchelonContract": "99 — Contractuel",
-    "careerContractYears": "Années de service (1,40 % / an = {{pct}} %)",
+    "careerContractYears": "Années de service (1,40 %)",
     "careerPoste": "Poste supérieur",
     "careerPosteNone": "Sans poste supérieur",
     "careerPosteCustom": "Points personnalisés : {{n}}",
