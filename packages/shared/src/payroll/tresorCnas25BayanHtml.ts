@@ -175,12 +175,26 @@ table.lolf3 th, table.lolf3 td {
 }
 table.lolf3 th { font-weight: 700; text-align: center; }
 table.lolf3 .c { text-align: center !important; font-variant-numeric: tabular-nums; }
+.cnas-acc {
+  text-align: center;
+  font-family: Consolas, "Courier New", monospace;
+  font-size: 16pt;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  margin-bottom: 4mm;
+}
 table.pay {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
   font-size: 11pt;
   margin-top: 0;
 }
+table.pay col.c-hawala { width: 10%; }
+table.pay col.c-acc { width: 19%; }
+table.pay col.c-amt { width: 35%; }
+table.pay col.c-ben { width: 22%; }
+table.pay col.c-note { width: 14%; }
 table.pay th, table.pay td {
   border: 1px solid #000;
   padding: 2.2mm 2.4mm;
@@ -279,7 +293,15 @@ export function buildTresorCnas25BayanHtml(
     ${lolfTable}
   </div>
   <div class="body-grow">
+    <div class="cnas-acc">${esc(m.cnas_beneficiary_account || '4418100000')}</div>
     <table class="pay${sparse ? ' sparse' : ''}${roomy ? ' roomy' : ''}">
+      <colgroup>
+        <col class="c-hawala"/>
+        <col class="c-acc"/>
+        <col class="c-amt"/>
+        <col class="c-ben"/>
+        <col class="c-note"/>
+      </colgroup>
       <thead>
         <tr>
           <th>${esc(t.hawalaCol)}</th>
