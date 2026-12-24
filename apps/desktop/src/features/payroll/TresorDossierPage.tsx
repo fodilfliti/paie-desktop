@@ -52,9 +52,6 @@ import { exportTresorDossierFolder } from './exportTresorDossierFolder';
 import {
   StepHeader,
   TresorPrintActionsPanel,
-  loadTresorActionMode,
-  saveTresorActionMode,
-  type TresorActionMode,
   type TresorPrintScope,
 } from './TresorPrintActionsPanel';
 import {
@@ -196,7 +193,6 @@ export function TresorDossierPage() {
     },
   );
   const [printScope, setPrintScope] = useState<PrintScope>('all');
-  const [actionMode, setActionMode] = useState<TresorActionMode>(() => loadTresorActionMode());
   const [busy, setBusy] = useState(false);
   const busyRef = useRef(false);
   busyRef.current = busy;
@@ -681,10 +677,8 @@ export function TresorDossierPage() {
 
   const uiLocale = (i18n.language?.startsWith('fr') ? 'fr' : 'ar') as 'ar' | 'fr';
 
-  /** The paper filter only applies to automatic printing. */
-  const activeScope: PrintScope = actionMode === 'auto' ? printScope : 'all';
   const summarySliceCount = slices.filter((s) => selected[s.id]).length;
-  const scopedForSummary = applyPrintScope(reports, activeScope);
+  const scopedForSummary = applyPrintScope(reports, printScope);
   const summaryReportCount =
     summarySliceCount > 0 ? REPORT_KEYS.filter((r) => scopedForSummary[r.key]).length : 0;
   const summaryGroup7Count = (
@@ -694,22 +688,18 @@ export function TresorDossierPage() {
       [includeCnas25Bayan, 'tresorCnas25Bayan'],
       [includeHawalaTable, 'tresorHawalaTable'],
     ] as const
-  ).filter(([on, kind]) => on && matchesPrintScope(kind, activeScope)).length;
+  ).filter(([on, kind]) => on && matchesPrintScope(kind, printScope)).length;
 
-  function changeActionMode(mode: TresorActionMode) {
-    setActionMode(mode);
-    saveTresorActionMode(mode);
-  }
+  const hasAnySelection =
+    (summarySliceCount > 0 && anySliceReportSelected(reports)) ||
+    includeCnas14100 ||
+    includeCnas25Sanad ||
+    includeCnas25Bayan ||
+    includeHawalaTable;
 
-  function startAction() {
-    if (actionMode === 'auto') {
-      const special = specialPrinter.trim();
-      requestAutoPrint(Boolean(special) && special !== printer.trim());
-    } else if (actionMode === 'preview') {
-      void printPack();
-    } else {
-      void saveFolder();
-    }
+  function startAutoPrint() {
+    const special = specialPrinter.trim();
+    requestAutoPrint(Boolean(special) && special !== printer.trim());
   }
 
   return (
@@ -1019,8 +1009,6 @@ export function TresorDossierPage() {
 
         <div className="flex min-w-0 flex-col gap-3 lg:sticky lg:top-0">
           <TresorPrintActionsPanel
-            mode={actionMode}
-            onModeChange={changeActionMode}
             busy={busy}
             hasRun={Boolean(selectedRun)}
             printers={printers}
@@ -1040,7 +1028,10 @@ export function TresorDossierPage() {
             sliceCount={summarySliceCount}
             reportCount={summaryReportCount}
             group7Count={summaryGroup7Count}
-            onStart={startAction}
+            hasAnySelection={hasAnySelection}
+            onPreview={() => void printPack()}
+            onSave={() => void saveFolder()}
+            onAutoPrint={startAutoPrint}
           />
         </div>
         </div>
