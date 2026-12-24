@@ -42,6 +42,7 @@ export const PAY_FIELD_DEFS = [
   { key: 'employment_type', source: 'employee', kind: 'text', label_ar: 'نوع التوظيف', label_fr: 'Type d’emploi' },
   { key: 'payment_method_id', source: 'employee', kind: 'payment', label_ar: 'طريقة الدفع', label_fr: 'Mode de paiement' },
   { key: 'bank_account_enc', source: 'employee', kind: 'secret', label_ar: 'رقم الحساب', label_fr: 'N° de compte' },
+  { key: 'regie_da', source: 'employee', kind: 'int', nullAsZero: true, label_ar: 'علاوة مسؤول الصندوق', label_fr: 'Indemnité de régie' },
 ] as const satisfies readonly PayFieldDef[];
 
 export type PayFieldKey = (typeof PAY_FIELD_DEFS)[number]['key'];

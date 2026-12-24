@@ -352,6 +352,7 @@
     "depGender": "Sexe",
     "depInSchool": "Scolarisé (bourses scolaires plus tard)",
     "depExcludeAf": "Exclure des allocations familiales (non à charge)",
+    "regieDa": "Indemnité de régie (DA)",
     "deleteDep": "Supprimer l'ayant droit",
     "deleteDepConfirm": "Confirmer la suppression de cet ayant droit ?",
     "matricule": "Matricule",

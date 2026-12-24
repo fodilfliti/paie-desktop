@@ -58,6 +58,14 @@ export function buildCalcPayslipLines(calc: PayslipCalcResult): PayslipLineDraft
       sort_order: 65,
     },
     {
+      code: 'REGIE',
+      label_ar: 'علاوة مسؤول الصندوق',
+      label_fr: 'Indemnité de régie',
+      line_kind: 'earning',
+      amount: calc.regie ?? 0,
+      sort_order: 85,
+    },
+    {
       code: 'POSTE',
       label_ar: 'علاوة المنصب',
       label_fr: 'Prime de poste',

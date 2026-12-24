@@ -145,3 +145,39 @@ export function buildContractIepSyncOps(
   }
   return ops;
 }
+
+/** Sync employees.regie_da (علاوة مسؤول الصندوق) from latest slip VB_SP / SP. */
+export function buildRegieSyncOps(
+  personnel: PosteSyncPersonnelRow[],
+  paie: Array<PosteSyncPaieRow & { VB_SP?: string | number | null; SP?: string | number | null }>,
+  getEmployeeId: (matricule: string) => string | null | undefined,
+  nowIso: string,
+): SqlOp[] {
+  const best = new Map<string, { key: number; v: number }>();
+  for (const row of paie) {
+    const mat = matKey(row.MATRICULE);
+    if (!mat) continue;
+    const key = moisSortKey(row.MOIS_ANNEE);
+    if (key < 0) continue;
+    const v = parseMoney(row.VB_SP) || parseMoney(row.SP);
+    const prev = best.get(mat);
+    if (!prev || key > prev.key) best.set(mat, { key, v });
+  }
+  const ops: SqlOp[] = [];
+  const seen = new Set<string>();
+  for (const p of personnel) {
+    const mat = matKey(p.MATRICULE);
+    if (!mat || seen.has(mat)) continue;
+    seen.add(mat);
+    const v = best.get(mat)?.v ?? 0;
+    if (v <= 0) continue;
+    const employeeId = getEmployeeId(mat);
+    if (!employeeId) continue;
+    ops.push({
+      kind: 'exec',
+      sql: `UPDATE employees SET regie_da=${sqlNum(v)}, updated_at=${sqlStr(nowIso)}
+        WHERE id=${sqlStr(employeeId)} AND is_deleted=0`,
+    });
+  }
+  return ops;
+}

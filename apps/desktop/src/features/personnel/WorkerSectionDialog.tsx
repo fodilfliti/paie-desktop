@@ -55,6 +55,7 @@ interface EmployeeRow {
   f_v_chahid: string | null;
   employment_type: string | null;
   filiere_code: string | null;
+  regie_da?: number | null;
   career_state: string | null;
   separation_date: string | null;
   exit_code: string | null;
@@ -137,7 +138,7 @@ export function WorkerSectionDialog({
     void (async () => {
       const rows = await queryAll<EmployeeRow>(
         `SELECT id, matricule, last_name_ar, first_name_ar, last_name_fr, first_name_fr, gender,
-                father_name, mother_name, f_v_chahid, employment_type, filiere_code, career_state,
+                father_name, mother_name, f_v_chahid, employment_type, filiere_code, regie_da, career_state,
                 separation_date, exit_code, phone, address, bank_id, payment_method_id, bank_account_enc,
                 marital_status, spouse_unemployed, children_count, children_over_10, hire_date,
                 nomination_date, nin, cnas_number, mutuelle_number, mutuelle_code, budget_code,
@@ -354,10 +355,11 @@ export function WorkerSectionDialog({
           return;
         }
         await updateEmployee(
-          ['employment_type', 'filiere_code', 'career_state', 'separation_date', 'exit_code'],
+          ['employment_type', 'filiere_code', 'regie_da', 'career_state', 'separation_date', 'exit_code'],
           [
             row.employment_type ? normalizeEmpType(row.employment_type) || row.employment_type : null,
             row.filiere_code || null,
+            Math.max(0, Number(row.regie_da ?? 0) || 0),
             career,
             career === 'employé' ? null : row.separation_date,
             career === 'employé' ? null : row.exit_code,
@@ -528,6 +530,17 @@ export function WorkerSectionDialog({
                 <option value="technique">{t('personnel.filiereTech')}</option>
                 <option value="contractuel">{t('personnel.filiereCont')}</option>
               </Select>
+              <TextField
+                label={t('personnel.regieDa')}
+                type="number"
+                min={0}
+                step="0.01"
+                disabled={!canEdit}
+                value={row.regie_da ?? 0}
+                onChange={(e) =>
+                  patch({ regie_da: Math.max(0, Number(e.target.value) || 0) })
+                }
+              />
               <Select
                 label={t('personnel.careerState')}
                 disabled={!canEdit}
@@ -840,7 +853,7 @@ function DepRowEditor({
 }) {
   const { t } = useTranslation();
   return (
-    <div className="grid items-end gap-1.5 border border-desk bg-desk-chrome/40 p-2 sm:grid-cols-[2fr_1fr_1fr_auto_auto]">
+    <div className="grid items-end gap-1.5 border border-desk bg-desk-chrome/40 p-2 sm:grid-cols-[2fr_1.35fr_1fr_auto]">
       <TextField
         label={t('personnel.depName')}
         required
@@ -865,21 +878,6 @@ function DepRowEditor({
         <option value="M">{t('personnel.genderMale')}</option>
         <option value="F">{t('personnel.genderFemale')}</option>
       </Select>
-      {dep.relation_type === 'spouse' ? (
-        <Checkbox
-          label={t('personnel.spouseUnemployed')}
-          disabled={!canEdit}
-          checked={!!dep.is_unemployed}
-          onChange={(e) => onPatch({ is_unemployed: e.target.checked ? 1 : 0 })}
-        />
-      ) : (
-        <Checkbox
-          label={t('personnel.depInSchool')}
-          disabled={!canEdit}
-          checked={!!dep.in_school}
-          onChange={(e) => onPatch({ in_school: e.target.checked ? 1 : 0 })}
-        />
-      )}
       {canEdit ? (
         <Button icon={Icons.delete} variant="danger" onClick={onRemove}>
           {t('common.delete')}
@@ -887,16 +885,33 @@ function DepRowEditor({
       ) : (
         <span />
       )}
-      {dep.relation_type === 'child' && !isMaleDependentGender(dep.gender) && (
-        <div className="sm:col-span-full">
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:col-span-full">
+        {dep.relation_type === 'spouse' ? (
           <Checkbox
-            label={t('personnel.depExcludeAf')}
+            label={t('personnel.spouseUnemployed')}
             disabled={!canEdit}
-            checked={!!dep.is_excluded_af}
-            onChange={(e) => onPatch({ is_excluded_af: e.target.checked ? 1 : 0 })}
+            checked={!!dep.is_unemployed}
+            onChange={(e) => onPatch({ is_unemployed: e.target.checked ? 1 : 0 })}
           />
-        </div>
-      )}
+        ) : (
+          <>
+            <Checkbox
+              label={t('personnel.depInSchool')}
+              disabled={!canEdit}
+              checked={!!dep.in_school}
+              onChange={(e) => onPatch({ in_school: e.target.checked ? 1 : 0 })}
+            />
+            {!isMaleDependentGender(dep.gender) && (
+              <Checkbox
+                label={t('personnel.depExcludeAf')}
+                disabled={!canEdit}
+                checked={!!dep.is_excluded_af}
+                onChange={(e) => onPatch({ is_excluded_af: e.target.checked ? 1 : 0 })}
+              />
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

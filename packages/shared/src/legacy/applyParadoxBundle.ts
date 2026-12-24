@@ -6,7 +6,11 @@ import {
   syncCareerIndicesFromScaleRows,
   type HealableCareerRow,
 } from './healCareerIndices';
-import { buildCareerPosteSyncOps, buildContractIepSyncOps } from './healCareerPoste';
+import {
+  buildCareerPosteSyncOps,
+  buildContractIepSyncOps,
+  buildRegieSyncOps,
+} from './healCareerPoste';
 import { resolveParadoxBankSeed, type ParadoxBankSeedLike } from './paradoxBankMap';
 import {
   emptyParadoxStats,
@@ -351,6 +355,20 @@ export async function applyParadoxBundle(
     );
   } catch (e) {
     stats.errors.push(`contract IEP sync: ${e instanceof Error ? e.message : String(e)}`);
+  }
+
+  // Régie (مسؤول الصندوق): latest slip VB_SP / SP.
+  try {
+    await runOps(
+      buildRegieSyncOps(
+        bundle.personnel,
+        paie,
+        (mat) => ctx.getMappedId('employee', mat),
+        nowIso(),
+      ),
+    );
+  } catch (e) {
+    stats.errors.push(`regie sync: ${e instanceof Error ? e.message : String(e)}`);
   }
 
   if (hooks.loadFamilyForCountSync) {

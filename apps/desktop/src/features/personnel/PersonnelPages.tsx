@@ -127,6 +127,7 @@ export interface WorkerRow {
   marital_status: string | null;
   spouse_unemployed: number | null;
   is_handicapped: number | null;
+  regie_da?: number | null;
   children_count: number | null;
   children_over_10: number | null;
   gender: string | null;
@@ -1258,7 +1259,7 @@ export function PersonnelDetailPage() {
     const rows = await queryAll<WorkerRow>(
       `SELECT id, matricule, last_name_ar, first_name_ar, last_name_fr, first_name_fr,
               employment_type, status_code, career_state, separation_date, filiere_code, phone, nin, hire_date,
-              marital_status, spouse_unemployed, is_handicapped,
+              marital_status, spouse_unemployed, is_handicapped, regie_da,
               children_count, children_over_10, gender, address, cnas_number, service_id,
               nomination_date, exit_code, budget_code, fonction_code,
               mutuelle_number, mutuelle_code, father_name, mother_name, name_ar_full,
@@ -1411,7 +1412,7 @@ export function PersonnelDetailPage() {
     await runSql(
       `UPDATE employees SET matricule=?, last_name_ar=?, first_name_ar=?, last_name_fr=?,
         first_name_fr=?, employment_type=?, filiere_code=?, phone=?, nin=?, hire_date=?,
-        address=?, cnas_number=?, marital_status=?, spouse_unemployed=?, is_handicapped=?,
+        address=?, cnas_number=?, marital_status=?, spouse_unemployed=?, is_handicapped=?, regie_da=?,
         children_count=?, children_over_10=?, gender=?, career_state=?, separation_date=?,
         nomination_date=?, exit_code=?, budget_code=?, fonction_code=?,
         mutuelle_number=?, mutuelle_code=?, father_name=?, mother_name=?, name_ar_full=?,
@@ -1437,6 +1438,7 @@ export function PersonnelDetailPage() {
         marital,
         spouseFlag,
         worker.is_handicapped ? 1 : 0,
+        Math.max(0, Number(worker.regie_da ?? 0) || 0),
         worker.children_count ?? 0,
         worker.children_over_10 ?? 0,
         worker.gender,
@@ -2486,6 +2488,17 @@ export function PersonnelDetailPage() {
                   setWorker({ ...worker, is_handicapped: e.target.checked ? 1 : 0 })
                 }
               />
+              <TextField
+                label={t('personnel.regieDa')}
+                type="number"
+                min={0}
+                step="0.01"
+                disabled={!canEdit}
+                value={worker.regie_da ?? 0}
+                onChange={(e) =>
+                  setWorker({ ...worker, regie_da: Math.max(0, Number(e.target.value) || 0) })
+                }
+              />
               <div className="sm:col-span-2 rounded-sm border border-desk bg-desk-chrome px-2 py-1.5 text-[13px]">
                 <strong>{t('personnel.workforceFilter')}: </strong>
                 {isWorkforceActive(worker.status_code)
@@ -3044,30 +3057,20 @@ export function PersonnelDetailPage() {
                     <option value="M">{t('personnel.genderMale')}</option>
                     <option value="F">{t('personnel.genderFemale')}</option>
                   </Select>
-                  <Checkbox
-                    label={t('personnel.depInSchool')}
-                    disabled={!canEdit}
-                    checked={!!d.in_school}
-                    onChange={(e) =>
-                      setDeps((prev) =>
-                        prev.map((x) =>
-                          x.id === d.id ? { ...x, in_school: e.target.checked ? 1 : 0 } : x,
-                        ),
-                      )
-                    }
-                  />
-                  {canEdit && (
-                    <div className="flex items-end justify-end gap-1.5 sm:col-span-2">
-                      <Button icon={Icons.save} variant={d._isNew ? 'primary' : 'secondary'} onClick={() => void saveDep(d)}>
-                        {d._isNew ? t('common.save') : t('common.edit')}
-                      </Button>
-                      <Button icon={Icons.delete} variant="danger" onClick={() => (d._isNew ? discardDep(d.id) : setConfirmDep(d.id))}>
-                        {t('common.delete')}
-                      </Button>
-                    </div>
-                  )}
-                  {!isMaleDependentGender(d.gender) && (
-                    <div className="sm:col-span-full">
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 sm:col-span-full">
+                    <Checkbox
+                      label={t('personnel.depInSchool')}
+                      disabled={!canEdit}
+                      checked={!!d.in_school}
+                      onChange={(e) =>
+                        setDeps((prev) =>
+                          prev.map((x) =>
+                            x.id === d.id ? { ...x, in_school: e.target.checked ? 1 : 0 } : x,
+                          ),
+                        )
+                      }
+                    />
+                    {!isMaleDependentGender(d.gender) && (
                       <Checkbox
                         label={t('personnel.depExcludeAf')}
                         disabled={!canEdit}
@@ -3082,6 +3085,16 @@ export function PersonnelDetailPage() {
                           )
                         }
                       />
+                    )}
+                  </div>
+                  {canEdit && (
+                    <div className="flex items-end justify-end gap-1.5 sm:col-span-2">
+                      <Button icon={Icons.save} variant={d._isNew ? 'primary' : 'secondary'} onClick={() => void saveDep(d)}>
+                        {d._isNew ? t('common.save') : t('common.edit')}
+                      </Button>
+                      <Button icon={Icons.delete} variant="danger" onClick={() => (d._isNew ? discardDep(d.id) : setConfirmDep(d.id))}>
+                        {t('common.delete')}
+                      </Button>
                     </div>
                   )}
                 </div>

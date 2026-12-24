@@ -52,6 +52,7 @@ export interface WorkerCalcRow {
   echelon_index: number | null;
   base_index: number | null;
   poste_superieur_index: number | null;
+  regie_da?: number | null;
   grade_name_ar: string | null;
   bank_account_enc?: string | null;
   /** Joined scale row when available (for NULL career index fallback). */
@@ -176,6 +177,7 @@ SELECT e.id,
        ${payFieldSql('employment_type')} AS employment_type,
        ${payFieldSql('marital_status')} AS marital_status,
        ${payFieldSql('is_handicapped')} AS is_handicapped,
+       ${payFieldSql('regie_da')} AS regie_da,
        ${payFieldSql('bank_account_enc')} AS bank_account_enc,
        e.status_code, e.career_state,
        pm.code AS payment_method_code,
@@ -244,6 +246,7 @@ export function mapWorkerCalcRow(row: WorkerCalcSqlRow): WorkerCalcRow {
     echelon_index: row.echelon_index,
     base_index: row.base_index,
     poste_superieur_index: row.poste_superieur_index,
+    regie_da: row.regie_da ?? 0,
     grade_name_ar: row.grade_name_ar,
     bank_account_enc: row.bank_account_enc,
     scale,
@@ -297,6 +300,7 @@ export function calcForWorker(
     isHandicapped: !!w.is_handicapped,
     gradeLabel: w.grade_name_ar,
     primePoste: calculatePrimePoste(w.poste_superieur_index),
+    regie: Number(w.regie_da ?? 0),
     mutuelle: adj.mutuelle_da,
     oeuvreSocial: adj.oeuvre_social_da,
     autresPrelevements: adj.other_deduction_da,

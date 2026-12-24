@@ -452,6 +452,7 @@ export interface PayslipCalcResult {
   indemnities: IndemnityResult;
   totalPrimes: number;
   primePoste: number;
+  regie: number;
   rendementMensuel: number;
   baseImposable: number;
   ss: number;
@@ -594,6 +595,7 @@ export function calculatePayslipReference(input: PayslipCalcInput): PayslipCalcR
     indemnities,
     totalPrimes,
     primePoste,
+    regie,
     rendementMensuel,
     baseImposable,
     ss,
