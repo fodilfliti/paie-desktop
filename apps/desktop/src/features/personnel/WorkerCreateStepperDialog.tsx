@@ -65,6 +65,28 @@ export interface WorkerCreateStepperDialogProps {
 const STEPS = [1, 2, 3] as const;
 type StepNo = (typeof STEPS)[number];
 
+function suggestNextMatricule(existing: readonly string[]): string {
+  const taken = new Set(existing.map((m) => m.trim().toLowerCase()).filter(Boolean));
+  let maxVal = -1;
+  let width = 6;
+  for (const raw of existing) {
+    const s = raw.trim();
+    if (!/^\d+$/.test(s)) continue;
+    const n = Number.parseInt(s, 10);
+    if (Number.isFinite(n) && n > maxVal) {
+      maxVal = n;
+      width = Math.max(4, s.length);
+    }
+  }
+  let candidate = maxVal < 0 ? 10000 : maxVal + 1;
+  let formatted = String(candidate).padStart(width, '0');
+  while (taken.has(formatted.toLowerCase())) {
+    candidate += 1;
+    formatted = String(candidate).padStart(width, '0');
+  }
+  return formatted;
+}
+
 export function WorkerCreateStepperDialog({
   open,
   existingMatricules,
@@ -115,7 +137,7 @@ export function WorkerCreateStepperDialog({
     setStep(1);
     setError(null);
     setBusy(false);
-    setMatricule('');
+    setMatricule(suggestNextMatricule(existingMatricules));
     setLastAr('');
     setFirstAr('');
     setLastFr('');
