@@ -99,12 +99,29 @@ export function AdminHomePage() {
   );
 }
 
+type AdminUserRow = {
+  id: string;
+  username: string;
+  display_name: string;
+  is_active: number;
+  role_code: RolePick;
+};
+
+function isProtectedSuperadmin(uname: string): boolean {
+  const hidden = desktopBootstrap.hiddenAdminUsername.trim().toLowerCase();
+  const u = uname.trim().toLowerCase();
+  return Boolean((hidden && u === hidden) || u === 'superadmin');
+}
+
+function normalizeRolePick(raw: string | null | undefined): RolePick {
+  if (raw === 'admin' || raw === 'accountant' || raw === 'personnel') return raw;
+  return 'personnel';
+}
+
 export function AdminUsersPage() {
   const { t } = useTranslation();
-  const { go } = useAuth();
-  const [users, setUsers] = useState<
-    { id: string; username: string; display_name: string; is_active: number }[]
-  >([]);
+  const { go, user: currentUser } = useAuth();
+  const [users, setUsers] = useState<AdminUserRow[]>([]);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [role, setRole] = useState<RolePick>('personnel');
@@ -113,6 +130,12 @@ export function AdminUsersPage() {
   const [resetPwd, setResetPwd] = useState('');
   const [resetErr, setResetErr] = useState<string | null>(null);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editTarget, setEditTarget] = useState<AdminUserRow | null>(null);
+  const [editUsername, setEditUsername] = useState('');
+  const [editDisplayName, setEditDisplayName] = useState('');
+  const [editRole, setEditRole] = useState<RolePick>('personnel');
+  const [editErr, setEditErr] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<AdminUserRow | null>(null);
   const [userSearch, setUserSearch] = useState('');
 
   function flash(text: string, tone: 'ok' | 'error' = 'ok') {
@@ -127,10 +150,29 @@ export function AdminUsersPage() {
   }
 
   async function reload() {
+    const rows = await queryAll<{
+      id: string;
+      username: string;
+      display_name: string;
+      is_active: number;
+      role_code: string | null;
+    }>(
+      `SELECT u.id, u.username, u.display_name, u.is_active,
+              (SELECT r.code
+                 FROM user_roles ur
+                 JOIN roles r ON r.id = ur.role_id AND r.is_deleted = 0
+                WHERE ur.user_id = u.id AND ur.is_deleted = 0
+                ORDER BY CASE r.code WHEN 'admin' THEN 1 WHEN 'accountant' THEN 2 ELSE 3 END
+                LIMIT 1) AS role_code
+         FROM users u
+        WHERE u.is_deleted = 0
+        ORDER BY u.username`,
+    );
     setUsers(
-      await queryAll(
-        `SELECT id, username, display_name, is_active FROM users WHERE is_deleted=0 ORDER BY username`,
-      ),
+      rows.map((r) => ({
+        ...r,
+        role_code: normalizeRolePick(r.role_code),
+      })),
     );
   }
 
@@ -188,6 +230,12 @@ export function AdminUsersPage() {
 
   async function applyReset() {
     if (!resetId) return;
+    const target = users.find((u) => u.id === resetId);
+    if (target && isProtectedSuperadmin(target.username)) {
+      flash(t('admin.userLocalOnlyBlocked'), 'error');
+      closeReset();
+      return;
+    }
     if (!resetPwd) {
       setResetErr(t('admin.needPassword'));
       return;
@@ -212,11 +260,12 @@ export function AdminUsersPage() {
 
   async function toggleActive(userId: string, currentlyActive: number) {
     const row = users.find((u) => u.id === userId);
-    if (
-      row &&
-      row.username.toLowerCase() === desktopBootstrap.hiddenAdminUsername.trim().toLowerCase()
-    ) {
+    if (row && isProtectedSuperadmin(row.username)) {
       flash(t('admin.userLocalOnlyBlocked'), 'error');
+      return;
+    }
+    if (currentlyActive && currentUser?.id === userId) {
+      flash(t('admin.cannotDeleteSelf'), 'error');
       return;
     }
     const now = new Date().toISOString();
@@ -229,6 +278,127 @@ export function AdminUsersPage() {
     scheduleAfterMutation('users', userId);
     flash(t('admin.saved'));
     await reload();
+  }
+
+  function openEdit(u: AdminUserRow) {
+    if (isProtectedSuperadmin(u.username)) {
+      flash(t('admin.userLocalOnlyBlocked'), 'error');
+      return;
+    }
+    setEditTarget(u);
+    setEditUsername(u.username);
+    setEditDisplayName(u.display_name || u.username);
+    setEditRole(u.role_code);
+    setEditErr(null);
+  }
+
+  function closeEdit() {
+    setEditTarget(null);
+    setEditErr(null);
+  }
+
+  async function saveEdit() {
+    if (!editTarget) return;
+    if (isProtectedSuperadmin(editTarget.username)) {
+      flash(t('admin.userLocalOnlyBlocked'), 'error');
+      closeEdit();
+      return;
+    }
+    const nextUsername = editUsername.trim();
+    const nextDisplay = editDisplayName.trim() || nextUsername;
+    if (!nextUsername) {
+      setEditErr(t('admin.usernameRequired'));
+      return;
+    }
+    if (isProtectedSuperadmin(nextUsername)) {
+      setEditErr(t('admin.userLocalOnlyBlocked'));
+      return;
+    }
+    const dup = users.find(
+      (u) => u.id !== editTarget.id && u.username.toLowerCase() === nextUsername.toLowerCase(),
+    );
+    if (dup) {
+      setEditErr(t('admin.usernameExists'));
+      return;
+    }
+    const now = new Date().toISOString();
+    try {
+      await runSql(
+        `UPDATE users SET username=?, display_name=?, updated_at=?, is_synced=0 WHERE id=?`,
+        [nextUsername, nextDisplay, now, editTarget.id],
+      );
+      scheduleAfterMutation('users', editTarget.id);
+
+      const existingLinks = await queryAll<{ id: string; role_id: string }>(
+        `SELECT id, role_id FROM user_roles WHERE user_id=? AND is_deleted=0`,
+        [editTarget.id],
+      );
+      const targetRoleId = ROLE_IDS[editRole];
+      const alreadyHasExact =
+        existingLinks.length === 1 && existingLinks[0]?.role_id === targetRoleId;
+      if (!alreadyHasExact) {
+        for (const link of existingLinks) {
+          await runSql(
+            `UPDATE user_roles SET is_deleted=1, updated_at=?, is_synced=0 WHERE id=?`,
+            [now, link.id],
+          );
+          scheduleAfterMutation('user_roles', link.id);
+        }
+        const newLinkId = crypto.randomUUID();
+        await runSql(
+          `INSERT INTO user_roles (id, user_id, role_id, created_at, updated_at, is_deleted, is_synced)
+           VALUES (?, ?, ?, ?, ?, 0, 0)`,
+          [newLinkId, editTarget.id, targetRoleId, now, now],
+        );
+        scheduleAfterMutation('user_roles', newLinkId);
+      }
+
+      closeEdit();
+      flash(t('admin.saved'));
+      await reload();
+    } catch (e) {
+      setEditErr(e instanceof Error ? e.message : String(e));
+    }
+  }
+
+  async function confirmDeleteUser() {
+    if (!deleteTarget) return;
+    if (isProtectedSuperadmin(deleteTarget.username)) {
+      flash(t('admin.userLocalOnlyBlocked'), 'error');
+      setDeleteTarget(null);
+      return;
+    }
+    if (currentUser?.id === deleteTarget.id) {
+      flash(t('admin.cannotDeleteSelf'), 'error');
+      setDeleteTarget(null);
+      return;
+    }
+    const now = new Date().toISOString();
+    const links = await queryAll<{ id: string }>(
+      `SELECT id FROM user_roles WHERE user_id=? AND is_deleted=0`,
+      [deleteTarget.id],
+    );
+    for (const link of links) {
+      await runSql(
+        `UPDATE user_roles SET is_deleted=1, updated_at=?, is_synced=0 WHERE id=?`,
+        [now, link.id],
+      );
+      scheduleAfterMutation('user_roles', link.id);
+    }
+    await runSql(
+      `UPDATE users SET is_deleted=1, is_active=0, updated_at=?, is_synced=0 WHERE id=?`,
+      [now, deleteTarget.id],
+    );
+    scheduleAfterMutation('users', deleteTarget.id);
+    setDeleteTarget(null);
+    flash(t('admin.userDeleted'));
+    await reload();
+  }
+
+  function roleLabel(code: RolePick): string {
+    if (code === 'admin') return t('admin.roleAdmin');
+    if (code === 'accountant') return t('admin.roleAccountant');
+    return t('admin.rolePersonnel');
   }
 
   function closeReset() {
@@ -293,9 +463,24 @@ export function AdminUsersPage() {
             cell: (u) => <span className="font-medium">{u.display_name}</span>,
           },
           {
+            key: 'r',
+            header: t('admin.role'),
+            width: '150px',
+            cell: (u) =>
+              isProtectedSuperadmin(u.username) ? (
+                <span className="inline-flex items-center rounded-sm border border-amber-700/30 bg-amber-50 px-2 py-0.5 text-[12px] font-semibold text-amber-900">
+                  {t('admin.protectedSuperadmin')}
+                </span>
+              ) : (
+                <span className="inline-flex items-center rounded-sm border border-desk bg-desk-chrome px-2 py-0.5 text-[12px] font-semibold text-navy">
+                  {roleLabel(u.role_code)}
+                </span>
+              ),
+          },
+          {
             key: 'a',
             header: t('personnel.status'),
-            width: '100px',
+            width: '90px',
             cell: (u) => (
               <span
                 className={`inline-flex items-center rounded-sm border px-2 py-0.5 text-[12px] font-semibold ${
@@ -311,30 +496,57 @@ export function AdminUsersPage() {
           {
             key: 'x',
             header: t('common.actions'),
-            width: '240px',
+            width: '360px',
             stopRowClick: true,
-            cell: (u) => (
-              <span className="inline-flex items-center gap-1.5 whitespace-nowrap">
-                <Button
-                  icon={Icons.resetPassword}
-                  variant="secondary"
-                  onClick={() => {
-                    setResetErr(null);
-                    setResetPwd('');
-                    setResetId(u.id);
-                  }}
-                >
-                  {t('admin.resetPassword')}
-                </Button>
-                <Button
-                  icon={Icons.deactivate}
-                  variant="ghost"
-                  onClick={() => void toggleActive(u.id, u.is_active)}
-                >
-                  {u.is_active ? t('admin.deactivateUser') : t('admin.activateUser')}
-                </Button>
-              </span>
-            ),
+            cell: (u) => {
+              const isSuper = isProtectedSuperadmin(u.username);
+              const isSelf = currentUser?.id === u.id;
+              if (isSuper) {
+                return (
+                  <span className="text-[12px] text-ink-muted">
+                    {t('admin.protectedSuperadmin')}
+                  </span>
+                );
+              }
+              return (
+                <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                  <Button
+                    icon={Icons.edit}
+                    variant="secondary"
+                    onClick={() => openEdit(u)}
+                  >
+                    {t('admin.editUser')}
+                  </Button>
+                  <Button
+                    icon={Icons.resetPassword}
+                    variant="secondary"
+                    onClick={() => {
+                      setResetErr(null);
+                      setResetPwd('');
+                      setResetId(u.id);
+                    }}
+                  >
+                    {t('admin.resetPassword')}
+                  </Button>
+                  <Button
+                    icon={Icons.deactivate}
+                    variant="ghost"
+                    disabled={isSelf && Boolean(u.is_active)}
+                    onClick={() => void toggleActive(u.id, u.is_active)}
+                  >
+                    {u.is_active ? t('admin.deactivateUser') : t('admin.activateUser')}
+                  </Button>
+                  <Button
+                    icon={Icons.delete}
+                    variant="danger"
+                    disabled={isSelf}
+                    onClick={() => setDeleteTarget(u)}
+                  >
+                    {t('admin.deleteUser')}
+                  </Button>
+                </span>
+              );
+            },
           },
         ]}
       />
@@ -377,6 +589,67 @@ export function AdminUsersPage() {
             <option value="admin">{t('admin.roleAdmin')}</option>
           </Select>
         </div>
+      </Dialog>
+      <Dialog
+        open={!!editTarget}
+        title={t('admin.editUserTitle')}
+        onClose={closeEdit}
+        footer={
+          <>
+            <Button icon={Icons.cancel} variant="secondary" onClick={closeEdit}>
+              {t('common.cancel')}
+            </Button>
+            <Button icon={Icons.save} variant="primary" onClick={() => void saveEdit()}>
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        <div className="space-y-3">
+          <TextField
+            label={t('auth.username')}
+            value={editUsername}
+            error={editErr}
+            onChange={(e) => {
+              setEditUsername(e.target.value);
+              setEditErr(null);
+            }}
+            dir="ltr"
+          />
+          <TextField
+            label={t('personnel.colName')}
+            value={editDisplayName}
+            onChange={(e) => setEditDisplayName(e.target.value)}
+          />
+          <Select
+            label={t('admin.role')}
+            value={editRole}
+            onChange={(e) => setEditRole(e.target.value as RolePick)}
+          >
+            <option value="personnel">{t('admin.rolePersonnel')}</option>
+            <option value="accountant">{t('admin.roleAccountant')}</option>
+            <option value="admin">{t('admin.roleAdmin')}</option>
+          </Select>
+        </div>
+      </Dialog>
+      <Dialog
+        open={!!deleteTarget}
+        title={t('admin.deleteUserTitle')}
+        onClose={() => setDeleteTarget(null)}
+        footer={
+          <>
+            <Button icon={Icons.cancel} variant="secondary" onClick={() => setDeleteTarget(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button icon={Icons.delete} variant="danger" onClick={() => void confirmDeleteUser()}>
+              {t('admin.deleteUser')}
+            </Button>
+          </>
+        }
+      >
+        <p className="text-sm text-ink">
+          {t('admin.deleteUserConfirm', { username: deleteTarget?.username ?? '' })}
+        </p>
       </Dialog>
       <Dialog
         open={!!resetId}
