@@ -18,6 +18,7 @@ import { filiereLabel } from '../../lib/labels';
 import { useAuth, type RefTab } from '../auth/types';
 import { scheduleAfterMutation } from '../sync';
 import { CAREER_ON_POSTE_SQL } from '../personnel/posteSuperieur';
+import { loadPayrollConfigIntoMemory } from '../payroll/payrollConfigStore';
 
 const COL_HEADER_KEYS: Record<string, string> = {
   category_no: 'references.colCategory',
@@ -265,6 +266,7 @@ export function ReferencesPage() {
           scheduleAfterMutation(table, id);
           flash(t('references.pointAdded'));
         }
+        await loadPayrollConfigIntoMemory();
       } else if (tab === 'categories') {
         const catNo = parseIntOrNull(form.category_no ?? '');
         const baseIdx = parseIntOrNull(form.base_index ?? '');

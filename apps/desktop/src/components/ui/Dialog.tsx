@@ -85,7 +85,7 @@ export function ConfirmDialog({
         </>
       }
     >
-      <p className="text-ink-secondary">{message}</p>
+      <div className="text-ink-secondary">{message}</div>
     </Dialog>
   );
 }
