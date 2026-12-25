@@ -49,6 +49,7 @@ import {
   saveDevSpecialPrinter,
 } from './autoPrintTresorDossier';
 import { exportTresorDossierFolder } from './exportTresorDossierFolder';
+import { exportTresorTxtFolder } from './exportTresorTxtFolder';
 import {
   StepHeader,
   TresorPrintActionsPanel,
@@ -675,6 +676,41 @@ export function TresorDossierPage() {
     }
   }
 
+  async function exportTxtFolder() {
+    if (!selectedRun) return;
+    const chosenSliceIds = slices.filter((s) => selected[s.id]).map((s) => s.id);
+    if (chosenSliceIds.length === 0) {
+      setMsg(t('tresor.txtExportEmpty'));
+      setMsgTone('error');
+      return;
+    }
+    setBusy(true);
+    setMsg(t('tresor.txtExporting'));
+    setMsgTone('ok');
+    try {
+      saveTresorPrintParams({
+        mandatNo: mandatNo.trim() || '001',
+        mandatDate: mandatDate.trim() || todayDdMmYyyy(),
+      });
+      const res = await exportTresorTxtFolder({
+        year: selectedRun.year,
+        month: selectedRun.month,
+        mandatNoStart: mandatNo.trim() || '001',
+        incrementPerSlice: true,
+        sliceIds: chosenSliceIds,
+      });
+      setMsg(
+        t(res.messageKey, res.messageParams as Record<string, string | number>),
+      );
+      setMsgTone(res.tone);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+      setMsgTone('error');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   const uiLocale = (i18n.language?.startsWith('fr') ? 'fr' : 'ar') as 'ar' | 'fr';
 
   const summarySliceCount = slices.filter((s) => selected[s.id]).length;
@@ -1033,6 +1069,24 @@ export function TresorDossierPage() {
             onSave={() => void saveFolder()}
             onAutoPrint={startAutoPrint}
           />
+          <section className={CARD}>
+            <div className="mb-1.5 flex items-center gap-1.5 text-[14px] font-bold text-navy">
+              <Icons.export size={16} aria-hidden />
+              <span>{t('tresor.txtExportTitle')}</span>
+            </div>
+            <p className="mb-2.5 text-[12.5px] leading-snug text-ink-secondary">
+              {t('tresor.txtExportHint')}
+            </p>
+            <button
+              type="button"
+              disabled={busy || !selectedRun || slices.filter((s) => selected[s.id]).length === 0}
+              onClick={() => void exportTxtFolder()}
+              className="btn btn-secondary inline-flex h-9 w-full items-center justify-center gap-2 !text-[13.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+            >
+              <Icons.folder size={16} aria-hidden />
+              {busy ? t('tresor.txtExporting') : t('tresor.txtExportBtn')}
+            </button>
+          </section>
         </div>
         </div>
       </div>
