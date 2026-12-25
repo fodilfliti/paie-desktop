@@ -16,13 +16,26 @@ import { encodeFieldValueIfChanged } from '../../crypto/fieldCrypto';
 
 interface RefOption {
   id: string;
-  code: string;
   name_ar: string;
   name_fr: string | null;
 }
 
-interface PosteOption extends RefOption {
+interface PosteOption {
+  id: string;
+  name_ar: string;
   points: number;
+  scale_code: string | null;
+}
+
+interface BankOption {
+  id: string;
+  code: string;
+  abr_ar: string | null;
+  abr_fr: string | null;
+  payment_method_id: string | null;
+  pm_code: string | null;
+  pm_name_ar: string | null;
+  pm_name_fr: string | null;
 }
 
 interface ScaleOption {
@@ -94,7 +107,7 @@ export function WorkerCreateStepperDialog({
   const [services, setServices] = useState<RefOption[]>([]);
   const [grades, setGrades] = useState<RefOption[]>([]);
   const [postes, setPostes] = useState<PosteOption[]>([]);
-  const [banks, setBanks] = useState<RefOption[]>([]);
+  const [banks, setBanks] = useState<BankOption[]>([]);
   const [scales, setScales] = useState<ScaleOption[]>([]);
 
   useEffect(() => {
@@ -123,29 +136,40 @@ export function WorkerCreateStepperDialog({
     setAccountNumber('');
 
     void (async () => {
-      const [svcs, grds, psts, bnks, scls] = await Promise.all([
-        queryAll<RefOption>(
-          `SELECT id, code, name_ar, name_fr FROM ref_service WHERE is_deleted=0 ORDER BY name_ar`,
-        ),
-        queryAll<RefOption>(
-          `SELECT id, code, name_ar, name_fr FROM ref_grade WHERE is_deleted=0 ORDER BY name_ar`,
-        ),
-        queryAll<PosteOption>(
-          `SELECT id, code, name_ar, name_fr, points FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY points DESC, name_ar`,
-        ),
-        queryAll<RefOption>(
-          `SELECT id, code, name_ar, name_fr FROM ref_bank WHERE is_deleted=0 ORDER BY sort_order, name_ar`,
-        ),
-        queryAll<ScaleOption>(
-          `SELECT category_no, base_index, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12
-             FROM ref_category_scale WHERE is_deleted=0 ORDER BY category_no`,
-        ),
-      ]);
-      setServices(svcs);
-      setGrades(grds);
-      setPostes(psts);
-      setBanks(bnks);
-      setScales(scls);
+      try {
+        const [svcs, grds, psts, bnks, scls] = await Promise.all([
+          queryAll<RefOption>(
+            `SELECT id, name_ar, name_fr FROM ref_service WHERE is_deleted=0 ORDER BY name_ar, name_fr`,
+          ),
+          queryAll<RefOption>(
+            `SELECT id, name_ar, name_fr FROM ref_grade WHERE is_deleted=0 ORDER BY name_ar`,
+          ),
+          queryAll<PosteOption>(
+            `SELECT id, name_ar, points, scale_code FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY points DESC, scale_code DESC, name_ar`,
+          ),
+          queryAll<BankOption>(
+            `SELECT b.id, b.code, b.abr_ar, b.abr_fr, b.payment_method_id,
+                    pm.code AS pm_code, pm.name_ar AS pm_name_ar, pm.name_fr AS pm_name_fr
+             FROM ref_bank b
+             LEFT JOIN ref_payment_method pm ON pm.id = b.payment_method_id AND pm.is_deleted=0
+             WHERE b.is_deleted=0 AND b.payment_method_id IS NOT NULL
+             ORDER BY CASE UPPER(COALESCE(pm.code,''))
+               WHEN 'CCP' THEN 0 WHEN 'TRESOR' THEN 1 WHEN 'ORDER' THEN 2
+               ELSE 3 END, b.code`,
+          ),
+          queryAll<ScaleOption>(
+            `SELECT category_no, base_index, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12
+               FROM ref_category_scale WHERE is_deleted=0 ORDER BY category_no`,
+          ),
+        ]);
+        setServices(svcs);
+        setGrades(grds);
+        setPostes(psts);
+        setBanks(bnks);
+        setScales(scls);
+      } catch (e) {
+        setError(e instanceof Error ? e.message : String(e));
+      }
     })();
   }, [open]);
 
@@ -458,7 +482,7 @@ export function WorkerCreateStepperDialog({
             <option value="">—</option>
             {postes.map((p) => (
               <option key={p.id} value={p.id}>
-                {fr ? p.name_fr || p.name_ar : p.name_ar} ({p.points})
+                {p.name_ar} ({p.points})
               </option>
             ))}
           </Select>
@@ -518,10 +542,10 @@ export function WorkerCreateStepperDialog({
             <option value="CCP">CCP</option>
             <option value="TRESOR">{fr ? 'Trésor' : 'الخزينة العمومية'}</option>
             {banks
-              .filter((b) => !['CCP', 'TRESOR'].includes(b.code.toUpperCase()))
+              .filter((b) => !['CCP', 'TRESOR'].includes((b.pm_code || b.code).toUpperCase()))
               .map((b) => (
                 <option key={b.id} value={b.code}>
-                  {fr ? b.name_fr || b.name_ar : b.name_ar}
+                  {fr ? b.abr_fr || b.pm_name_fr || b.code : b.abr_ar || b.pm_name_ar || b.code}
                 </option>
               ))}
           </Select>
