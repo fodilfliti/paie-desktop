@@ -859,6 +859,16 @@ export function PayrollPage() {
     ]);
     setConfirmClose(false);
     await reloadRuns();
+    try {
+      const { backupClosedMonthDb } = await import('../admin/dbBackup');
+      const snap = await backupClosedMonthDb(current.year, current.month);
+      if (snap) {
+        flash(`${t('payroll.closed')} — تم حفظ نسخة الأرشيف: ${snap.filename}`);
+        return;
+      }
+    } catch {
+      /* month is already closed; don't block on backup I/O */
+    }
     flash(t('payroll.closed'));
   }
 

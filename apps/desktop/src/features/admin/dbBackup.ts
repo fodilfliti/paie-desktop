@@ -8,6 +8,7 @@
 import { invoke } from '@tauri-apps/api/core';
 
 const BACKUP_FOLDER = 'OjorDesk-Backup';
+const CLOSED_MONTHS_SUBFOLDER = 'mois-clotures';
 const RETAIN_DATED = 14;
 const CLOSE_TIMEOUT_MS = 8_000;
 
@@ -125,6 +126,30 @@ export async function backupToConfiguredFolder(): Promise<string> {
   await invoke('db_backup', { destPath: dest });
   await pruneDated(dir);
   return dest;
+}
+
+/**
+ * Archive a permanent DB snapshot when a payroll month is closed (all calculations finished).
+ * Saved under `<backupDir>/mois-clotures/ojordesk-mois-cloture-YYYY-MM_le-YYYY-MM-DD.db`.
+ * Never pruned by the 14-day daily backup rotation.
+ */
+export async function backupClosedMonthDb(
+  year: number,
+  month: number,
+): Promise<{ path: string; filename: string } | null> {
+  if (!isTauri()) return null;
+  let { rootPath } = loadBackupSettings();
+  if (!rootPath.trim()) {
+    const probe = await probeBackupTargets();
+    rootPath = probe.documents ?? '';
+  }
+  if (!rootPath.trim()) return null;
+  const dir = joinPath(resolveBackupDir(rootPath), CLOSED_MONTHS_SUBFOLDER);
+  const mm = String(month).padStart(2, '0');
+  const filename = `ojordesk-mois-cloture-${year}-${mm}_le-${todayStamp()}.db`;
+  const dest = joinPath(dir, filename);
+  await invoke('db_backup', { destPath: dest });
+  return { path: dest, filename };
 }
 
 /** @returns path written, or null if cancelled / not Tauri. */
