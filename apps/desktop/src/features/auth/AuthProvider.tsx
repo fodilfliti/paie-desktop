@@ -69,8 +69,8 @@ function pageAllowed(roles: RoleCode[], page: AppPage): boolean {
   if (page === 'reports') {
     return roles.some((r) => r === 'admin' || r === 'accountant' || r === 'personnel');
   }
-  // Any role: local auto-backup settings (restore stays admin-gated in the page).
-  if (page === 'admin-backup') {
+  // Any role: local auto-backup settings (restore stays admin-gated in the page) + payroll guide.
+  if (page === 'admin-backup' || page === 'payroll-guide') {
     return roles.some((r) => r === 'admin' || r === 'accountant' || r === 'personnel');
   }
   if (

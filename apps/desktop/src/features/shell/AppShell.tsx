@@ -427,6 +427,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                   submenu: exportSub,
                 });
               }
+              items.push({ id: 'sep-guide', label: '', separator: true });
+              items.push({
+                id: 'payroll-guide',
+                label: 'دليل حساب الراتب',
+                icon: Icons.help,
+                onClick: () => goPage('payroll-guide'),
+              });
               return items;
             })(),
           } satisfies MenuGroup,

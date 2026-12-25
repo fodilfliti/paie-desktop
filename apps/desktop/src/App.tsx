@@ -26,6 +26,7 @@ import { AdminBackupPage } from './features/admin/AdminBackupPage';
 import { AutoBackupHost } from './features/admin/AutoBackupHost';
 import { AdminOrgPage } from './features/admin/AdminOrgPage';
 import { AdminPayrollParamsPage } from './features/admin/AdminPayrollParamsPage';
+import { PayrollGuidePage } from './features/payroll/PayrollGuidePage';
 import { loadPayrollConfigIntoMemory } from './features/payroll/payrollConfigStore';
 import { AccessGateHost } from './features/access';
 import { useDevOptions } from './config/devOptions';
@@ -103,6 +104,9 @@ function Router() {
       break;
     case 'admin-payroll-params':
       page = <AdminPayrollParamsPage />;
+      break;
+    case 'payroll-guide':
+      page = <PayrollGuidePage />;
       break;
     case 'home':
     default:

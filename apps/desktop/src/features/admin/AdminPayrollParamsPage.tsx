@@ -512,6 +512,9 @@ export function AdminPayrollParamsPage() {
             </>
           )}
           <CommandSep />
+          <Button icon={Icons.help} variant="secondary" disabled={busy} onClick={() => go({ page: 'payroll-guide' })}>
+            دليل الحساب
+          </Button>
           <Button icon={Icons.export} variant="secondary" disabled={busy || editing} onClick={() => void handleExport()}>
             {t('admin.payrollParamsExport')}
           </Button>
@@ -661,86 +664,154 @@ export function AdminPayrollParamsPage() {
         )}
 
         {tab === 'irg' && (
-          <div className="flex max-w-4xl flex-col gap-2.5">
-            <p className="text-[12.5px] leading-relaxed text-ink-muted">
-              الشرائح سنوية. كل شريحة تبدأ تلقائياً من نهاية الشريحة التي قبلها، وآخر شريحة مفتوحة (بدون حد
-              أعلى). النسبة رقم من 0 إلى 100. عمود «شهرياً» للتوضيح فقط.
-            </p>
+          <div className="flex max-w-4xl flex-col gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 rounded-sm border border-strong bg-desk-raised px-3.5 py-2.5">
+              <div className="space-y-0.5">
+                <div className="text-[13px] font-bold text-navy">شرائح الضريبة على الدخل الإجمالي (IRG)</div>
+                <div className="text-[12px] text-ink-muted">
+                  كل شريحة تبدأ تلقائياً من نهاية الشريحة السابقة، وآخر شريحة مفتوحة (∞).
+                  {!editing ? ' اضغط «تعديل» في الأعلى لتغيير القيم أو إضافة شريحة.' : ''}
+                </div>
+              </div>
+              {editing ? (
+                <Button icon={Icons.add} variant="primary" onClick={addIrgRow}>
+                  إضافة شريحة
+                </Button>
+              ) : null}
+            </div>
+
             <div className="overflow-x-auto rounded-sm border border-strong bg-desk-raised">
               <table className="w-full border-collapse text-[12.5px]">
                 <thead>
-                  <tr className="border-b border-strong bg-desk-chrome text-navy">
-                    <th className="px-2 py-1.5 text-center">#</th>
-                    <th className="px-2 py-1.5 text-center">من (سنوياً دج)</th>
-                    <th className="px-2 py-1.5 text-center">إلى (سنوياً دج)</th>
-                    <th className="px-2 py-1.5 text-center">شهرياً (دج)</th>
-                    <th className="px-2 py-1.5 text-center">النسبة %</th>
-                    <th className="px-2 py-1.5 text-center" />
+                  <tr className="border-b border-strong bg-desk-chrome text-[12px] text-navy">
+                    <th className="w-12 px-2.5 py-2 text-center">الشريحة</th>
+                    <th className="px-3 py-2 text-center">من (سنوياً)</th>
+                    <th className="px-3 py-2 text-center">إلى (سنوياً)</th>
+                    <th className="px-3 py-2 text-center">المقابل الشهري</th>
+                    <th className="w-32 px-3 py-2 text-center">النسبة</th>
+                    {editing ? <th className="w-20 px-2 py-2 text-center" /> : null}
                   </tr>
                 </thead>
                 <tbody>
                   {viewBands.map((b, i) => {
                     const last = i === viewBands.length - 1;
                     const rowErr = irgErrors.find((e) => e.path === `irgBands.${i}`);
+                    const ratePct = fmt(b.rate * 100);
                     return (
-                      <tr key={i} className={`border-b border-desk last:border-b-0 ${rowErr ? 'bg-danger/5' : ''}`}>
-                        <td className="px-2 py-1 text-center font-bold text-navy">{i + 1}</td>
-                        <td className="px-2 py-1 text-center tabular-nums text-ink-secondary">{fmtDa(b.annualFrom)}</td>
-                        <td className="p-1">
+                      <tr
+                        key={i}
+                        className={`border-b border-desk last:border-b-0 ${
+                          rowErr ? 'bg-danger/5' : 'hover:bg-[var(--control-hover)]'
+                        }`}
+                      >
+                        <td className="px-2.5 py-2 text-center font-bold tabular-nums text-navy">
+                          {i + 1}
+                        </td>
+                        <td className="px-3 py-2 text-center tabular-nums text-ink-secondary">
+                          {fmtDa(b.annualFrom)} <span className="text-[11px] text-ink-muted">دج</span>
+                        </td>
+                        <td className="px-2 py-1.5 text-center">
                           {last ? (
-                            <div className="text-center text-ink-muted">∞ (مفتوحة)</div>
+                            <span className="inline-block rounded-sm bg-desk-chrome px-2.5 py-0.5 text-[12px] font-medium text-ink-muted">
+                              ∞ مفتوحة
+                            </span>
                           ) : editing ? (
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              className={`${INPUT_CLS} ${rowErr ? 'border-danger' : 'border-strong focus:border-[var(--accent)]'}`}
-                              value={irgDraft[i]?.to ?? ''}
-                              onChange={(e) =>
-                                setIrgDraft((rows) => rows.map((r, idx) => (idx === i ? { ...r, to: e.target.value } : r)))
-                              }
-                            />
+                            <div className="mx-auto flex w-40 items-stretch">
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                className={`h-8 w-full rounded-s-sm border bg-desk-raised px-2 text-center text-[13px] font-semibold tabular-nums text-ink outline-none ${
+                                  rowErr ? 'border-danger' : 'border-strong focus:border-[var(--accent)]'
+                                }`}
+                                value={irgDraft[i]?.to ?? ''}
+                                onChange={(e) =>
+                                  setIrgDraft((rows) => rows.map((r, idx) => (idx === i ? { ...r, to: e.target.value } : r)))
+                                }
+                              />
+                              <span className="flex items-center rounded-e-sm border border-s-0 border-strong bg-desk-chrome px-2 text-[11px] text-ink-muted">
+                                دج
+                              </span>
+                            </div>
                           ) : (
-                            <div className="text-center tabular-nums">{fmtDa(b.annualTo)}</div>
+                            <span className="font-medium tabular-nums text-ink">
+                              {fmtDa(b.annualTo)} <span className="text-[11px] font-normal text-ink-muted">دج</span>
+                            </span>
                           )}
                         </td>
-                        <td className="px-2 py-1 text-center tabular-nums text-ink-muted">
-                          {fmtDa(Math.round(b.annualFrom / 12))} → {b.annualTo == null ? '∞' : fmtDa(Math.round(b.annualTo / 12))}
+                        <td className="px-3 py-2 text-center text-[12px] tabular-nums text-ink-muted">
+                          {fmtDa(Math.round(b.annualFrom / 12))} — {b.annualTo == null ? '∞' : fmtDa(Math.round(b.annualTo / 12))}
                         </td>
-                        <td className="p-1">
+                        <td className="px-2 py-1.5 text-center">
                           {editing ? (
-                            <input
-                              type="text"
-                              inputMode="decimal"
-                              className={`${INPUT_CLS} ${rowErr ? 'border-danger' : 'border-strong focus:border-[var(--accent)]'}`}
-                              value={irgDraft[i]?.rate ?? ''}
-                              onChange={(e) =>
-                                setIrgDraft((rows) => rows.map((r, idx) => (idx === i ? { ...r, rate: e.target.value } : r)))
-                              }
-                            />
+                            <div className="mx-auto flex w-24 items-stretch">
+                              <input
+                                type="text"
+                                inputMode="decimal"
+                                className={`h-8 w-full rounded-s-sm border bg-desk-raised px-2 text-center text-[13px] font-semibold tabular-nums text-ink outline-none ${
+                                  rowErr ? 'border-danger' : 'border-strong focus:border-[var(--accent)]'
+                                }`}
+                                value={irgDraft[i]?.rate ?? ''}
+                                onChange={(e) =>
+                                  setIrgDraft((rows) => rows.map((r, idx) => (idx === i ? { ...r, rate: e.target.value } : r)))
+                                }
+                              />
+                              <span className="flex items-center rounded-e-sm border border-s-0 border-strong bg-desk-chrome px-2 text-[11px] font-semibold text-ink-muted">
+                                %
+                              </span>
+                            </div>
                           ) : (
-                            <div className="text-center font-semibold tabular-nums text-navy">{fmt(b.rate * 100)} %</div>
+                            <span
+                              className={`inline-block rounded-sm px-2.5 py-0.5 font-bold tabular-nums ${
+                                b.rate === 0 ? 'bg-desk-chrome text-ink-muted' : 'bg-navy/10 text-navy'
+                              }`}
+                            >
+                              {ratePct} %
+                            </span>
                           )}
                         </td>
-                        <td className="px-2 py-1 text-center">
-                          {editing && i >= savedIrgCount ? (
-                            <Button icon={Icons.cancel} variant="secondary" onClick={() => removeIrgRow(i)}>
-                              إزالة
-                            </Button>
-                          ) : null}
-                        </td>
+                        {editing ? (
+                          <td className="px-2 py-1.5 text-center">
+                            {i >= savedIrgCount ? (
+                              <Button icon={Icons.cancel} variant="secondary" onClick={() => removeIrgRow(i)}>
+                                إزالة
+                              </Button>
+                            ) : null}
+                          </td>
+                        ) : null}
                       </tr>
                     );
                   })}
                 </tbody>
               </table>
             </div>
-            {editing ? (
-              <div>
-                <Button icon={Icons.add} variant="secondary" onClick={addIrgRow}>
-                  إضافة شريحة
-                </Button>
+
+            <div className="rounded-sm border border-sky-500/40 bg-sky-500/5 px-3.5 py-3 text-[12.5px] leading-relaxed text-ink-secondary">
+              <div className="mb-1.5 flex items-center gap-2 font-bold text-navy">
+                <span>تخفيض IRG (ثابت في الحساب — للعلم فقط)</span>
               </div>
-            ) : null}
+              <ul className="list-inside list-disc space-y-1">
+                <li>
+                  <span className="font-semibold text-ink">التخفيض العام لكل العمال:</span> 40% من IRG الشهري،
+                  بحد أدنى 1,000 دج وحد أقصى 1,500 دج.
+                </li>
+                <li>
+                  <span className="font-semibold text-ink">العامل العادي (الأجر الخاضع من 30,000 إلى 35,000 دج شهرياً):</span>{' '}
+                  (IRG − التخفيض) × 137 ÷ 51 − 27,925 ÷ 8.
+                </li>
+                <li>
+                  <span className="font-semibold text-ink">ذوو الاحتياجات الخاصة (الأجر الخاضع من 30,000 إلى 42,500 دج شهرياً):</span>{' '}
+                  (IRG − التخفيض) × 93 ÷ 61 − 81,213 ÷ 41.
+                </li>
+                <li>
+                  <span className="font-semibold text-ink">أكثر من ذلك:</span> يُطبق التخفيض العام فقط.
+                </li>
+              </ul>
+              <div className="mt-1.5 text-[11.5px] text-ink-muted">
+                صفة «ذوو الاحتياجات الخاصة» تُحدَّد لكل عامل من بطاقته الشخصية. هذه المعادلات مأخوذة من قانون المالية
+                ومرتبطة بالمحرك، لذلك لا يمكن تعديلها من هذه الشاشة.
+              </div>
+            </div>
+
             {irgErrors.length > 0 ? (
               <ul className="list-inside list-disc rounded-sm border border-danger/40 bg-danger/5 px-3 py-2 text-[12.5px] text-danger">
                 {irgErrors.map((e, i) => (

@@ -15,6 +15,7 @@ export type AppPage =
   | 'payroll-matrices'
   | 'payroll-rappels'
   | 'payroll-pending'
+  | 'payroll-guide'
   | 'references'
   | 'reports'
   | 'admin'
