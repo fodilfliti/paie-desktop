@@ -12,6 +12,12 @@ import { pickArFr } from '../../lib/labels';
 import { scheduleAfterMutation } from '../sync';
 import type { AttendanceDialogWorker } from './WorkerAttendanceDialog';
 import { resolvePosteId } from './posteSuperieur';
+import {
+  EMPTY_GRADE_OPTIONS,
+  gradeSelectValue,
+  loadGradeOptions,
+  type GradeOptions,
+} from './gradeOptions';
 
 export type CareerDialogMode = 'upgrade' | 'edit';
 
@@ -35,12 +41,6 @@ export interface SidebarCareerSummary {
 interface CategoryScaleUi extends CategoryScaleRow {
   category_no: number;
   base_index: number;
-}
-
-interface GradeRef {
-  id: string;
-  name_ar: string;
-  name_fr: string | null;
 }
 
 interface PosteRef {
@@ -84,7 +84,7 @@ export function WorkerCareerDialog({
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
   const [categories, setCategories] = useState<CategoryScaleUi[]>([]);
-  const [grades, setGrades] = useState<GradeRef[]>([]);
+  const [grades, setGrades] = useState<GradeOptions>(EMPTY_GRADE_OPTIONS);
   const [postes, setPostes] = useState<PosteRef[]>([]);
   const [draft, setDraft] = useState<CareerDraft>({
     grade_id: null,
@@ -110,9 +110,7 @@ export function WorkerCareerDialog({
           `SELECT category_no, base_index, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12
            FROM ref_category_scale WHERE is_deleted=0 ORDER BY category_no`,
         ),
-        queryAll<GradeRef>(
-          `SELECT id, name_ar, name_fr FROM ref_grade WHERE is_deleted=0 ORDER BY name_ar`,
-        ),
+        loadGradeOptions(),
         queryAll<{ id: string; name_ar: string; points: number; scale_code: string }>(
           `SELECT id, name_ar, points, scale_code
            FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY points DESC, scale_code DESC, name_ar`,
@@ -312,11 +310,11 @@ export function WorkerCareerDialog({
             label={t('personnel.careerGrade')}
             className="sm:col-span-2"
             disabled={!canEdit}
-            value={draft.grade_id ?? ''}
+            value={gradeSelectValue(grades, draft.grade_id)}
             onChange={(e) => setDraft({ ...draft, grade_id: e.target.value || null })}
           >
             <option value="">—</option>
-            {grades.map((g) => (
+            {grades.list.map((g) => (
               <option key={g.id} value={g.id}>
                 {pickArFr(lang, g.name_ar, g.name_fr)}
               </option>

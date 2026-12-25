@@ -1,18 +1,30 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
-import { echelonPointsFromScale, isMarriedForAllowances } from '@paie/shared';
+import {
+  CONTRACT_ECHELON,
+  CONTRACT_IEP_PER_YEAR,
+  countChildrenForAf,
+  countChildrenForMajoration,
+  echelonPointsFromScale,
+  isMaleDependentGender,
+  isMarriedForAllowances,
+  type CategoryScaleRow,
+} from '@paie/shared';
 import {
   Button,
   Checkbox,
   Dialog,
   Icons,
+  isValidPhone,
   Select,
   StatusMsg,
   TextField,
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
+import { pickArFr } from '../../lib/labels';
 import { scheduleAfterMutation } from '../sync';
 import { encodeFieldValueIfChanged } from '../../crypto/fieldCrypto';
+import { EMPTY_GRADE_OPTIONS, loadGradeOptions, type GradeOptions } from './gradeOptions';
 
 interface RefOption {
   id: string;
@@ -38,22 +50,134 @@ interface BankOption {
   pm_name_fr: string | null;
 }
 
-interface ScaleOption {
+interface ScaleOption extends CategoryScaleRow {
   category_no: number;
   base_index: number;
-  e1: number;
-  e2: number;
-  e3: number;
-  e4: number;
-  e5: number;
-  e6: number;
-  e7: number;
-  e8: number;
-  e9: number;
-  e10: number;
-  e11: number;
-  e12: number;
 }
+
+interface DepDraft {
+  key: string;
+  full_name: string;
+  birth_date: string;
+  gender: string;
+  in_school: boolean;
+  is_excluded_af: boolean;
+}
+
+interface FormState {
+  matricule: string;
+  gender: string;
+  lastAr: string;
+  firstAr: string;
+  lastFr: string;
+  firstFr: string;
+  birthDate: string;
+  birthPlace: string;
+  fatherName: string;
+  motherName: string;
+  fvChahid: string;
+  empType: string;
+  filiere: string;
+  serviceId: string;
+  hireDate: string;
+  nominationDate: string;
+  phone: string;
+  address: string;
+  handicapped: boolean;
+  regieDa: string;
+  gradeId: string;
+  categoryNo: number | null;
+  echelon: number | null;
+  contractYears: string;
+  section: string;
+  posteId: string;
+  effectiveFrom: string;
+  marital: string;
+  spouseUnemployed: boolean;
+  spouse: DepDraft | null;
+  children: DepDraft[];
+  manualChildren: string;
+  manualOver10: string;
+  bankId: string;
+  account: string;
+  nin: string;
+  cnas: string;
+  mutuelleNumber: string;
+  mutuelleCode: string;
+  budgetCode: string;
+  fonctionCode: string;
+  catSecOrigine: string;
+  alnOcFln: string;
+}
+
+const EMPTY_FORM: FormState = {
+  matricule: '',
+  gender: '',
+  lastAr: '',
+  firstAr: '',
+  lastFr: '',
+  firstFr: '',
+  birthDate: '',
+  birthPlace: '',
+  fatherName: '',
+  motherName: '',
+  fvChahid: '',
+  empType: 'titulaire',
+  filiere: 'administratif',
+  serviceId: '',
+  hireDate: '',
+  nominationDate: '',
+  phone: '',
+  address: '',
+  handicapped: false,
+  regieDa: '0',
+  gradeId: '',
+  categoryNo: null,
+  echelon: null,
+  contractYears: '0',
+  section: '',
+  posteId: '',
+  effectiveFrom: '',
+  marital: 'أعزب',
+  spouseUnemployed: false,
+  spouse: null,
+  children: [],
+  manualChildren: '0',
+  manualOver10: '0',
+  bankId: '',
+  account: '',
+  nin: '',
+  cnas: '',
+  mutuelleNumber: '',
+  mutuelleCode: '',
+  budgetCode: '',
+  fonctionCode: '',
+  catSecOrigine: '',
+  alnOcFln: '',
+};
+
+const STEP_KEYS = ['identity', 'status', 'career', 'spouse', 'children', 'payment'] as const;
+type StepKey = (typeof STEP_KEYS)[number];
+const CAREER_STEP = STEP_KEYS.indexOf('career');
+const LAST_STEP = STEP_KEYS.length - 1;
+
+const OPTIONAL_STEP: Record<StepKey, boolean> = {
+  identity: false,
+  status: true,
+  career: false,
+  spouse: true,
+  children: true,
+  payment: true,
+};
+
+const STEP_LABEL_KEY: Record<StepKey, string> = {
+  identity: 'personnel.createStepIdentity',
+  status: 'personnel.createStepStatus',
+  career: 'personnel.createStepCareer',
+  spouse: 'personnel.createStepSpouse',
+  children: 'personnel.createStepChildren',
+  payment: 'personnel.createStepPayment',
+};
 
 export interface WorkerCreateStepperDialogProps {
   open: boolean;
@@ -61,9 +185,6 @@ export interface WorkerCreateStepperDialogProps {
   onClose: () => void;
   onCreated: (workerId: string) => void;
 }
-
-const STEPS = [1, 2, 3] as const;
-type StepNo = (typeof STEPS)[number];
 
 function suggestNextMatricule(existing: readonly string[]): string {
   const taken = new Set(existing.map((m) => m.trim().toLowerCase()).filter(Boolean));
@@ -87,6 +208,41 @@ function suggestNextMatricule(existing: readonly string[]): string {
   return formatted;
 }
 
+function todayIso(): string {
+  return new Date().toISOString().slice(0, 10);
+}
+
+function newDep(gender = ''): DepDraft {
+  return {
+    key: crypto.randomUUID(),
+    full_name: '',
+    birth_date: '',
+    gender,
+    in_school: false,
+    is_excluded_af: false,
+  };
+}
+
+function nonNegInt(raw: string): number {
+  return Math.max(0, Math.round(Number(raw) || 0));
+}
+
+function orNull(v: string): string | null {
+  const s = v.trim();
+  return s ? s : null;
+}
+
+function StepSection({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <section className="rounded-sm border border-desk bg-desk-raised p-2">
+      {title ? (
+        <h3 className="mb-2 border-b border-desk pb-1 text-[13px] font-semibold text-navy">{title}</h3>
+      ) : null}
+      <div className="grid gap-2 sm:grid-cols-2">{children}</div>
+    </section>
+  );
+}
+
 export function WorkerCreateStepperDialog({
   open,
   existingMatricules,
@@ -94,69 +250,41 @@ export function WorkerCreateStepperDialog({
   onCreated,
 }: WorkerCreateStepperDialogProps) {
   const { t, i18n } = useTranslation();
-  const fr = i18n.language === 'fr';
+  const lang = i18n.language;
 
-  const [step, setStep] = useState<StepNo>(1);
+  const [step, setStep] = useState(0);
+  const [touched, setTouched] = useState<Set<number>>(new Set());
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [form, setForm] = useState<FormState>(EMPTY_FORM);
 
-  // Step 1: Identity
-  const [matricule, setMatricule] = useState('');
-  const [lastAr, setLastAr] = useState('');
-  const [firstAr, setFirstAr] = useState('');
-  const [lastFr, setLastFr] = useState('');
-  const [firstFr, setFirstFr] = useState('');
-  const [birthDate, setBirthDate] = useState('');
-  const [empType, setEmpType] = useState('titulaire');
-
-  // Step 2: Career
-  const [serviceId, setServiceId] = useState('');
-  const [gradeId, setGradeId] = useState('');
-  const [categoryNo, setCategoryNo] = useState<number>(11);
-  const [echelon, setEchelon] = useState<number>(0);
-  const [posteId, setPosteId] = useState('');
-  const [filiere, setFiliere] = useState<'administratif' | 'technique'>('administratif');
-
-  // Step 3: Family & Payment
-  const [maritalStatus, setMaritalStatus] = useState('C');
-  const [spouseWorks, setSpouseWorks] = useState(false);
-  const [childrenCount, setChildrenCount] = useState(0);
-  const [childrenOver10, setChildrenOver10] = useState(0);
-  const [paymentMethod, setPaymentMethod] = useState('CCP');
-  const [accountNumber, setAccountNumber] = useState('');
-
-  // Reference lists
   const [services, setServices] = useState<RefOption[]>([]);
-  const [grades, setGrades] = useState<RefOption[]>([]);
+  const [grades, setGrades] = useState<GradeOptions>(EMPTY_GRADE_OPTIONS);
   const [postes, setPostes] = useState<PosteOption[]>([]);
   const [banks, setBanks] = useState<BankOption[]>([]);
   const [scales, setScales] = useState<ScaleOption[]>([]);
   const [allMatricules, setAllMatricules] = useState<string[]>([]);
 
+  function patch(p: Partial<FormState>) {
+    setForm((prev) => ({ ...prev, ...p }));
+    setError(null);
+  }
+
+  function patchChild(key: string, p: Partial<DepDraft>) {
+    setForm((prev) => ({
+      ...prev,
+      children: prev.children.map((c) => (c.key === key ? { ...c, ...p } : c)),
+    }));
+    setError(null);
+  }
+
   useEffect(() => {
     if (!open) return;
-    setStep(1);
+    setStep(0);
+    setTouched(new Set());
     setError(null);
     setBusy(false);
-    setMatricule(suggestNextMatricule(existingMatricules));
-    setLastAr('');
-    setFirstAr('');
-    setLastFr('');
-    setFirstFr('');
-    setBirthDate('');
-    setEmpType('titulaire');
-    setServiceId('');
-    setGradeId('');
-    setCategoryNo(11);
-    setEchelon(0);
-    setPosteId('');
-    setFiliere('administratif');
-    setMaritalStatus('C');
-    setSpouseWorks(false);
-    setChildrenCount(0);
-    setChildrenOver10(0);
-    setPaymentMethod('CCP');
-    setAccountNumber('');
+    setForm({ ...EMPTY_FORM, matricule: suggestNextMatricule(existingMatricules) });
 
     void (async () => {
       try {
@@ -164,9 +292,7 @@ export function WorkerCreateStepperDialog({
           queryAll<RefOption>(
             `SELECT id, name_ar, name_fr FROM ref_service WHERE is_deleted=0 ORDER BY name_ar, name_fr`,
           ),
-          queryAll<RefOption>(
-            `SELECT id, name_ar, name_fr FROM ref_grade WHERE is_deleted=0 ORDER BY name_ar`,
-          ),
+          loadGradeOptions(),
           queryAll<PosteOption>(
             `SELECT id, name_ar, points, scale_code FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY points DESC, scale_code DESC, name_ar`,
           ),
@@ -190,7 +316,10 @@ export function WorkerCreateStepperDialog({
         ]);
         const dbMats = mats.map((m) => (m.matricule ?? '').trim()).filter(Boolean);
         setAllMatricules(dbMats);
-        setMatricule(suggestNextMatricule(dbMats.length > 0 ? dbMats : existingMatricules));
+        setForm((prev) => ({
+          ...prev,
+          matricule: suggestNextMatricule(dbMats.length > 0 ? dbMats : existingMatricules),
+        }));
         setServices(svcs);
         setGrades(grds);
         setPostes(psts);
@@ -203,151 +332,302 @@ export function WorkerCreateStepperDialog({
   }, [open]);
 
   const effectiveMatricules = allMatricules.length > 0 ? allMatricules : existingMatricules;
+  const matTrim = form.matricule.trim();
   const isMatriculeTaken =
-    matricule.trim().length > 0 &&
-    effectiveMatricules.some(
-      (m) => m.trim().toLowerCase() === matricule.trim().toLowerCase(),
-    );
+    matTrim.length > 0 &&
+    effectiveMatricules.some((m) => m.trim().toLowerCase() === matTrim.toLowerCase());
 
-  function validateStep1(): boolean {
-    const mat = matricule.trim();
-    const last = lastAr.trim();
-    const first = firstAr.trim();
-    if (!mat || !last || !first) {
-      setError(t('personnel.createValidation'));
-      return false;
+  const married = isMarriedForAllowances(form.marital);
+  const isContract = form.echelon === CONTRACT_ECHELON;
+  const scale = scales.find((s) => s.category_no === form.categoryNo) ?? null;
+  const baseIndex = scale?.base_index ?? null;
+  const echelonIndex = isContract
+    ? nonNegInt(form.contractYears) * CONTRACT_IEP_PER_YEAR
+    : form.echelon != null
+      ? echelonPointsFromScale(scale, form.echelon)
+      : null;
+
+  const childCounts = useMemo(() => {
+    if (form.children.length === 0) {
+      const n = nonNegInt(form.manualChildren);
+      return { af: n, over10: Math.min(n, nonNegInt(form.manualOver10)) };
     }
-    if (isMatriculeTaken) {
-      setError(t('personnel.createMatriculeExists'));
-      return false;
-    }
-    setError(null);
-    return true;
+    const items = form.children.map((c) => ({
+      birth_date: c.birth_date || null,
+      gender: c.gender || null,
+      is_excluded_af: !isMaleDependentGender(c.gender) && c.is_excluded_af ? 1 : 0,
+    }));
+    return { af: countChildrenForAf(items), over10: countChildrenForMajoration(items) };
+  }, [form.children, form.manualChildren, form.manualOver10]);
+
+  function dateIssue(v: string): string | null {
+    if (!v) return null;
+    if (v > todayIso()) return t('personnel.createDateFuture');
+    if (v < '1900-01-01') return t('personnel.createDateOld');
+    return null;
   }
 
-  function handleNext() {
-    if (step === 1 && !validateStep1()) return;
-    setError(null);
-    if (step === 1) setStep(2);
-    else if (step === 2) setStep(3);
+  /** Field errors per step; the first entry is the step's blocking message. */
+  const stepErrors = useMemo((): Record<string, string>[] => {
+    const required = t('personnel.validationRequired');
+    const identity: Record<string, string> = {};
+    if (!matTrim) identity.matricule = required;
+    else if (isMatriculeTaken) identity.matricule = t('personnel.createMatriculeExists');
+    if (!form.lastAr.trim()) identity.lastAr = required;
+    if (!form.firstAr.trim()) identity.firstAr = required;
+    const birthErr = dateIssue(form.birthDate);
+    if (birthErr) identity.birthDate = birthErr;
+
+    const status: Record<string, string> = {};
+    if (!isValidPhone(form.phone)) status.phone = t('personnel.validationPhone');
+    const hireErr = dateIssue(form.hireDate);
+    if (hireErr) status.hireDate = hireErr;
+    else if (form.hireDate && form.birthDate && form.hireDate < form.birthDate) {
+      status.hireDate = t('personnel.createHireBeforeBirth');
+    }
+    if (form.nominationDate && form.hireDate && form.nominationDate < form.hireDate) {
+      status.nominationDate = t('personnel.createNominationBeforeHire');
+    }
+
+    const career: Record<string, string> = {};
+    if (form.categoryNo == null) career.categoryNo = required;
+    if (form.echelon == null) career.echelon = required;
+    if (!form.effectiveFrom) career.effectiveFrom = required;
+
+    const spouse: Record<string, string> = {};
+    if (married && form.spouse) {
+      if (!form.spouse.full_name.trim()) spouse.spouseName = t('personnel.createDepNameRequired');
+      const e = dateIssue(form.spouse.birth_date);
+      if (e) spouse.spouseBirth = e;
+    }
+
+    const children: Record<string, string> = {};
+    for (const c of form.children) {
+      if (!c.full_name.trim()) children[`name:${c.key}`] = t('personnel.createDepNameRequired');
+      if (!c.birth_date) children[`birth:${c.key}`] = t('personnel.createChildBirthRequired');
+      else {
+        const e = dateIssue(c.birth_date);
+        if (e) children[`birth:${c.key}`] = e;
+      }
+    }
+
+    return [identity, status, career, spouse, children, {}];
+  }, [form, matTrim, isMatriculeTaken, married, t]);
+
+  function fieldError(stepIdx: number, key: string): string | null {
+    const errs = stepErrors[stepIdx] ?? {};
+    if (key === 'matricule' && isMatriculeTaken) return errs.matricule ?? null;
+    if (!touched.has(stepIdx)) return null;
+    return errs[key] ?? null;
   }
 
-  function handleBack() {
+  function firstError(stepIdx: number): string | null {
+    const vals = Object.values(stepErrors[stepIdx] ?? {});
+    return vals[0] ?? null;
+  }
+
+  function touch(stepIdx: number) {
+    setTouched((prev) => new Set(prev).add(stepIdx));
+  }
+
+  function enterStep(target: number) {
+    if (target === CAREER_STEP) {
+      setForm((prev) => ({
+        ...prev,
+        effectiveFrom: prev.effectiveFrom || prev.hireDate || todayIso(),
+        echelon:
+          prev.echelon == null && prev.empType === 'contractuel' ? CONTRACT_ECHELON : prev.echelon,
+      }));
+    }
+    setStep(target);
+  }
+
+  function goTo(target: number) {
     setError(null);
-    if (step === 3) setStep(2);
-    else if (step === 2) setStep(1);
+    if (target <= step) {
+      setStep(target);
+      return;
+    }
+    for (let i = step; i < target; i += 1) {
+      const msg = firstError(i);
+      if (msg && (!OPTIONAL_STEP[STEP_KEYS[i]!] || i === step)) {
+        touch(i);
+        setStep(i);
+        setError(msg);
+        return;
+      }
+    }
+    enterStep(target);
+  }
+
+  function skip() {
+    setError(null);
+    enterStep(Math.min(LAST_STEP, step + 1));
   }
 
   async function handleSubmit() {
-    if (!validateStep1()) {
-      setStep(1);
-      return;
+    for (let i = 0; i < STEP_KEYS.length; i += 1) {
+      const msg = firstError(i);
+      if (msg) {
+        touch(i);
+        setStep(i);
+        setError(msg);
+        return;
+      }
     }
     setBusy(true);
     setError(null);
     const id = crypto.randomUUID();
+    const careerId = crypto.randomUUID();
+    const depIds: string[] = [];
     const now = new Date().toISOString();
-    const married = isMarriedForAllowances(maritalStatus);
-    const safeChildren = Math.max(0, Math.floor(childrenCount));
-    const safeOver10 = Math.min(safeChildren, Math.max(0, Math.floor(childrenOver10)));
+    const bank = banks.find((b) => b.id === form.bankId) ?? null;
+    const accTrim = form.account.trim();
+    const spouseUnemployed = married && form.spouseUnemployed ? 1 : 0;
+    const poste = postes.find((p) => p.id === form.posteId) ?? null;
     try {
+      const accountEnc = accTrim ? await encodeFieldValueIfChanged(accTrim, null) : null;
       await runSql(
         `INSERT INTO employees (
-          id, matricule, last_name_ar, first_name_ar, last_name_fr, first_name_fr,
-          birth_date, employment_type, service_id, filiere,
-          marital_status, spouse_works, children_count, children_over_10,
-          status_code, career_state, created_at, updated_at, is_deleted, is_synced
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '1', 'employé', ?, ?, 0, 0)`,
+          id, matricule, nin, last_name_ar, first_name_ar, last_name_fr, first_name_fr,
+          birth_date, birth_place, address, phone, cnas_number, hire_date,
+          employment_type, filiere_code, status_code, marital_status, spouse_unemployed,
+          children_count, children_over_10, gender, service_id,
+          payment_method_id, bank_id, bank_account_enc, is_handicapped, regie_da,
+          career_state, nomination_date, budget_code, fonction_code,
+          mutuelle_number, mutuelle_code, father_name, mother_name,
+          cat_sec_origine, aln_oc_fln, f_v_chahid,
+          created_at, updated_at, is_deleted, is_synced
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, '1', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?,
+          'employé', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
         [
           id,
-          matricule.trim(),
-          lastAr.trim(),
-          firstAr.trim(),
-          lastFr.trim() || null,
-          firstFr.trim() || null,
-          birthDate.trim() || null,
-          empType || 'titulaire',
-          serviceId || null,
-          filiere,
-          maritalStatus,
-          married && spouseWorks ? 1 : 0,
-          safeChildren,
-          safeOver10,
+          matTrim,
+          orNull(form.nin),
+          form.lastAr.trim(),
+          form.firstAr.trim(),
+          orNull(form.lastFr),
+          orNull(form.firstFr),
+          orNull(form.birthDate),
+          orNull(form.birthPlace),
+          orNull(form.address),
+          orNull(form.phone),
+          orNull(form.cnas),
+          orNull(form.hireDate),
+          form.empType || 'titulaire',
+          orNull(form.filiere),
+          form.marital || null,
+          spouseUnemployed,
+          childCounts.af,
+          childCounts.over10,
+          orNull(form.gender),
+          orNull(form.serviceId),
+          bank?.payment_method_id ?? null,
+          bank?.id ?? null,
+          accountEnc,
+          form.handicapped ? 1 : 0,
+          Math.max(0, Number(form.regieDa) || 0),
+          orNull(form.nominationDate),
+          orNull(form.budgetCode),
+          orNull(form.fonctionCode),
+          orNull(form.mutuelleNumber),
+          orNull(form.mutuelleCode),
+          orNull(form.fatherName),
+          orNull(form.motherName),
+          orNull(form.catSecOrigine),
+          orNull(form.alnOcFln),
+          orNull(form.fvChahid),
           now,
           now,
         ],
       );
-      scheduleAfterMutation('employees', id);
 
-      const scale = scales.find((s) => s.category_no === categoryNo);
-      const baseIndex = scale?.base_index ?? 0;
-      const echelonIndex = scale ? (echelonPointsFromScale(scale, echelon) ?? 0) : 0;
-      const poste = postes.find((p) => p.id === posteId);
-      const careerId = crypto.randomUUID();
       await runSql(
         `INSERT INTO employee_career (
-          id, employee_id, grade_id, poste_superieur_id, category_no, echelon,
-          base_index, echelon_index, poste_points, is_current,
-          created_at, updated_at, is_deleted, is_synced
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, ?, 0, 0)`,
+          id, employee_id, grade_id, category_no, echelon, section, base_index, echelon_index,
+          poste_superieur_index, poste_superieur_id, effective_from, effective_to, created_at, updated_at,
+          is_deleted, is_synced
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 0, 0)`,
         [
           careerId,
           id,
-          gradeId || null,
-          posteId || null,
-          categoryNo,
-          echelon,
+          orNull(form.gradeId),
+          form.categoryNo,
+          form.echelon,
+          orNull(form.section),
           baseIndex,
           echelonIndex,
-          poste ? poste.points : null,
+          poste?.points ?? null,
+          poste?.id ?? null,
+          form.effectiveFrom,
           now,
           now,
         ],
       );
-      scheduleAfterMutation('employee_career', careerId);
 
-      const bank = banks.find((b) => b.code.toUpperCase() === paymentMethod.toUpperCase());
-      const accTrim = accountNumber.trim();
-      const bankAccId = crypto.randomUUID();
-      const encAcc = accTrim ? await encodeFieldValueIfChanged(accTrim, null) : null;
-      await runSql(
-        `INSERT INTO employee_bank_accounts (
-          id, employee_id, bank_id, payment_method_code, account_number_enc,
-          is_primary, created_at, updated_at, is_deleted, is_synced
-        ) VALUES (?, ?, ?, ?, ?, 1, ?, ?, 0, 0)`,
-        [
-          bankAccId,
-          id,
-          bank?.id ?? null,
-          paymentMethod || 'CCP',
-          encAcc,
-          now,
-          now,
-        ],
-      );
-      scheduleAfterMutation('employee_bank_accounts', bankAccId);
-
-      onCreated(id);
+      const deps: { row: DepDraft; relation: 'spouse' | 'child' }[] = [];
+      if (married && form.spouse) deps.push({ row: form.spouse, relation: 'spouse' });
+      for (const c of form.children) deps.push({ row: c, relation: 'child' });
+      for (const { row, relation } of deps) {
+        const depId = crypto.randomUUID();
+        depIds.push(depId);
+        const excluded =
+          relation === 'child' && !isMaleDependentGender(row.gender) && row.is_excluded_af ? 1 : 0;
+        await runSql(
+          `INSERT INTO employee_dependents (
+            id, employee_id, full_name, birth_date, gender, in_school, relation_type, is_unemployed, is_excluded_af,
+            created_at, updated_at, is_deleted, is_synced
+          ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+          [
+            depId,
+            id,
+            row.full_name.trim(),
+            orNull(row.birth_date),
+            orNull(row.gender),
+            relation === 'child' && row.in_school ? 1 : 0,
+            relation,
+            relation === 'spouse' ? spouseUnemployed : 0,
+            excluded,
+            now,
+            now,
+          ],
+        );
+      }
     } catch (e) {
+      const stamp = new Date().toISOString();
+      await runSql(`UPDATE employee_dependents SET is_deleted=1, updated_at=? WHERE employee_id=?`, [
+        stamp,
+        id,
+      ]).catch(() => undefined);
+      await runSql(`UPDATE employee_career SET is_deleted=1, updated_at=? WHERE id=?`, [
+        stamp,
+        careerId,
+      ]).catch(() => undefined);
+      await runSql(`UPDATE employees SET is_deleted=1, updated_at=? WHERE id=?`, [stamp, id]).catch(
+        () => undefined,
+      );
       setError(e instanceof Error ? e.message : String(e));
-    } finally {
       setBusy(false);
+      return;
     }
+    scheduleAfterMutation('employees', id);
+    scheduleAfterMutation('employee_career', careerId);
+    for (const depId of depIds) scheduleAfterMutation('employee_dependents', depId);
+    setBusy(false);
+    onCreated(id);
   }
 
-  const stepLabels: Record<StepNo, string> = {
-    1: fr ? '1. Identité' : '1. الهوية',
-    2: fr ? '2. Carrière' : '2. المسار المهني',
-    3: fr ? '3. Famille & Paiement' : '3. العائلة والدفع',
+  const stepKey = STEP_KEYS[step]!;
+  const bankLabel = (b: BankOption) => {
+    const abr = pickArFr(lang, b.abr_ar, b.abr_fr) || b.code || '';
+    return b.code && abr && abr !== b.code ? `${b.code} — ${abr}` : b.code || abr || b.id;
   };
-
-  const selectedScale = scales.find((s) => s.category_no === categoryNo);
-  const previewBase = selectedScale?.base_index ?? 0;
-  const previewEch = selectedScale ? (echelonPointsFromScale(selectedScale, echelon) ?? 0) : 0;
+  const selectedBank = banks.find((b) => b.id === form.bankId) ?? null;
 
   return (
     <Dialog
       open={open}
+      wide
       title={t('personnel.newWorker')}
       onClose={onClose}
       footer={
@@ -355,16 +635,27 @@ export function WorkerCreateStepperDialog({
           <Button icon={Icons.cancel} variant="secondary" disabled={busy} onClick={onClose}>
             {t('common.cancel')}
           </Button>
-          {step > 1 && (
-            <Button icon={Icons.back} variant="secondary" disabled={busy} onClick={handleBack}>
-              {fr ? 'Précédent' : 'السابق'}
+          {step > 0 && (
+            <Button icon={Icons.back} variant="secondary" disabled={busy} onClick={() => goTo(step - 1)}>
+              {t('personnel.createBack')}
             </Button>
           )}
-          {step < 3 ? (
-            <Button variant="primary" disabled={busy || (step === 1 && isMatriculeTaken)} onClick={handleNext}>
-              {fr ? 'Suivant' : 'التالي'}
+          {OPTIONAL_STEP[stepKey] && step < LAST_STEP && (
+            <Button variant="ghost" disabled={busy} onClick={skip}>
+              {t('personnel.createSkip')}
             </Button>
-          ) : (
+          )}
+          {step < LAST_STEP && (
+            <Button
+              icon={Icons.next}
+              variant={step >= CAREER_STEP ? 'secondary' : 'primary'}
+              disabled={busy || (step === 0 && isMatriculeTaken)}
+              onClick={() => goTo(step + 1)}
+            >
+              {t('personnel.createNext')}
+            </Button>
+          )}
+          {step >= CAREER_STEP && (
             <Button
               icon={Icons.addWorker}
               variant="primary"
@@ -377,219 +668,578 @@ export function WorkerCreateStepperDialog({
         </>
       }
     >
-      <div className="mb-3 flex items-center gap-1.5 border-b border-desk pb-2">
-        {STEPS.map((s) => {
-          const active = s === step;
-          const done = s < step;
+      <div className="mb-3 flex flex-wrap items-stretch gap-1 border-b border-desk pb-2">
+        {STEP_KEYS.map((k, i) => {
+          const active = i === step;
+          const done = i < step;
+          const bad = touched.has(i) && !!firstError(i);
           return (
             <button
-              key={s}
+              key={k}
               type="button"
-              onClick={() => {
-                if (s < step) setStep(s);
-                else if (s > step && validateStep1()) setStep(s);
-              }}
-              className={`flex-1 rounded-sm border px-2 py-1 text-center text-[12px] font-semibold transition-colors ${
+              disabled={busy}
+              onClick={() => goTo(i)}
+              className={`min-w-[6.5rem] flex-1 rounded-sm border px-1.5 py-1 text-center text-[12px] font-semibold leading-tight transition-colors ${
                 active
                   ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-navy'
-                  : done
-                    ? 'border-emerald-700/30 bg-emerald-50 text-emerald-800'
-                    : 'border-desk bg-desk-chrome text-ink-muted'
+                  : bad
+                    ? 'border-red-300 bg-red-50 text-red-700'
+                    : done
+                      ? 'border-emerald-700/30 bg-emerald-50 text-emerald-800'
+                      : 'border-desk bg-desk-chrome text-ink-muted'
               }`}
             >
-              {stepLabels[s]}
+              {i + 1}. {t(STEP_LABEL_KEY[k])}
+              {OPTIONAL_STEP[k] ? (
+                <span className="block text-[11px] font-normal opacity-75">
+                  ({t('personnel.createOptional')})
+                </span>
+              ) : null}
             </button>
           );
         })}
       </div>
 
-      {step === 1 && (
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <TextField
-            label={t('personnel.matricule')}
-            value={matricule}
-            inputMode="numeric"
-            error={isMatriculeTaken ? t('personnel.createMatriculeExists') : null}
-            onChange={(e) => {
-              setMatricule(e.target.value.replace(/\D/g, ''));
-              setError(null);
-            }}
-            dir="ltr"
-          />
-          <Select
-            label={t('personnel.employmentType')}
-            value={empType}
-            onChange={(e) => setEmpType(e.target.value)}
-          >
-            <option value="titulaire">{t('personnel.typeTitulaire')}</option>
-            <option value="contractuel">{t('personnel.typeContractuel')}</option>
-          </Select>
-          <TextField
-            label={t('personnel.lastNameAr')}
-            value={lastAr}
-            onChange={(e) => {
-              setLastAr(e.target.value);
-              setError(null);
-            }}
-          />
-          <TextField
-            label={t('personnel.firstNameAr')}
-            value={firstAr}
-            onChange={(e) => {
-              setFirstAr(e.target.value);
-              setError(null);
-            }}
-          />
-          <TextField
-            label={t('personnel.lastNameFr')}
-            value={lastFr}
-            onChange={(e) => setLastFr(e.target.value)}
-            dir="ltr"
-          />
-          <TextField
-            label={t('personnel.firstNameFr')}
-            value={firstFr}
-            onChange={(e) => setFirstFr(e.target.value)}
-            dir="ltr"
-          />
-          <TextField
-            label={fr ? 'Date de naissance' : 'تاريخ الميلاد'}
-            type="date"
-            value={birthDate}
-            onChange={(e) => setBirthDate(e.target.value)}
-          />
-        </div>
+      {OPTIONAL_STEP[stepKey] && (
+        <p className="mb-2 text-[12px] text-ink-muted">{t('personnel.createOptionalHint')}</p>
       )}
 
-      {step === 2 && (
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <Select
-            label={t('personnel.service')}
-            value={serviceId}
-            onChange={(e) => setServiceId(e.target.value)}
-          >
-            <option value="">—</option>
-            {services.map((s) => (
-              <option key={s.id} value={s.id}>
-                {fr ? s.name_fr || s.name_ar : s.name_ar}
-              </option>
-            ))}
-          </Select>
-          <Select
-            label={fr ? 'Grade' : 'الرتبة'}
-            value={gradeId}
-            onChange={(e) => setGradeId(e.target.value)}
-          >
-            <option value="">—</option>
-            {grades.map((g) => (
-              <option key={g.id} value={g.id}>
-                {fr ? g.name_fr || g.name_ar : g.name_ar}
-              </option>
-            ))}
-          </Select>
-          <Select
-            label={fr ? 'Catégorie' : 'الصنف'}
-            value={String(categoryNo)}
-            onChange={(e) => setCategoryNo(Number(e.target.value) || 1)}
-          >
-            {scales.map((sc) => (
-              <option key={sc.category_no} value={String(sc.category_no)}>
-                {sc.category_no} ({sc.base_index})
-              </option>
-            ))}
-          </Select>
-          <Select
-            label={fr ? 'Échelon' : 'الدرجة'}
-            value={String(echelon)}
-            onChange={(e) => setEchelon(Number(e.target.value))}
-          >
-            {Array.from({ length: 13 }, (_, i) => i).map((n) => (
-              <option key={n} value={String(n)}>
-                {n}
-              </option>
-            ))}
-          </Select>
-          <Select
-            label={fr ? 'Poste supérieur' : 'المنصب العالي'}
-            value={posteId}
-            onChange={(e) => setPosteId(e.target.value)}
-          >
-            <option value="">—</option>
-            {postes.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name_ar} ({p.points})
-              </option>
-            ))}
-          </Select>
-          <Select
-            label={t('personnel.filiere')}
-            value={filiere}
-            onChange={(e) => setFiliere(e.target.value as 'administratif' | 'technique')}
-          >
-            <option value="administratif">{t('personnel.filiereAdmin')}</option>
-            <option value="technique">{t('personnel.filiereTech')}</option>
-          </Select>
-          <div className="sm:col-span-2 rounded-sm border border-desk bg-desk-chrome px-2.5 py-1.5 text-[12px] text-ink-secondary">
-            {fr
-              ? `Indice de base : ${previewBase} · Indice échelon : ${previewEch}`
-              : `الرقم الاستدلالي القاعدي: ${previewBase} · رقم الدرجة: ${previewEch}`}
-          </div>
-        </div>
-      )}
-
-      {step === 3 && (
-        <div className="grid gap-2.5 sm:grid-cols-2">
-          <Select
-            label={t('personnel.maritalStatus')}
-            value={maritalStatus}
-            onChange={(e) => setMaritalStatus(e.target.value)}
-          >
-            <option value="C">{t('personnel.maritalSingle')}</option>
-            <option value="M">{t('personnel.maritalMarried')}</option>
-            <option value="D">{t('personnel.maritalDivorced')}</option>
-            <option value="V">{t('personnel.maritalWidowed')}</option>
-          </Select>
-          <div className="flex items-end pb-1">
-            <Checkbox
-              checked={spouseWorks}
-              disabled={!isMarriedForAllowances(maritalStatus)}
-              onChange={(e) => setSpouseWorks(e.target.checked)}
-              label={fr ? 'Conjoint travaille' : 'الزوج/الزوجة يعمل'}
+      {stepKey === 'identity' && (
+        <div className="flex flex-col gap-2">
+          <StepSection>
+            <TextField
+              label={t('personnel.matricule')}
+              required
+              value={form.matricule}
+              inputMode="numeric"
+              error={fieldError(0, 'matricule')}
+              onChange={(e) => patch({ matricule: e.target.value.replace(/\D/g, '') })}
+              dir="ltr"
             />
-          </div>
-          <TextField
-            label={t('personnel.childrenCount')}
-            type="number"
-            value={String(childrenCount)}
-            onChange={(e) => setChildrenCount(Math.max(0, Number(e.target.value) || 0))}
-          />
-          <TextField
-            label={t('personnel.childrenOver10')}
-            type="number"
-            value={String(childrenOver10)}
-            onChange={(e) => setChildrenOver10(Math.max(0, Number(e.target.value) || 0))}
-          />
-          <Select
-            label={t('personnel.paymentBank')}
-            value={paymentMethod}
-            onChange={(e) => setPaymentMethod(e.target.value)}
-          >
-            <option value="CCP">CCP</option>
-            <option value="TRESOR">{fr ? 'Trésor' : 'الخزينة العمومية'}</option>
-            {banks
-              .filter((b) => !['CCP', 'TRESOR'].includes((b.pm_code || b.code).toUpperCase()))
-              .map((b) => (
-                <option key={b.id} value={b.code}>
-                  {fr ? b.abr_fr || b.pm_name_fr || b.code : b.abr_ar || b.pm_name_ar || b.code}
+            <Select
+              label={t('personnel.gender')}
+              value={form.gender}
+              onChange={(e) => patch({ gender: e.target.value })}
+            >
+              <option value="">—</option>
+              <option value="M">{t('personnel.genderMale')}</option>
+              <option value="F">{t('personnel.genderFemale')}</option>
+            </Select>
+            <TextField
+              label={t('personnel.lastNameAr')}
+              required
+              value={form.lastAr}
+              error={fieldError(0, 'lastAr')}
+              onChange={(e) => patch({ lastAr: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.firstNameAr')}
+              required
+              value={form.firstAr}
+              error={fieldError(0, 'firstAr')}
+              onChange={(e) => patch({ firstAr: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.lastNameFr')}
+              value={form.lastFr}
+              onChange={(e) => patch({ lastFr: e.target.value })}
+              dir="ltr"
+            />
+            <TextField
+              label={t('personnel.firstNameFr')}
+              value={form.firstFr}
+              onChange={(e) => patch({ firstFr: e.target.value })}
+              dir="ltr"
+            />
+            <TextField
+              label={t('personnel.createBirthDate')}
+              type="date"
+              max={todayIso()}
+              value={form.birthDate}
+              error={fieldError(0, 'birthDate')}
+              onChange={(e) => patch({ birthDate: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.createBirthPlace')}
+              value={form.birthPlace}
+              onChange={(e) => patch({ birthPlace: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.fatherName')}
+              value={form.fatherName}
+              onChange={(e) => patch({ fatherName: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.motherName')}
+              value={form.motherName}
+              onChange={(e) => patch({ motherName: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.fvChahid')}
+              value={form.fvChahid}
+              onChange={(e) => patch({ fvChahid: e.target.value })}
+            />
+          </StepSection>
+        </div>
+      )}
+
+      {stepKey === 'status' && (
+        <div className="flex flex-col gap-2">
+          <StepSection title={t('personnel.sectionStatus')}>
+            <Select
+              label={t('personnel.employmentType')}
+              value={form.empType}
+              onChange={(e) => patch({ empType: e.target.value })}
+            >
+              <option value="titulaire">{t('personnel.typeTitulaire')}</option>
+              <option value="contractuel">{t('personnel.typeContractuel')}</option>
+            </Select>
+            <Select
+              label={t('personnel.filiere')}
+              value={form.filiere}
+              onChange={(e) => patch({ filiere: e.target.value })}
+            >
+              <option value="">—</option>
+              <option value="administratif">{t('personnel.filiereAdmin')}</option>
+              <option value="technique">{t('personnel.filiereTech')}</option>
+              <option value="contractuel">{t('personnel.filiereCont')}</option>
+            </Select>
+            <Select
+              label={t('personnel.service')}
+              value={form.serviceId}
+              onChange={(e) => patch({ serviceId: e.target.value })}
+            >
+              <option value="">—</option>
+              {services.map((s) => (
+                <option key={s.id} value={s.id}>
+                  {pickArFr(lang, s.name_ar, s.name_fr)}
                 </option>
               ))}
-          </Select>
-          <TextField
-            label={t('personnel.bankAccount')}
-            value={accountNumber}
-            onChange={(e) => setAccountNumber(e.target.value)}
-            dir="ltr"
-          />
+            </Select>
+            <TextField
+              label={t('personnel.hireDate')}
+              type="date"
+              max={todayIso()}
+              value={form.hireDate}
+              error={fieldError(1, 'hireDate')}
+              onChange={(e) => patch({ hireDate: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.nominationDate')}
+              type="date"
+              value={form.nominationDate}
+              error={fieldError(1, 'nominationDate')}
+              onChange={(e) => patch({ nominationDate: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.regieDa')}
+              type="number"
+              min={0}
+              step="0.01"
+              value={form.regieDa}
+              onChange={(e) => patch({ regieDa: e.target.value })}
+            />
+            <div className="flex items-end pb-1 sm:col-span-2">
+              <Checkbox
+                label={t('personnel.isHandicapped')}
+                checked={form.handicapped}
+                onChange={(e) => patch({ handicapped: e.target.checked })}
+              />
+            </div>
+          </StepSection>
+          <StepSection title={t('personnel.sectionContact')}>
+            <TextField
+              label={t('personnel.phone')}
+              type="tel"
+              inputMode="tel"
+              value={form.phone}
+              error={fieldError(1, 'phone')}
+              onChange={(e) => patch({ phone: e.target.value })}
+              dir="ltr"
+            />
+            <TextField
+              label={t('personnel.address')}
+              value={form.address}
+              onChange={(e) => patch({ address: e.target.value })}
+            />
+          </StepSection>
+        </div>
+      )}
+
+      {stepKey === 'career' && (
+        <div className="flex flex-col gap-2">
+          <StepSection>
+            <Select
+              label={t('personnel.careerGrade')}
+              className="sm:col-span-2"
+              value={form.gradeId}
+              onChange={(e) => patch({ gradeId: e.target.value })}
+            >
+              <option value="">—</option>
+              {grades.list.map((g) => (
+                <option key={g.id} value={g.id}>
+                  {pickArFr(lang, g.name_ar, g.name_fr)}
+                </option>
+              ))}
+            </Select>
+            <Select
+              label={t('personnel.careerCategory')}
+              required
+              value={form.categoryNo ?? ''}
+              error={fieldError(CAREER_STEP, 'categoryNo')}
+              onChange={(e) =>
+                patch({ categoryNo: e.target.value === '' ? null : Number(e.target.value) })
+              }
+            >
+              <option value="">—</option>
+              {scales.map((sc) => (
+                <option key={sc.category_no} value={sc.category_no}>
+                  {t('personnel.careerCategoryOption', { n: sc.category_no, pi: sc.base_index })}
+                </option>
+              ))}
+            </Select>
+            <Select
+              label={t('personnel.careerEchelon')}
+              required
+              value={form.echelon ?? ''}
+              error={fieldError(CAREER_STEP, 'echelon')}
+              onChange={(e) =>
+                patch({ echelon: e.target.value === '' ? null : Number(e.target.value) })
+              }
+            >
+              <option value="">—</option>
+              {Array.from({ length: 13 }, (_, i) => i).map((n) => (
+                <option key={n} value={n}>
+                  {n}
+                </option>
+              ))}
+              <option value={CONTRACT_ECHELON}>{t('personnel.careerEchelonContract')}</option>
+            </Select>
+            {isContract && (
+              <>
+                <TextField
+                  label={t('personnel.careerContractYears')}
+                  type="number"
+                  min={0}
+                  step={1}
+                  value={form.contractYears}
+                  onChange={(e) => patch({ contractYears: e.target.value })}
+                />
+                <p className="self-end pb-1 text-[12px] text-ink-muted">
+                  {t('personnel.createContractYearsHint')}
+                </p>
+              </>
+            )}
+            <Select
+              label={t('personnel.careerPoste')}
+              value={form.posteId}
+              onChange={(e) => patch({ posteId: e.target.value })}
+            >
+              <option value="">{t('personnel.careerPosteNone')}</option>
+              {postes.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name_ar} ({p.points}
+                  {p.scale_code === 'ancienne' ? ` — ${t('personnel.careerPosteScaleAncienne')}` : ''})
+                </option>
+              ))}
+            </Select>
+            <TextField
+              label={t('personnel.careerSection')}
+              value={form.section}
+              onChange={(e) => patch({ section: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.careerFrom')}
+              type="date"
+              required
+              value={form.effectiveFrom}
+              error={fieldError(CAREER_STEP, 'effectiveFrom')}
+              onChange={(e) => patch({ effectiveFrom: e.target.value })}
+            />
+            <div className="grid grid-cols-2 gap-2">
+              <TextField
+                label={t('personnel.careerBaseIndex')}
+                readOnly
+                disabled
+                value={baseIndex ?? ''}
+              />
+              <TextField
+                label={t('personnel.careerEchelonIndex')}
+                readOnly
+                disabled
+                value={echelonIndex ?? ''}
+              />
+            </div>
+          </StepSection>
+        </div>
+      )}
+
+      {stepKey === 'spouse' && (
+        <div className="flex flex-col gap-2">
+          <StepSection>
+            <Select
+              label={t('personnel.maritalStatus')}
+              value={form.marital}
+              onChange={(e) => {
+                const v = e.target.value;
+                patch({
+                  marital: v,
+                  spouseUnemployed: isMarriedForAllowances(v) ? form.spouseUnemployed : false,
+                });
+              }}
+            >
+              <option value="أعزب">{t('personnel.maritalSingle')}</option>
+              <option value="متزوج">{t('personnel.maritalMarried')}</option>
+              <option value="مطلق">{t('personnel.maritalDivorced')}</option>
+              <option value="أرمل">{t('personnel.maritalWidowed')}</option>
+            </Select>
+            <div className="flex items-end pb-1">
+              <Checkbox
+                label={t('personnel.spouseUnemployed')}
+                disabled={!married}
+                checked={married && form.spouseUnemployed}
+                onChange={(e) => patch({ spouseUnemployed: e.target.checked })}
+              />
+            </div>
+          </StepSection>
+          {married ? (
+            <StepSection title={t('personnel.sectionSpouse')}>
+              <p className="sm:col-span-2 text-[12px] text-ink-muted">{t('personnel.createSpouseHint')}</p>
+              {form.spouse ? (
+                <>
+                  <TextField
+                    label={t('personnel.depName')}
+                    required
+                    value={form.spouse.full_name}
+                    error={fieldError(3, 'spouseName')}
+                    onChange={(e) => patch({ spouse: { ...form.spouse!, full_name: e.target.value } })}
+                  />
+                  <TextField
+                    label={t('personnel.depBirth')}
+                    type="date"
+                    max={todayIso()}
+                    value={form.spouse.birth_date}
+                    error={fieldError(3, 'spouseBirth')}
+                    onChange={(e) => patch({ spouse: { ...form.spouse!, birth_date: e.target.value } })}
+                  />
+                  <Select
+                    label={t('personnel.depGender')}
+                    value={form.spouse.gender}
+                    onChange={(e) => patch({ spouse: { ...form.spouse!, gender: e.target.value } })}
+                  >
+                    <option value="">—</option>
+                    <option value="M">{t('personnel.genderMale')}</option>
+                    <option value="F">{t('personnel.genderFemale')}</option>
+                  </Select>
+                  <div className="flex items-end justify-end">
+                    <Button icon={Icons.delete} variant="danger" onClick={() => patch({ spouse: null })}>
+                      {t('common.delete')}
+                    </Button>
+                  </div>
+                </>
+              ) : (
+                <div className="sm:col-span-2">
+                  <Button
+                    icon={Icons.add}
+                    variant="secondary"
+                    onClick={() =>
+                      patch({
+                        spouse: newDep(form.gender === 'M' ? 'F' : form.gender === 'F' ? 'M' : ''),
+                      })
+                    }
+                  >
+                    {t('personnel.createAddSpouse')}
+                  </Button>
+                </div>
+              )}
+            </StepSection>
+          ) : (
+            <p className="text-[12px] text-ink-muted">{t('personnel.spouseOnlyIfMarried')}</p>
+          )}
+        </div>
+      )}
+
+      {stepKey === 'children' && (
+        <div className="flex flex-col gap-2">
+          <p className="text-[12px] text-ink-muted">{t('personnel.createChildrenHint')}</p>
+          {form.children.map((c, idx) => (
+            <StepSection key={c.key} title={`${t('personnel.sectionChildren')} ${idx + 1}`}>
+              <TextField
+                label={t('personnel.depName')}
+                required
+                value={c.full_name}
+                error={fieldError(4, `name:${c.key}`)}
+                onChange={(e) => patchChild(c.key, { full_name: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.depBirth')}
+                type="date"
+                required
+                max={todayIso()}
+                value={c.birth_date}
+                error={fieldError(4, `birth:${c.key}`)}
+                onChange={(e) => patchChild(c.key, { birth_date: e.target.value })}
+              />
+              <Select
+                label={t('personnel.depGender')}
+                value={c.gender}
+                onChange={(e) => patchChild(c.key, { gender: e.target.value })}
+              >
+                <option value="">—</option>
+                <option value="M">{t('personnel.genderMale')}</option>
+                <option value="F">{t('personnel.genderFemale')}</option>
+              </Select>
+              <div className="flex flex-wrap items-end gap-x-4 gap-y-1 pb-1">
+                <Checkbox
+                  label={t('personnel.depInSchool')}
+                  checked={c.in_school}
+                  onChange={(e) => patchChild(c.key, { in_school: e.target.checked })}
+                />
+                {!isMaleDependentGender(c.gender) && (
+                  <Checkbox
+                    label={t('personnel.depExcludeAf')}
+                    checked={c.is_excluded_af}
+                    onChange={(e) => patchChild(c.key, { is_excluded_af: e.target.checked })}
+                  />
+                )}
+              </div>
+              <div className="flex justify-end sm:col-span-2">
+                <Button
+                  icon={Icons.delete}
+                  variant="danger"
+                  onClick={() =>
+                    patch({ children: form.children.filter((x) => x.key !== c.key) })
+                  }
+                >
+                  {t('common.delete')}
+                </Button>
+              </div>
+            </StepSection>
+          ))}
+          <div>
+            <Button
+              icon={Icons.add}
+              variant="primary"
+              onClick={() => patch({ children: [...form.children, newDep()] })}
+            >
+              {t('personnel.addChild')}
+            </Button>
+          </div>
+          {form.children.length === 0 ? (
+            <StepSection title={t('personnel.createManualCounts')}>
+              <TextField
+                label={t('personnel.childrenCount')}
+                type="number"
+                min={0}
+                value={form.manualChildren}
+                onChange={(e) => patch({ manualChildren: e.target.value })}
+              />
+              <TextField
+                label={t('personnel.childrenOver10')}
+                type="number"
+                min={0}
+                max={nonNegInt(form.manualChildren)}
+                value={form.manualOver10}
+                onChange={(e) => patch({ manualOver10: e.target.value })}
+              />
+            </StepSection>
+          ) : (
+            <p className="rounded-sm border border-desk bg-admin-50 px-2 py-1.5 text-[13px] text-admin-600">
+              {t('personnel.createAfComputed', { af: childCounts.af, over10: childCounts.over10 })}
+            </p>
+          )}
+        </div>
+      )}
+
+      {stepKey === 'payment' && (
+        <div className="flex flex-col gap-2">
+          <StepSection title={t('personnel.sectionPayment')}>
+            <Select
+              label={t('personnel.paymentBank')}
+              value={form.bankId}
+              onChange={(e) => patch({ bankId: e.target.value })}
+            >
+              <option value="">{t('personnel.paymentBankNone')}</option>
+              {banks.map((b) => (
+                <option key={b.id} value={b.id}>
+                  {bankLabel(b)}
+                </option>
+              ))}
+            </Select>
+            <TextField
+              label={t('personnel.bankAccount')}
+              inputMode="numeric"
+              autoComplete="off"
+              placeholder={t('personnel.bankAccountPlaceholder')}
+              value={form.account}
+              onChange={(e) => patch({ account: e.target.value })}
+              dir="ltr"
+            />
+            {selectedBank?.pm_code ? (
+              <p className="sm:col-span-2 text-[12px] text-ink-muted">
+                {t('personnel.paymentChannel')}: {selectedBank.pm_code}
+                {pickArFr(lang, selectedBank.pm_name_ar, selectedBank.pm_name_fr)
+                  ? ` — ${pickArFr(lang, selectedBank.pm_name_ar, selectedBank.pm_name_fr)}`
+                  : ''}
+              </p>
+            ) : (
+              <p className="sm:col-span-2 text-[12px] text-amber-700">{t('personnel.createNoPaymentWarn')}</p>
+            )}
+          </StepSection>
+          <StepSection title={t('personnel.sectionDatesSocial')}>
+            <TextField
+              label={t('personnel.nin')}
+              value={form.nin}
+              onChange={(e) => patch({ nin: e.target.value })}
+              dir="ltr"
+            />
+            <TextField
+              label={t('personnel.cnas')}
+              value={form.cnas}
+              onChange={(e) => patch({ cnas: e.target.value })}
+              dir="ltr"
+            />
+            <TextField
+              label={t('personnel.mutuelleNumber')}
+              value={form.mutuelleNumber}
+              onChange={(e) => patch({ mutuelleNumber: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.mutuelleCode')}
+              value={form.mutuelleCode}
+              onChange={(e) => patch({ mutuelleCode: e.target.value })}
+            />
+          </StepSection>
+          <StepSection title={t('personnel.createAdminCodes')}>
+            <TextField
+              label={t('personnel.budgetCode')}
+              value={form.budgetCode}
+              onChange={(e) => patch({ budgetCode: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.fonctionCode')}
+              value={form.fonctionCode}
+              onChange={(e) => patch({ fonctionCode: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.catSecOrigine')}
+              value={form.catSecOrigine}
+              onChange={(e) => patch({ catSecOrigine: e.target.value })}
+            />
+            <TextField
+              label={t('personnel.alnOcFln')}
+              value={form.alnOcFln}
+              onChange={(e) => patch({ alnOcFln: e.target.value })}
+            />
+          </StepSection>
+          <div className="rounded-sm border border-desk bg-desk-chrome px-2.5 py-1.5 text-[12px] text-ink-secondary">
+            <strong>{t('personnel.createSummary')}: </strong>
+            {matTrim} — {form.lastAr} {form.firstAr}
+            {form.categoryNo != null ? ` · ${t('personnel.careerCategory')} ${form.categoryNo}` : ''}
+            {form.echelon != null ? ` / ${form.echelon}` : ''}
+            {' · '}
+            {t('personnel.createAfComputed', { af: childCounts.af, over10: childCounts.over10 })}
+          </div>
         </div>
       )}
 

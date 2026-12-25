@@ -17,7 +17,6 @@ import {
   SegmentedFilter,
   Select,
   SplitPane,
-  StatusMsg,
   TabStrip,
   TextField,
   ToolbarMenu,
@@ -90,6 +89,12 @@ import { openSlipWindow, openWorkerWindow } from '../windows/detailWindows';
 import { useDetailWindowRefresh } from '../windows/useDetailWindowRefresh';
 import type { PersonnelReportKind } from './personnelReports';
 import { CAREER_POSTE_NAME_SQL, resolvePosteId } from './posteSuperieur';
+import {
+  EMPTY_GRADE_OPTIONS,
+  gradeSelectValue,
+  loadGradeOptions,
+  type GradeOptions,
+} from './gradeOptions';
 import {
   PERSONNEL_LIST_REPORT_GROUPS,
   personnelReportsForListPage,
@@ -200,12 +205,6 @@ interface CategoryScaleUi {
   e12: number | null;
 }
 
-interface GradeRef {
-  id: string;
-  name_ar: string;
-  name_fr: string | null;
-}
-
 interface PosteRef {
   id: string;
   name_ar: string;
@@ -311,11 +310,6 @@ export function PersonnelListPage() {
   const [deleteTarget, setDeleteTarget] = useState<WorkerRow | null>(null);
   const [selectedHasPayroll, setSelectedHasPayroll] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
-  const [createMatricule, setCreateMatricule] = useState('');
-  const [createLastAr, setCreateLastAr] = useState('');
-  const [createFirstAr, setCreateFirstAr] = useState('');
-  const [createEmpType, setCreateEmpType] = useState('titulaire');
-  const [createError, setCreateError] = useState<string | null>(null);
 
   useEffect(() => {
     if (!selectedId || attendancePopup) return;
@@ -450,50 +444,7 @@ export function PersonnelListPage() {
 
   function openCreateDialog() {
     if (!canEdit) return;
-    setCreateMatricule('');
-    setCreateLastAr('');
-    setCreateFirstAr('');
-    setCreateEmpType('titulaire');
-    setCreateError(null);
     setCreateOpen(true);
-  }
-
-  async function createWorker() {
-    if (!canEdit) return;
-    const mat = createMatricule.trim();
-    const last = createLastAr.trim();
-    const first = createFirstAr.trim();
-    if (!isMeaningfulField(mat) || !isMeaningfulField(last) || !isMeaningfulField(first)) {
-      setCreateError(t('personnel.createValidation'));
-      return;
-    }
-    const dup = rows.some(
-      (r) => (r.matricule || '').trim().toLowerCase() === mat.toLowerCase(),
-    );
-    if (dup) {
-      setCreateError(t('personnel.createMatriculeExists'));
-      return;
-    }
-    const id = crypto.randomUUID();
-    const now = new Date().toISOString();
-    try {
-      await runSql(
-        `INSERT INTO employees (
-          id, matricule, last_name_ar, first_name_ar, employment_type, status_code, career_state,
-          created_at, updated_at, is_deleted, is_synced
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
-        [id, mat, last, first, createEmpType || 'titulaire', '1', 'employé', now, now],
-      );
-    } catch (e) {
-      setCreateError(e instanceof Error ? e.message : String(e));
-      return;
-    }
-    scheduleAfterMutation('employees', id);
-    setCreateOpen(false);
-    flash(t('personnel.workerCreated'));
-    await reload();
-    setSelectedId(id);
-    void openWorkerWindow(go, id);
   }
 
   async function confirmDeleteWorker() {
@@ -518,7 +469,6 @@ export function PersonnelListPage() {
     const now = new Date().toISOString();
     const wid = deleteTarget.id;
     await runSql(`UPDATE employee_career SET is_deleted=1, updated_at=?, is_synced=0 WHERE employee_id=? AND is_deleted=0`, [now, wid]);
-    await runSql(`UPDATE employee_bank_accounts SET is_deleted=1, updated_at=?, is_synced=0 WHERE employee_id=? AND is_deleted=0`, [now, wid]);
     await runSql(`UPDATE employee_dependents SET is_deleted=1, updated_at=?, is_synced=0 WHERE employee_id=? AND is_deleted=0`, [now, wid]);
     await runSql(`UPDATE employee_payroll_snapshot SET is_deleted=1, updated_at=?, is_synced=0 WHERE employee_id=? AND is_deleted=0`, [now, wid]);
     await runSql(`UPDATE employees SET is_deleted=1, status_code='0', updated_at=?, is_synced=0 WHERE id=?`, [now, wid]);
@@ -1228,7 +1178,7 @@ export function PersonnelDetailPage() {
   const [leaves, setLeaves] = useState<LeaveRow[]>([]);
   const [sickLeaves, setSickLeaves] = useState<SickRow[]>([]);
   const [categories, setCategories] = useState<CategoryScaleUi[]>([]);
-  const [grades, setGrades] = useState<GradeRef[]>([]);
+  const [grades, setGrades] = useState<GradeOptions>(EMPTY_GRADE_OPTIONS);
   const [postes, setPostes] = useState<PosteRef[]>([]);
   const [banks, setBanks] = useState<BankOption[]>([]);
   const [bankAccount, setBankAccount] = useState('');
@@ -1371,11 +1321,7 @@ export function PersonnelDetailPage() {
            FROM ref_category_scale WHERE is_deleted=0 ORDER BY category_no`,
         ),
       );
-      setGrades(
-        await queryAll<GradeRef>(
-          `SELECT id, name_ar, name_fr FROM ref_grade WHERE is_deleted=0 ORDER BY name_ar`,
-        ),
-      );
+      setGrades(await loadGradeOptions());
       setPostes(
         await queryAll<PosteRef>(
           `SELECT id, name_ar, points, scale_code FROM ref_poste_superieur
@@ -2784,13 +2730,13 @@ export function PersonnelDetailPage() {
                 <Select
                   label={t('personnel.careerGrade')}
                   disabled={!canEdit}
-                  value={c.grade_id ?? ''}
+                  value={gradeSelectValue(grades, c.grade_id)}
                   onChange={(e) =>
                     patchCareer(c.id, { grade_id: e.target.value || null })
                   }
                 >
                   <option value="">—</option>
-                  {grades.map((g) => (
+                  {grades.list.map((g) => (
                     <option key={g.id} value={g.id}>
                       {pickArFr(lang, g.name_ar, g.name_fr)}
                     </option>
