@@ -433,7 +433,7 @@ export function PayrollGuidePage() {
                   الأجر الخام المحاسبي وتوزيع بنود الميزانية (11 • 12 • 13 • 14 • 15)
                 </span>
                 <span className="font-mono text-[13px] font-bold tabular-nums text-navy" dir="ltr">
-                  Brut: {fmtDa(res.brutComptable)} DA
+                  Brut: {fmtDa(res.baseImposable + res.totalAllocations)} DA
                 </span>
               </div>
               <div className="grid grid-cols-1 gap-2 p-3 text-[12px] sm:grid-cols-2 lg:grid-cols-3">
@@ -481,7 +481,7 @@ export function PayrollGuidePage() {
                 </div>
               </div>
               <div className="border-t border-desk bg-desk-chrome/30 px-3.5 py-2 text-[11.5px] text-ink-secondary">
-                <strong>الأجر الخام المحاسبي (Brut)</strong> = الأجر الخاضع (<span className="font-mono" dir="ltr">{fmtDa(res.baseImposable)}</span>) + المنح العائلية (<span className="font-mono" dir="ltr">{fmtDa(res.totalAllocations)}</span>) = <strong className="font-mono text-navy" dir="ltr">{fmtDa(res.brutComptable)} DA</strong>.
+                <strong>الأجر الخام المحاسبي (Brut)</strong> = الأجر الخاضع (<span className="font-mono" dir="ltr">{fmtDa(res.baseImposable)}</span>) + المنح العائلية (<span className="font-mono" dir="ltr">{fmtDa(res.totalAllocations)}</span>) = <strong className="font-mono text-navy" dir="ltr">{fmtDa(res.baseImposable + res.totalAllocations)} DA</strong>.
               </div>
             </div>
 
