@@ -30,6 +30,8 @@ import migration029 from '../../../../packages/shared/db/migrations/029_fix_cate
 import migration030 from '../../../../packages/shared/db/migrations/030_career_poste_id.sql?raw';
 import migration031 from '../../../../packages/shared/db/migrations/031_dependent_exclude_af.sql?raw';
 import migration032 from '../../../../packages/shared/db/migrations/032_employee_regie.sql?raw';
+import migration033 from '../../../../packages/shared/db/migrations/033_clean_grade_names.sql?raw';
+import migration034 from '../../../../packages/shared/db/migrations/034_poste_superieur_hidden.sql?raw';
 import { runMigrations, type MigrationFile, type SqlExecutor } from '@paie/shared';
 import initSqlJs, { type Database as SqlJsDatabase, type SqlJsStatic } from 'sql.js';
 import sqlWasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
@@ -67,6 +69,8 @@ export const BUNDLED_MIGRATIONS: MigrationFile[] = [
   { version: 30, name: '030_career_poste_id', sql: migration030 },
   { version: 31, name: '031_dependent_exclude_af', sql: migration031 },
   { version: 32, name: '032_employee_regie', sql: migration032 },
+  { version: 33, name: '033_clean_grade_names', sql: migration033 },
+  { version: 34, name: '034_poste_superieur_hidden', sql: migration034 },
 ];
 
 export type DbBackend = 'tauri-sqlite' | 'sqljs';

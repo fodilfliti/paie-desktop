@@ -11,13 +11,15 @@ export function TabStrip<T extends string>({
   tabs,
   value,
   onChange,
+  actions,
 }: {
   tabs: TabItem<T>[];
   value: T;
   onChange: (id: T) => void;
+  actions?: ReactNode;
 }) {
   return (
-    <div className="flex shrink-0 gap-0 border-b border-desk bg-desk-chrome px-2">
+    <div className="flex shrink-0 items-center gap-0 border-b border-desk bg-desk-chrome px-2">
       {tabs.map((t) => {
         const active = t.id === value;
         const Icon = t.icon;
@@ -37,6 +39,7 @@ export function TabStrip<T extends string>({
           </button>
         );
       })}
+      {actions ? <div className="ms-auto flex items-center gap-1.5 py-0.5">{actions}</div> : null}
     </div>
   );
 }

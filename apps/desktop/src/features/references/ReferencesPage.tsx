@@ -2,7 +2,6 @@ import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
-  CommandBar,
   ConfirmDialog,
   DataGrid,
   Dialog,
@@ -139,6 +138,7 @@ export function ReferencesPage() {
   const { hasRole, nav } = useAuth();
   const canEdit = hasRole('admin');
   const [tab, setTab] = useState<RefTab>(nav.refTab ?? 'categories');
+  const [psFilter, setPsFilter] = useState<'active' | 'archived'>('active');
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [latestPoint, setLatestPoint] = useState('45');
 
@@ -209,7 +209,8 @@ export function ReferencesPage() {
     } else if (activeTab === 'ps') {
       setRows(
         await queryAll(
-          `SELECT id, name_ar, points, scale_code FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY scale_code, points DESC`,
+          `SELECT id, name_ar, points, scale_code, COALESCE(is_hidden, 0) AS is_hidden
+             FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY is_hidden ASC, points DESC, name_ar`,
         ),
       );
     } else if (activeTab === 'posts') {
@@ -526,7 +527,7 @@ export function ReferencesPage() {
   const visibleKeys =
     rows[0] != null
       ? Object.keys(rows[0]).filter((k) => {
-          if (k === 'id') return false;
+          if (k === 'id' || k === 'is_hidden') return false;
           // Keep categories table readable; all 12 echelons are editable in the dialog
           if (tab === 'categories' && ['e7', 'e8', 'e9', 'e10', 'e11', 'e12'].includes(k)) {
             return false;
@@ -555,19 +556,55 @@ export function ReferencesPage() {
         }))
       : [{ key: '_', header: '—', cell: () => '' }];
 
+  async function togglePsHidden(row: Record<string, unknown> & { id: string }) {
+    if (!canEdit) return;
+    const hide = Number(row.is_hidden ?? 0) ? 0 : 1;
+    const nextScale = hide ? 'ancienne' : 'current';
+    await runSql(
+      `UPDATE ref_poste_superieur SET is_hidden=?, scale_code=?, updated_at=?, is_synced=0 WHERE id=?`,
+      [hide, nextScale, new Date().toISOString(), row.id],
+    );
+    scheduleAfterMutation('ref_poste_superieur', row.id);
+    flash(
+      hide
+        ? i18n.language === 'fr'
+          ? 'Poste archivé (masqué des listes)'
+          : 'تمت أرشفة المنصب (مخفي من القوائم)'
+        : i18n.language === 'fr'
+          ? 'Poste restauré (actif)'
+          : 'تمت استعادة المنصب (نشط)',
+    );
+    await reload('ps');
+  }
+
   const cols = canEdit
     ? [
         ...dataCols,
         {
           key: '__actions',
           header: t('common.actions'),
-          width: canDeleteTab ? '150px' : '90px',
+          width: tab === 'ps' ? '230px' : canDeleteTab ? '150px' : '90px',
           stopRowClick: true,
           cell: (r: Record<string, unknown> & { id: string }) => (
             <div className="flex items-center gap-1">
               <Button variant="secondary" className="!px-2 !py-0.5 text-[13px]" icon={Icons.edit} onClick={() => openEdit(r)}>
                 {t('common.edit')}
               </Button>
+              {tab === 'ps' && (
+                <Button
+                  variant="secondary"
+                  className="!px-2 !py-0.5 text-[13px]"
+                  onClick={() => void togglePsHidden(r)}
+                >
+                  {Number(r.is_hidden ?? 0)
+                    ? i18n.language === 'fr'
+                      ? 'Restaurer'
+                      : 'استعادة'
+                    : i18n.language === 'fr'
+                      ? 'Archiver'
+                      : 'أرشفة'}
+                </Button>
+              )}
               {canDeleteTab && (
                 <Button
                   variant="dangerOutline"
@@ -584,7 +621,18 @@ export function ReferencesPage() {
       ]
     : dataCols;
 
-  const gridRows = rows.map((r, i) => ({
+  const psActiveCount = tab === 'ps' ? rows.filter((r) => !Number((r as { is_hidden?: number }).is_hidden ?? 0)).length : 0;
+  const psArchivedCount = tab === 'ps' ? rows.length - psActiveCount : 0;
+  const filteredRows =
+    tab === 'ps'
+      ? rows.filter((r) =>
+          psFilter === 'archived'
+            ? Number((r as { is_hidden?: number }).is_hidden ?? 0) === 1
+            : Number((r as { is_hidden?: number }).is_hidden ?? 0) === 0,
+        )
+      : rows;
+
+  const gridRows = filteredRows.map((r, i) => ({
     ...(r as Record<string, unknown>),
     id: String((r as { id?: string }).id ?? i),
   }));
@@ -597,19 +645,17 @@ export function ReferencesPage() {
     <PageFrame
       title={t('references.title')}
       subtitle={canEdit ? t('references.subtitleEdit') : t('references.subtitleRead')}
-      command={
-        <CommandBar>
-          {canEdit && (
-            <Button variant="primary" icon={Icons.add} onClick={() => openAdd(tab)}>
-              {t(TAB_ADD_KEY[tab])}
-            </Button>
-          )}
-        </CommandBar>
-      }
     >
       <TabStrip
         value={tab}
         onChange={setTab}
+        actions={
+          canEdit ? (
+            <Button variant="primary" icon={Icons.add} onClick={() => openAdd(tab)}>
+              {t(TAB_ADD_KEY[tab])}
+            </Button>
+          ) : undefined
+        }
         tabs={[
           { id: 'categories', label: t('references.tabCategories'), icon: Icons.categories },
           { id: 'grades', label: t('references.tabGrades'), icon: Icons.grades },
@@ -620,6 +666,24 @@ export function ReferencesPage() {
           { id: 'point', label: t('references.tabPoint'), icon: Icons.pointValue },
         ]}
       />
+      {tab === 'ps' && (
+        <div className="flex items-center gap-2 border-b border-desk bg-desk-raised px-2 py-1.5 text-xs">
+          <Button
+            variant={psFilter === 'active' ? 'primary' : 'secondary'}
+            className="!h-7 !px-2.5 text-xs"
+            onClick={() => setPsFilter('active')}
+          >
+            {i18n.language === 'fr' ? `Actifs (${psActiveCount})` : `المناصب النشطة (${psActiveCount})`}
+          </Button>
+          <Button
+            variant={psFilter === 'archived' ? 'primary' : 'secondary'}
+            className="!h-7 !px-2.5 text-xs"
+            onClick={() => setPsFilter('archived')}
+          >
+            {i18n.language === 'fr' ? `Archivés / anciens (${psArchivedCount})` : `المؤرشفة / القديمة (${psArchivedCount})`}
+          </Button>
+        </div>
+      )}
       <DataGrid
         rows={gridRows}
         columns={cols}

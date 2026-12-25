@@ -20,6 +20,7 @@ export {
   isValidPhone,
   isNonEmpty,
 } from './FormControls';
+export { SearchableSelect, type SearchableOption } from './SearchableSelect';
 export { MenuBar, AppTitleBar, type MenuGroup, type MenuAction } from './MenuBar';
 export { PageFrame } from './PageFrame';
 export { Section } from './Section';

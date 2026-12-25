@@ -9,6 +9,8 @@ export function Dialog({
   onClose,
   footer,
   wide,
+  lg,
+  xl,
 }: {
   open: boolean;
   title: ReactNode;
@@ -17,6 +19,10 @@ export function Dialog({
   footer?: ReactNode;
   /** Wider panel for long help / guides */
   wide?: boolean;
+  /** Wide panel for multi-step forms */
+  lg?: boolean;
+  /** Very wide panel for history tables */
+  xl?: boolean;
 }) {
   if (!open) return null;
   return (
@@ -25,14 +31,18 @@ export function Dialog({
         role="dialog"
         aria-modal
         className={`w-full rounded-sm border border-strong bg-desk-raised shadow-dialog ${
-          wide ? 'max-w-2xl' : 'max-w-md'
+          xl ? 'max-w-7xl' : lg ? 'max-w-3xl' : wide ? 'max-w-2xl' : 'max-w-md'
         }`}
       >
         <div className="flex items-center justify-between border-b border-desk bg-desk-header px-3 py-2">
           <h2 className="text-sm font-semibold text-navy">{title}</h2>
           <Button variant="ghost" icon={Icons.cancel} onClick={onClose} aria-label="Close" />
         </div>
-        <div className="max-h-[70vh] overflow-auto px-3 py-3 text-xs text-ink">{children}</div>
+        <div
+          className={`${xl ? 'max-h-[80vh]' : 'max-h-[70vh]'} overflow-auto px-3 py-3 text-xs text-ink`}
+        >
+          {children}
+        </div>
         {footer != null && (
           <div className="flex justify-end gap-1.5 border-t border-desk bg-desk-chrome px-3 py-2">
             {footer}

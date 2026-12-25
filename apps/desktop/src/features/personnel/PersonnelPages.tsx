@@ -15,6 +15,7 @@ import {
   FilterSearch,
   PageFrame,
   SegmentedFilter,
+  SearchableSelect,
   Select,
   SplitPane,
   TabStrip,
@@ -44,11 +45,6 @@ import {
   type SidebarCareerSummary,
 } from './WorkerCareerDialog';
 import { WorkerCareerHistoryDialog } from './WorkerCareerHistoryDialog';
-import {
-  WORKER_SECTION_TITLE_KEYS,
-  WorkerSectionDialog,
-  type WorkerSectionKind,
-} from './WorkerSectionDialog';
 import { WorkerProfileDialog } from './WorkerProfileDialog';
 import { useCanEditPersonnel } from '../auth/personnelEditAccess';
 import { scheduleAfterMutation } from '../sync';
@@ -85,7 +81,7 @@ import {
   registerDetailDirtyCheck,
   setDetailWindowTitle,
 } from '../windows/detailEvents';
-import { openSlipWindow, openWorkerWindow } from '../windows/detailWindows';
+import { openSlipWindow } from '../windows/detailWindows';
 import { useDetailWindowRefresh } from '../windows/useDetailWindowRefresh';
 import type { PersonnelReportKind } from './personnelReports';
 import { CAREER_POSTE_NAME_SQL, resolvePosteId } from './posteSuperieur';
@@ -299,7 +295,6 @@ export function PersonnelListPage() {
   const [careerPopup, setCareerPopup] = useState<CareerDialogMode | null>(null);
   const [careerHistoryOpen, setCareerHistoryOpen] = useState(false);
   const [careerRev, setCareerRev] = useState(0);
-  const [sectionPopup, setSectionPopup] = useState<WorkerSectionKind | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [payApplyDialog, setPayApplyDialog] = useState<PendingPayChange | null>(null);
   const [payApplyBusy, setPayApplyBusy] = useState(false);
@@ -310,6 +305,7 @@ export function PersonnelListPage() {
   const [deleteTarget, setDeleteTarget] = useState<WorkerRow | null>(null);
   const [selectedHasPayroll, setSelectedHasPayroll] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
 
   useEffect(() => {
     if (!selectedId || attendancePopup) return;
@@ -321,7 +317,7 @@ export function PersonnelListPage() {
            (SELECT COUNT(*) FROM employee_leaves WHERE employee_id=? AND is_deleted=0) AS l,
            (SELECT COUNT(*) FROM employee_sick_leaves WHERE employee_id=? AND is_deleted=0) AS s,
            (SELECT COUNT(*) FROM payslips WHERE employee_id=? AND is_deleted=0) +
-           (SELECT COUNT(*) FROM rendement_slips WHERE employee_id=? AND is_deleted=0) AS p`,
+           (SELECT COUNT(*) FROM rendement_lines WHERE employee_id=? AND is_deleted=0) AS p`,
         [selectedId, selectedId, selectedId, selectedId, selectedId],
       );
       if (cancelled) return;
@@ -452,7 +448,7 @@ export function PersonnelListPage() {
     const chk = await queryAll<{ n: number }>(
       `SELECT
          (SELECT COUNT(*) FROM payslips WHERE employee_id=? AND is_deleted=0) +
-         (SELECT COUNT(*) FROM rendement_slips WHERE employee_id=? AND is_deleted=0) AS n`,
+         (SELECT COUNT(*) FROM rendement_lines WHERE employee_id=? AND is_deleted=0) AS n`,
       [deleteTarget.id, deleteTarget.id],
     );
     if (Number(chk[0]?.n ?? 0) > 0) {
@@ -632,7 +628,7 @@ export function PersonnelListPage() {
             }}
             onOpen={(r) => {
               setSelectedId(r.id);
-              void openWorkerWindow(go, r.id);
+              setEditOpen(true);
             }}
             empty={t('personnel.empty')}
             columns={[
@@ -711,7 +707,7 @@ export function PersonnelListPage() {
                     </Button>
                     <Button icon={Icons.edit}
                       variant="primary"
-                      onClick={() => void openWorkerWindow(go, selected.id)}
+                      onClick={() => setEditOpen(true)}
                     >
                       {t('personnel.editFile')}
                     </Button>
@@ -926,33 +922,6 @@ export function PersonnelListPage() {
                     );
                   })}
                 </div>
-                <div className="mt-2.5 border-t border-desk pt-2.5">
-                  <div className="mb-1.5 text-[11px] font-medium text-admin-500">
-                    {t('personnel.editFile')}
-                  </div>
-                  <div className="flex flex-wrap gap-1.5">
-                    {(
-                      [
-                        { id: 'names', icon: Icons.identity },
-                        { id: 'status', icon: Icons.posts },
-                        { id: 'contact', icon: Icons.contact },
-                        { id: 'payment', icon: Icons.banks },
-                        { id: 'family', icon: Icons.workers },
-                        { id: 'dates', icon: Icons.month },
-                        { id: 'admin', icon: Icons.codes },
-                      ] as const
-                    ).map((sec) => (
-                      <Button
-                        key={sec.id}
-                        icon={sec.icon}
-                        variant="secondary"
-                        onClick={() => setSectionPopup(sec.id)}
-                      >
-                        {t(WORKER_SECTION_TITLE_KEYS[sec.id])}
-                      </Button>
-                    ))}
-                  </div>
-                </div>
                 {canPrintPersonnel && (
                   <div className="mt-2.5 border-t border-desk pt-2.5">
                     <div className="mb-1.5 text-[11px] font-medium text-admin-500">
@@ -995,6 +964,11 @@ export function PersonnelListPage() {
         canEdit={canEdit}
         onClose={() => setCareerHistoryOpen(false)}
         onUpgrade={() => setCareerPopup('upgrade')}
+        onEditCurrent={() => setCareerPopup('edit')}
+        onChanged={() => {
+          setCareerRev((n) => n + 1);
+          void promptPayApplyIfNeeded(selected?.id);
+        }}
       />
       <WorkerCareerDialog
         open={careerPopup !== null}
@@ -1005,18 +979,6 @@ export function PersonnelListPage() {
         onClose={() => setCareerPopup(null)}
         onSaved={() => {
           setCareerRev((n) => n + 1);
-          flash(t('personnel.saved'));
-          void promptPayApplyIfNeeded(selected?.id);
-        }}
-      />
-      <WorkerSectionDialog
-        open={sectionPopup !== null}
-        section={sectionPopup ?? 'names'}
-        worker={selected}
-        canEdit={canEdit}
-        onClose={() => setSectionPopup(null)}
-        onSaved={() => {
-          void reload();
           flash(t('personnel.saved'));
           void promptPayApplyIfNeeded(selected?.id);
         }}
@@ -1070,6 +1032,18 @@ export function PersonnelListPage() {
           setCreateOpen(false);
           flash(t('personnel.workerCreated'));
           void reload().then(() => setSelectedId(id));
+        }}
+      />
+      <WorkerCreateStepperDialog
+        open={editOpen && !!selected}
+        workerId={selected?.id ?? null}
+        canEdit={canEdit}
+        onClose={() => setEditOpen(false)}
+        onSaved={() => {
+          setCareerRev((n) => n + 1);
+          void reload();
+          flash(t('personnel.saved'));
+          void promptPayApplyIfNeeded(selected?.id);
         }}
       />
       <Dialog
@@ -1325,7 +1299,7 @@ export function PersonnelDetailPage() {
       setPostes(
         await queryAll<PosteRef>(
           `SELECT id, name_ar, points, scale_code FROM ref_poste_superieur
-           WHERE is_deleted=0 ORDER BY points DESC, scale_code DESC, name_ar`,
+           WHERE is_deleted=0 AND COALESCE(is_hidden,0)=0 ORDER BY points DESC, scale_code DESC, name_ar`,
         ).then((rows) => rows.map((r) => ({ ...r, name_fr: null }))),
       );
       setBanks(
@@ -2727,21 +2701,18 @@ export function PersonnelDetailPage() {
                   : null;
               return (
               <div key={c.id} className="grid gap-1.5 border border-desk bg-desk-raised p-2 sm:grid-cols-3">
-                <Select
+                <SearchableSelect
                   label={t('personnel.careerGrade')}
                   disabled={!canEdit}
                   value={gradeSelectValue(grades, c.grade_id)}
-                  onChange={(e) =>
-                    patchCareer(c.id, { grade_id: e.target.value || null })
-                  }
-                >
-                  <option value="">—</option>
-                  {grades.list.map((g) => (
-                    <option key={g.id} value={g.id}>
-                      {pickArFr(lang, g.name_ar, g.name_fr)}
-                    </option>
-                  ))}
-                </Select>
+                  searchPlaceholder={lang === 'fr' ? 'Rechercher un grade…' : 'بحث عن الرتبة…'}
+                  options={grades.list.map((g) => ({
+                    value: g.id,
+                    label: pickArFr(lang, g.name_ar, g.name_fr),
+                    searchText: `${g.name_ar} ${g.name_fr ?? ''}`,
+                  }))}
+                  onChange={(v) => patchCareer(c.id, { grade_id: v || null })}
+                />
                 <Select
                   label={t('personnel.careerCategory')}
                   disabled={!canEdit}

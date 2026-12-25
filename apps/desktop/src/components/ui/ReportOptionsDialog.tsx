@@ -15,6 +15,7 @@ import {
 import { Button } from './Button';
 import { Dialog } from './Dialog';
 import { Checkbox, Select, TextField } from './FormControls';
+import { SearchableSelect } from './SearchableSelect';
 import type { DocumentLocale } from '../../types/printTemplate';
 import type { ReportFieldId } from '../../features/payroll/payrollReports';
 import { pickDefaultPayrollRun } from '../../features/payroll/runPayrollReport';
@@ -488,18 +489,14 @@ export function ReportOptionsDialog({
           </Select>
         )}
         {show('gradeId') && (
-          <Select
+          <SearchableSelect
             label={t('personnel.reportGrade')}
             value={gradeId}
-            onChange={(e) => setGradeId(e.target.value)}
-          >
-            <option value="">{t('personnel.reportPickRef')}</option>
-            {grades.map((g) => (
-              <option key={g.id} value={g.id}>
-                {g.label}
-              </option>
-            ))}
-          </Select>
+            placeholder={t('personnel.reportPickRef')}
+            searchPlaceholder={locale === 'fr' ? 'Rechercher un grade…' : 'بحث عن الرتبة…'}
+            options={grades.map((g) => ({ value: g.id, label: g.label }))}
+            onChange={(v) => setGradeId(v)}
+          />
         )}
         {show('psId') && (
           <Select

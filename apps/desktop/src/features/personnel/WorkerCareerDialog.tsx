@@ -6,7 +6,7 @@ import {
   echelonPointsFromScale,
   type CategoryScaleRow,
 } from '@paie/shared';
-import { Button, Dialog, Icons, Select, TextField } from '../../components/ui';
+import { Button, Dialog, Icons, SearchableSelect, Select, TextField } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { pickArFr } from '../../lib/labels';
 import { scheduleAfterMutation } from '../sync';
@@ -113,7 +113,7 @@ export function WorkerCareerDialog({
         loadGradeOptions(),
         queryAll<{ id: string; name_ar: string; points: number; scale_code: string }>(
           `SELECT id, name_ar, points, scale_code
-           FROM ref_poste_superieur WHERE is_deleted=0 ORDER BY points DESC, scale_code DESC, name_ar`,
+           FROM ref_poste_superieur WHERE is_deleted=0 AND COALESCE(is_hidden,0)=0 ORDER BY points DESC, scale_code DESC, name_ar`,
         ).then((rows) => rows.map((r) => ({ ...r, name_fr: null }))),
       ]);
       if (cancelled) return;
@@ -306,20 +306,19 @@ export function WorkerCareerDialog({
           </div>
         )}
         <div className="grid gap-1.5 sm:grid-cols-3">
-          <Select
+          <SearchableSelect
             label={t('personnel.careerGrade')}
             className="sm:col-span-2"
             disabled={!canEdit}
             value={gradeSelectValue(grades, draft.grade_id)}
-            onChange={(e) => setDraft({ ...draft, grade_id: e.target.value || null })}
-          >
-            <option value="">—</option>
-            {grades.list.map((g) => (
-              <option key={g.id} value={g.id}>
-                {pickArFr(lang, g.name_ar, g.name_fr)}
-              </option>
-            ))}
-          </Select>
+            searchPlaceholder={lang === 'fr' ? 'Rechercher un grade…' : 'بحث عن الرتبة…'}
+            options={grades.list.map((g) => ({
+              value: g.id,
+              label: pickArFr(lang, g.name_ar, g.name_fr),
+              searchText: `${g.name_ar} ${g.name_fr ?? ''}`,
+            }))}
+            onChange={(v) => setDraft({ ...draft, grade_id: v || null })}
+          />
           <Select
             label={t('personnel.careerCategory')}
             disabled={!canEdit}

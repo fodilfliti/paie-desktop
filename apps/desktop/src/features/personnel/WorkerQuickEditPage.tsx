@@ -41,11 +41,7 @@ import {
 import { WorkerCareerHistoryDialog } from './WorkerCareerHistoryDialog';
 import { WorkerProfileDialog } from './WorkerProfileDialog';
 import { CAREER_POSTE_NAME_SQL } from './posteSuperieur';
-import {
-  WORKER_SECTION_TITLE_KEYS,
-  WorkerSectionDialog,
-  type WorkerSectionKind,
-} from './WorkerSectionDialog';
+import { WorkerCreateStepperDialog } from './WorkerCreateStepperDialog';
 
 interface QuickWorkerRow {
   id: string;
@@ -91,8 +87,8 @@ export function WorkerQuickEditPage() {
   } | null>(null);
   const [careerPopup, setCareerPopup] = useState<CareerDialogMode | null>(null);
   const [careerHistoryOpen, setCareerHistoryOpen] = useState(false);
-  const [sectionPopup, setSectionPopup] = useState<WorkerSectionKind | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
+  const [editOpen, setEditOpen] = useState(false);
   const [payApplyDialog, setPayApplyDialog] = useState<PendingPayChange | null>(null);
   const [payApplyBusy, setPayApplyBusy] = useState(false);
 
@@ -401,31 +397,15 @@ export function WorkerQuickEditPage() {
       </div>
 
       <div className="mt-2.5">
-        <div className="mb-1.5 text-[11px] font-medium text-admin-500">
-          {t('personnel.editFile')}
-        </div>
-        <div className="flex flex-wrap gap-1.5">
-          {(
-            [
-              { id: 'names', icon: Icons.identity },
-              { id: 'status', icon: Icons.posts },
-              { id: 'contact', icon: Icons.contact },
-              { id: 'payment', icon: Icons.banks },
-              { id: 'family', icon: Icons.workers },
-              { id: 'dates', icon: Icons.month },
-              { id: 'admin', icon: Icons.codes },
-            ] as const
-          ).map((sec) => (
-            <Button
-              key={sec.id}
-              icon={sec.icon}
-              variant="secondary"
-              onClick={() => setSectionPopup(sec.id)}
-            >
-              {t(WORKER_SECTION_TITLE_KEYS[sec.id])}
-            </Button>
-          ))}
-        </div>
+        {canEdit && (
+          <Button
+            icon={Icons.edit}
+            variant="primary"
+            onClick={() => setEditOpen(true)}
+          >
+            {t('personnel.editFile')}
+          </Button>
+        )}
       </div>
 
       <WorkerAttendanceDialog
@@ -445,6 +425,11 @@ export function WorkerQuickEditPage() {
         canEdit={canEdit}
         onClose={() => setCareerHistoryOpen(false)}
         onUpgrade={() => setCareerPopup('upgrade')}
+        onEditCurrent={() => setCareerPopup('edit')}
+        onChanged={() => {
+          markChanged();
+          void promptPayApplyIfNeeded();
+        }}
       />
       <WorkerCareerDialog
         open={careerPopup !== null}
@@ -459,12 +444,11 @@ export function WorkerQuickEditPage() {
           void promptPayApplyIfNeeded();
         }}
       />
-      <WorkerSectionDialog
-        open={sectionPopup !== null}
-        section={sectionPopup ?? 'names'}
-        worker={worker}
+      <WorkerCreateStepperDialog
+        open={editOpen && !!worker}
+        workerId={worker?.id ?? null}
         canEdit={canEdit}
-        onClose={() => setSectionPopup(null)}
+        onClose={() => setEditOpen(false)}
         onSaved={() => {
           markChanged();
           flash(t('personnel.saved'));
