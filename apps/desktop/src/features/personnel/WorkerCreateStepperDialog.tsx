@@ -12,7 +12,7 @@ import {
 } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
 import { scheduleAfterMutation } from '../sync';
-import { encryptPlainField } from '../../crypto/localCrypto';
+import { encodeFieldValueIfChanged } from '../../crypto/fieldCrypto';
 
 interface RefOption {
   id: string;
@@ -252,7 +252,7 @@ export function WorkerCreateStepperDialog({
       const bank = banks.find((b) => b.code.toUpperCase() === paymentMethod.toUpperCase());
       const accTrim = accountNumber.trim();
       const bankAccId = crypto.randomUUID();
-      const encAcc = accTrim ? await encryptPlainField(accTrim) : null;
+      const encAcc = accTrim ? await encodeFieldValueIfChanged(accTrim, null) : null;
       await runSql(
         `INSERT INTO employee_bank_accounts (
           id, employee_id, bank_id, payment_method_code, account_number_enc,
