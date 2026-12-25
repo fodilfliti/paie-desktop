@@ -168,13 +168,15 @@ export function AdminBackupPage() {
         setMsgTone('error');
         return;
       }
-      const ok = await restoreDatabaseFromFile();
-      if (!ok) {
+      const report = await restoreDatabaseFromFile();
+      if (!report) {
         setMsg(t('common.cancel'));
         setMsgTone('ok');
         return;
       }
-      setMsg(t('admin.restoreOk'));
+      setMsg(
+        `${t('admin.restoreOk')} — ${t('admin.restoreAccountsKept', { count: report.keptOwn })} · ${t('admin.restoreAccountsAdded', { count: report.addedOwn })}`,
+      );
       setMsgTone('ok');
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));

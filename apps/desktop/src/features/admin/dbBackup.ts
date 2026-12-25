@@ -268,16 +268,22 @@ export async function installAutoBackupCloseHook(
   });
 }
 
-/** @returns true if restored; false if cancelled / not Tauri. */
-export async function restoreDatabaseFromFile(): Promise<boolean> {
-  if (!isTauri()) return false;
+export type AccountMergeReport = { keptOwn: number; addedOwn: number };
+
+/**
+ * Restore a DB file. The PC's own accounts are kept: same username → this PC's password/roles;
+ * accounts only on this PC are added. A safety copy of the previous DB is written first.
+ * @returns merge report; null if cancelled / not Tauri.
+ */
+export async function restoreDatabaseFromFile(): Promise<AccountMergeReport | null> {
+  if (!isTauri()) return null;
   const { open } = await import('@tauri-apps/plugin-dialog');
   const path = await open({
     multiple: false,
     filters: [{ name: 'SQLite', extensions: ['db'] }],
   });
-  if (path == null || Array.isArray(path)) return false;
-  await invoke('db_restore', { sourcePath: path });
+  if (path == null || Array.isArray(path)) return null;
+  const report = await invoke<AccountMergeReport>('db_restore', { sourcePath: path });
   try {
     const { resetLocalFieldCryptoCache } = await import('../../crypto/localFieldCryptoMode');
     resetLocalFieldCryptoCache();
@@ -286,7 +292,7 @@ export async function restoreDatabaseFromFile(): Promise<boolean> {
   } catch (e) {
     console.warn('[OjorDesk] post-restore field-crypto heal failed', e);
   }
-  return true;
+  return report;
 }
 
 /**

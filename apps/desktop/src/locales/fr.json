@@ -858,6 +858,8 @@
     "autoBackupKeyringNote": "Le fichier de sauvegarde déplace les données seulement — les clés restent dans le Gestionnaire d’identification Windows.",
     "upgradeHint": "Mise à jour : sauvegardez puis installez par-dessus avec le même utilisateur Windows — la base et le coffre restent. Ne cochez « Delete app data » à la désinstallation que pour un effacement volontaire.",
     "restoreOk": "Restauration OK — rechargez la page si besoin",
+    "restoreAccountsKept": "{{count}} compte(s) de ce PC conservé(s)",
+    "restoreAccountsAdded": "{{count}} compte(s) ajouté(s)",
     "restoreConfirmTitle": "Restaurer la base ?",
     "restoreConfirmBody": "La base actuelle sera remplacée. Une copie de sécurité est créée avant restauration. Sur un autre PC : assurez-vous d’avoir les mêmes clés de chiffrement dans le Gestionnaire d’identification Windows avant restauration.",
     "factoryResetTitle": "Réinitialiser la base",

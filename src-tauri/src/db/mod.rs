@@ -5,7 +5,7 @@ use std::path::PathBuf;
 use std::sync::Mutex;
 
 use keyring::Entry;
-use rusqlite::{params_from_iter, types::Value as SqlValue, Connection};
+use rusqlite::{params, params_from_iter, types::Value as SqlValue, Connection, OptionalExtension};
 use serde::Serialize;
 use serde_json::{Map, Value as JsonValue};
 use tauri::{AppHandle, Manager, State};
@@ -347,9 +347,145 @@ pub async fn db_backup(
     })
 }
 
-/// Replace live DB with a backup file. Closes the connection; next query reopens.
+/// Result of keeping this PC's accounts after a restore.
+#[derive(Debug, Default, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AccountMergeReport {
+    /// Same username on both PCs: this PC's password, name, status and roles were kept.
+    pub kept_own: u32,
+    /// Only on this PC: added to the restored DB with this PC's password.
+    pub added_own: u32,
+}
+
+/// Merge this PC's accounts (`own` = pre-restore copy) into the restored DB (`restored`).
+/// - Same username → the restored row keeps its id, but takes this PC's password, name, status and roles.
+/// - Only on this PC → added with its password and roles.
+/// - Accounts only in the restored DB stay untouched.
+/// Runs in one transaction: either every account is merged or none is.
+fn merge_accounts_keep_own(
+    restored: &Connection,
+    own: &Connection,
+) -> Result<AccountMergeReport, String> {
+    type OwnUser = (String, String, String, Option<String>, i64);
+    let mut own_users: Vec<OwnUser> = Vec::new();
+    {
+        let mut stmt = own
+            .prepare("SELECT id, username, password_hash, display_name, is_active FROM users WHERE is_deleted = 0")
+            .map_err(|e| format!("read PC accounts: {e}"))?;
+        let rows = stmt
+            .query_map([], |r| {
+                Ok((
+                    r.get::<_, String>(0)?,
+                    r.get::<_, String>(1)?,
+                    r.get::<_, String>(2)?,
+                    r.get::<_, Option<String>>(3)?,
+                    r.get::<_, i64>(4)?,
+                ))
+            })
+            .map_err(|e| format!("read PC accounts: {e}"))?;
+        for row in rows {
+            own_users.push(row.map_err(|e| format!("read PC accounts: {e}"))?);
+        }
+    }
+
+    let tx = restored
+        .unchecked_transaction()
+        .map_err(|e| format!("account merge transaction: {e}"))?;
+    let mut report = AccountMergeReport::default();
+
+    for (own_id, username, password_hash, display_name, is_active) in own_users {
+        let own_roles: Vec<String> = {
+            let mut stmt = own
+                .prepare("SELECT role_id FROM user_roles WHERE user_id = ? AND is_deleted = 0")
+                .map_err(|e| format!("read PC roles: {e}"))?;
+            let rows = stmt
+                .query_map([&own_id], |r| r.get::<_, String>(0))
+                .map_err(|e| format!("read PC roles: {e}"))?;
+            let mut out = Vec::new();
+            for row in rows {
+                out.push(row.map_err(|e| format!("read PC roles: {e}"))?);
+            }
+            out
+        };
+
+        let existing_id: Option<String> = tx
+            .query_row(
+                "SELECT id FROM users WHERE username = ? LIMIT 1",
+                [&username],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(|e| format!("account lookup: {e}"))?;
+
+        match existing_id {
+            Some(id) => {
+                // Same account on both PCs: keep this PC's password, name, status and roles.
+                tx.execute(
+                    "UPDATE users SET password_hash = ?, display_name = ?, is_active = ?, is_deleted = 0,
+                        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), is_synced = 0
+                     WHERE id = ?",
+                    params![password_hash, display_name, is_active, id],
+                )
+                .map_err(|e| format!("update account {username}: {e}"))?;
+                tx.execute("DELETE FROM user_roles WHERE user_id = ?", params![id])
+                    .map_err(|e| format!("reset roles {username}: {e}"))?;
+                insert_user_roles(&tx, &id, &own_roles)?;
+                report.kept_own += 1;
+            }
+            None => {
+                // Extra account from this PC: add it. Keep its id unless that id is already taken.
+                let id_taken: bool = tx
+                    .query_row(
+                        "SELECT EXISTS(SELECT 1 FROM users WHERE id = ?)",
+                        [&own_id],
+                        |r| r.get(0),
+                    )
+                    .map_err(|e| format!("account id check: {e}"))?;
+                let new_id: String = if id_taken {
+                    tx.query_row("SELECT lower(hex(randomblob(16)))", [], |r| r.get(0))
+                        .map_err(|e| format!("new account id: {e}"))?
+                } else {
+                    own_id.clone()
+                };
+                tx.execute(
+                    "INSERT INTO users (id, username, password_hash, display_name, is_active,
+                        created_at, updated_at, is_deleted, is_synced)
+                     VALUES (?, ?, ?, ?, ?,
+                        strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 0, 0)",
+                    params![new_id, username, password_hash, display_name, is_active],
+                )
+                .map_err(|e| format!("add account {username}: {e}"))?;
+                insert_user_roles(&tx, &new_id, &own_roles)?;
+                report.added_own += 1;
+            }
+        }
+    }
+
+    tx.commit().map_err(|e| format!("account merge commit: {e}"))?;
+    Ok(report)
+}
+
+fn insert_user_roles(conn: &Connection, user_id: &str, role_ids: &[String]) -> Result<(), String> {
+    for role_id in role_ids {
+        conn.execute(
+            "INSERT OR IGNORE INTO user_roles (id, user_id, role_id, created_at, updated_at, is_deleted, is_synced)
+             VALUES (lower(hex(randomblob(16))), ?, ?,
+                strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), 0, 0)",
+            params![user_id, role_id],
+        )
+        .map_err(|e| format!("assign role: {e}"))?;
+    }
+    Ok(())
+}
+
+/// Replace live DB with a backup file, then keep this PC's accounts (see `merge_accounts_keep_own`).
+/// A safety copy of the previous DB is always written first (`ojordesk.pre-restore-*.db`).
 #[tauri::command]
-pub fn db_restore(app: AppHandle, state: State<'_, DbState>, source_path: String) -> Result<(), String> {
+pub fn db_restore(
+    app: AppHandle,
+    state: State<'_, DbState>,
+    source_path: String,
+) -> Result<AccountMergeReport, String> {
     let source = source_path.trim();
     if source.is_empty() {
         return Err("source_path empty".into());
@@ -368,9 +504,11 @@ pub fn db_restore(app: AppHandle, state: State<'_, DbState>, source_path: String
     }
 
     let stamp = chrono_like_stamp();
+    let mut own_copy: Option<PathBuf> = None;
     if dest.exists() {
         let safety = dest.with_extension(format!("pre-restore-{stamp}.db"));
         std::fs::copy(&dest, &safety).map_err(|e| format!("safety copy: {e}"))?;
+        own_copy = Some(safety);
     }
 
     std::fs::copy(source, &dest).map_err(|e| format!("restore copy: {e}"))?;
@@ -378,12 +516,26 @@ pub fn db_restore(app: AppHandle, state: State<'_, DbState>, source_path: String
     // Verify the restored file opens.
     let (key, _) = get_or_create_secret(DB_KEY_ACCOUNT)?;
     let conn = open_connection(&dest, &key)?;
+
+    // Keep this PC's accounts: merge them into the restored DB before it is used.
+    let report = match &own_copy {
+        Some(path) => {
+            let own = open_connection(path, &key).map_err(|e| {
+                format!("{e} (copie de sécurité: {})", path.display())
+            })?;
+            merge_accounts_keep_own(&conn, &own).map_err(|e| {
+                format!("{e} — la base est restaurée, copie de sécurité de vos comptes: {}", path.display())
+            })?
+        }
+        None => AccountMergeReport::default(),
+    };
+
     let mut guard = state
         .conn
         .lock()
         .map_err(|_| "DB lock poisoned".to_string())?;
     *guard = Some(conn);
-    Ok(())
+    Ok(report)
 }
 
 /// Delete live DB (after safety copy). Frontend should reload so migrations recreate schema.
