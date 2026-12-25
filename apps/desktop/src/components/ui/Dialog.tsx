@@ -8,6 +8,7 @@ export function Dialog({
   children,
   onClose,
   footer,
+  headerActions,
   wide,
   lg,
   xl,
@@ -17,6 +18,8 @@ export function Dialog({
   children?: ReactNode;
   onClose: () => void;
   footer?: ReactNode;
+  /** Buttons shown in the title bar, before Close. */
+  headerActions?: ReactNode;
   /** Wider panel for long help / guides */
   wide?: boolean;
   /** Wide panel for multi-step forms */
@@ -34,9 +37,12 @@ export function Dialog({
           xl ? 'max-w-7xl' : lg ? 'max-w-3xl' : wide ? 'max-w-2xl' : 'max-w-md'
         }`}
       >
-        <div className="flex items-center justify-between border-b border-desk bg-desk-header px-3 py-2">
-          <h2 className="text-sm font-semibold text-navy">{title}</h2>
-          <Button variant="ghost" icon={Icons.cancel} onClick={onClose} aria-label="Close" />
+        <div className="flex items-center justify-between gap-2 border-b border-desk bg-desk-header px-3 py-2">
+          <h2 className="min-w-0 truncate text-sm font-semibold text-navy">{title}</h2>
+          <div className="flex shrink-0 items-center gap-1.5">
+            {headerActions}
+            <Button variant="ghost" icon={Icons.cancel} onClick={onClose} aria-label="Close" />
+          </div>
         </div>
         <div
           className={`${xl ? 'max-h-[80vh]' : 'max-h-[70vh]'} overflow-auto px-3 py-3 text-xs text-ink`}

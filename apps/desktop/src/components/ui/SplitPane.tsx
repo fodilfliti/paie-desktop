@@ -17,7 +17,7 @@ export function SplitPane({
       >
         {master}
       </div>
-      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-sm border border-strong bg-desk-raised">
+      <div className="flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden rounded-sm border border-strong bg-desk-sunken">
         {detail}
       </div>
     </div>

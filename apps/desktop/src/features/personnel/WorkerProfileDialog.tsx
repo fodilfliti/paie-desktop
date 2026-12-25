@@ -13,6 +13,7 @@ import { toPlainFieldValue } from '../../crypto/fieldCrypto';
 import { effectiveEmpType, empTypeLabel, filiereLabel, pickArFr } from '../../lib/labels';
 import type { AttendanceDialogWorker } from './WorkerAttendanceDialog';
 import { CAREER_POSTE_NAME_SQL } from './posteSuperieur';
+import { InfoCard, InfoRow, InfoRows } from './InfoRows';
 
 interface FullEmployeeRow {
   id: string;
@@ -22,6 +23,8 @@ interface FullEmployeeRow {
   last_name_fr: string | null;
   first_name_fr: string | null;
   gender: string | null;
+  birth_date: string | null;
+  birth_place: string | null;
   father_name: string | null;
   mother_name: string | null;
   f_v_chahid: string | null;
@@ -48,6 +51,8 @@ interface FullEmployeeRow {
   fonction_code: string | null;
   cat_sec_origine: string | null;
   aln_oc_fln: string | null;
+  is_handicapped: number | null;
+  regie_da: number | null;
   service_name_ar: string | null;
   service_name_fr: string | null;
   bank_code: string | null;
@@ -81,6 +86,12 @@ interface ProfileDepRow {
   in_school: number | null;
   relation_type: string | null;
   is_unemployed: number | null;
+  is_excluded_af: number | null;
+}
+
+function filled(val: string | number | null | undefined): boolean {
+  if (val == null) return false;
+  return String(val).trim() !== '';
 }
 
 function v(val: string | number | null | undefined): string {
@@ -94,32 +105,59 @@ function fmtDate(val: string | null | undefined): string {
   return val.replace(/\//g, '-').slice(0, 10) || '—';
 }
 
-function Section({ title, children }: { title: string; children: ReactNode }) {
+function Chip({
+  children,
+  tone = 'neutral',
+}: {
+  children: ReactNode;
+  tone?: 'neutral' | 'ok' | 'warn' | 'navy';
+}) {
+  const cls =
+    tone === 'ok'
+      ? 'border-emerald-700/25 bg-emerald-50 text-emerald-800'
+      : tone === 'warn'
+        ? 'border-amber-700/25 bg-amber-50 text-amber-900'
+        : tone === 'navy'
+          ? 'border-navy/20 bg-navy/5 text-navy'
+          : 'border-desk bg-desk-chrome text-ink-secondary';
   return (
-    <section className="rounded-sm border border-desk bg-desk-raised p-2.5">
-      <h3 className="mb-2 border-b border-desk pb-1 text-[14px] font-semibold text-navy">{title}</h3>
+    <span className={`inline-flex items-center rounded-sm border px-1.5 py-0.5 text-[12px] font-semibold ${cls}`}>
       {children}
-    </section>
+    </span>
   );
 }
 
-function Field({ label, value }: { label: string; value: string }) {
+function Kpi({ label, value, emphasize }: { label: string; value: string; emphasize?: boolean }) {
   return (
-    <div className="flex flex-col gap-0.5">
-      <span className="text-[12px] text-admin-500">{label}</span>
-      <span className="text-[14px] font-medium text-ink">{value}</span>
+    <div className="min-w-0 overflow-hidden rounded-sm border border-strong bg-desk-raised">
+      <div className="truncate border-b border-desk bg-desk-header px-2 py-1 text-[11px] font-semibold text-ink-secondary">
+        {label}
+      </div>
+      <div
+        className={`truncate px-2 py-1.5 text-[15px] font-bold leading-tight ${
+          emphasize ? 'font-mono text-navy' : 'text-ink'
+        }`}
+        title={value}
+      >
+        {value}
+      </div>
     </div>
   );
 }
 
+
 export function WorkerProfileDialog({
   open,
   worker,
+  canEdit = false,
   onClose,
+  onEdit,
 }: {
   open: boolean;
   worker: AttendanceDialogWorker | null;
+  canEdit?: boolean;
   onClose: () => void;
+  onEdit?: () => void;
 }) {
   const { t, i18n } = useTranslation();
   const lang = i18n.language;
@@ -136,13 +174,13 @@ export function WorkerProfileDialog({
       const [empRows, careerRows, depRows] = await Promise.all([
         queryAll<FullEmployeeRow>(
           `SELECT e.id, e.matricule, e.last_name_ar, e.first_name_ar, e.last_name_fr, e.first_name_fr,
-                  e.gender, e.father_name, e.mother_name, e.f_v_chahid,
+                  e.gender, e.birth_date, e.birth_place, e.father_name, e.mother_name, e.f_v_chahid,
                   e.employment_type, e.status_code, e.filiere_code, e.career_state,
                   e.separation_date, e.exit_code, e.phone, e.address, e.bank_account_enc,
                   e.marital_status, e.spouse_unemployed, e.children_count, e.children_over_10,
                   e.hire_date, e.nomination_date, e.nin, e.cnas_number,
                   e.mutuelle_number, e.mutuelle_code, e.budget_code, e.fonction_code,
-                  e.cat_sec_origine, e.aln_oc_fln,
+                  e.cat_sec_origine, e.aln_oc_fln, e.is_handicapped, e.regie_da,
                   s.name_ar AS service_name_ar, s.name_fr AS service_name_fr,
                   b.code AS bank_code, b.abr_ar AS bank_abr_ar, b.abr_fr AS bank_abr_fr,
                   pm.code AS pm_code, pm.name_ar AS pm_name_ar, pm.name_fr AS pm_name_fr
@@ -165,7 +203,7 @@ export function WorkerProfileDialog({
           [worker.id],
         ),
         queryAll<ProfileDepRow>(
-          `SELECT id, full_name, birth_date, gender, in_school, relation_type, is_unemployed
+          `SELECT id, full_name, birth_date, gender, in_school, relation_type, is_unemployed, is_excluded_af
            FROM employee_dependents
            WHERE employee_id=? AND is_deleted=0
            ORDER BY CASE relation_type WHEN 'spouse' THEN 0 ELSE 1 END, birth_date, full_name`,
@@ -186,7 +224,7 @@ export function WorkerProfileDialog({
   }, [open, worker?.id]);
 
   const workerName = worker
-    ? `${worker.last_name_ar ?? ''} ${worker.first_name_ar ?? ''} (${worker.matricule ?? ''})`.trim()
+    ? `${worker.last_name_ar ?? ''} ${worker.first_name_ar ?? ''}`.trim()
     : '';
 
   function genderLabel(g: string | null | undefined): string {
@@ -229,244 +267,280 @@ export function WorkerProfileDialog({
       }`
     : t('personnel.paymentChannelNone');
 
+  const cur = careers.find((c) => !c.effective_to) ?? careers[0] ?? null;
+  const ps = cur?.poste_superieur_index ?? 0;
+  const isContract = isContractEchelon(cur?.echelon);
+  const totalIndex =
+    cur && !isContract ? String((cur.base_index ?? 0) + (cur.echelon_index ?? 0) + ps) : '—';
+  const gradeLabel = cur ? pickArFr(lang, cur.grade_name_ar, cur.grade_name_fr) : '—';
+  const catEch = cur
+    ? `${v(cur.category_no)} / ${
+        isContract ? t('personnel.careerEchelonContract') : v(cur.echelon)
+      }`
+    : '—';
+  const echIndexLabel = isContract
+    ? `${contractYearsFromIep(cur?.echelon_index)} (${contractPctFromIep(cur?.echelon_index).toLocaleString(
+        lang,
+        { maximumFractionDigits: 2 },
+      )}%)`
+    : v(cur?.echelon_index);
+  const active = row ? isWorkforceActive(row.status_code) : true;
+  const adminFilled = row
+    ? [row.budget_code, row.fonction_code, row.cat_sec_origine, row.aln_oc_fln].some(filled)
+    : false;
+  const spouse = deps.find((d) => d.relation_type === 'spouse') ?? null;
+  const children = deps.filter((d) => (d.relation_type ?? 'child') !== 'spouse');
+
   return (
     <Dialog
       open={open && !!worker}
-      wide
-      title={`${t('personnel.viewFile')} — ${workerName}`}
+      xl
+      title={`${t('personnel.viewFile')} — ${workerName}${worker?.matricule ? ` (${worker.matricule})` : ''}`}
       onClose={onClose}
-      footer={
-        <Button icon={Icons.cancel} variant="secondary" onClick={onClose}>
-          {t('common.close')}
-        </Button>
+      headerActions={
+        <>
+          {canEdit && onEdit ? (
+            <Button icon={Icons.edit} variant="primary" onClick={onEdit}>
+              {t('personnel.editFile')}
+            </Button>
+          ) : null}
+          <Button icon={Icons.cancel} variant="secondary" onClick={onClose}>
+            {t('common.close')}
+          </Button>
+        </>
       }
     >
       {!row ? (
         <p className="text-ink-muted">{t('common.loading')}</p>
       ) : (
-        <div className="max-h-[70vh] space-y-2.5 overflow-auto pe-1">
-          <Section title={t('personnel.sectionPayImpact')}>
-            {(() => {
-              const cur = careers.find((c) => !c.effective_to) ?? careers[0] ?? null;
-              const ps = cur?.poste_superieur_index ?? 0;
-              return (
-                <div className="grid gap-x-4 gap-y-2 sm:grid-cols-4">
-                  <Field
-                    label={t('personnel.careerGrade')}
-                    value={cur ? pickArFr(lang, cur.grade_name_ar, cur.grade_name_fr) : '—'}
-                  />
-                  <Field
-                    label={t('personnel.careerPoste')}
-                    value={ps > 0 ? cur?.poste_name_ar || String(ps) : '—'}
-                  />
-                  <Field label={t('personnel.careerCategory')} value={v(cur?.category_no)} />
-                  <Field
-                    label={t('personnel.careerEchelon')}
-                    value={
-                      isContractEchelon(cur?.echelon)
-                        ? t('personnel.careerEchelonContract')
-                        : v(cur?.echelon)
-                    }
-                  />
-                  <Field label={t('personnel.careerSection')} value={v(cur?.section)} />
-                  <Field label={t('personnel.careerBaseIndex')} value={v(cur?.base_index)} />
-                  {isContractEchelon(cur?.echelon) ? (
-                    <Field
-                      label={t('personnel.careerContractYears')}
-                      value={`${contractYearsFromIep(cur?.echelon_index)} (${contractPctFromIep(
-                        cur?.echelon_index,
-                      ).toLocaleString(lang, { maximumFractionDigits: 2 })}%)`}
-                    />
-                  ) : (
-                    <Field label={t('personnel.careerEchelonIndex')} value={v(cur?.echelon_index)} />
-                  )}
-                  <Field label={t('personnel.careerPsIndex')} value={ps > 0 ? String(ps) : '—'} />
-                  <Field
-                    label={t('personnel.careerTotalIndex')}
-                    value={
-                      cur
-                        ? isContractEchelon(cur.echelon)
-                          ? '—'
-                          : String((cur.base_index ?? 0) + (cur.echelon_index ?? 0) + ps)
-                        : '—'
-                    }
-                  />
-                  <Field label={t('personnel.careerFrom')} value={fmtDate(cur?.effective_from)} />
-                  <Field
-                    label={t('personnel.employmentType')}
-                    value={empTypeLabel(effectiveEmpType(row.employment_type, row.filiere_code), lang)}
-                  />
-                  <Field label={t('personnel.filiere')} value={filiereLabel(row.filiere_code, lang)} />
-                  <Field
-                    label={t('personnel.status')}
-                    value={isWorkforceActive(row.status_code) ? t('personnel.active') : t('personnel.archived')}
-                  />
-                  <Field label={t('personnel.paymentChannel')} value={channelLabel} />
-                  <Field label={t('personnel.maritalStatus')} value={maritalLabel(row.marital_status)} />
-                  <Field
-                    label={t('personnel.spouseUnemployed')}
-                    value={row.spouse_unemployed ? t('common.yes') : t('common.no')}
-                  />
-                  <Field label={t('personnel.childrenCount')} value={String(row.children_count ?? 0)} />
-                  <Field label={t('personnel.childrenOver10')} value={String(row.children_over_10 ?? 0)} />
+        <div className="-mx-3 -my-3 space-y-2.5 bg-desk-sunken p-3">
+          <div className="rounded-sm border border-strong bg-desk-raised px-3 py-2.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div className="min-w-0">
+                <div className="truncate text-[18px] font-extrabold leading-tight text-navy">
+                  {v(row.last_name_ar)} {v(row.first_name_ar)}
                 </div>
-              );
-            })()}
-          </Section>
-
-          <Section title={t('personnel.tabCareer')}>
-            {careers.length === 0 ? (
-              <p className="text-xs text-admin-400">{t('personnel.noCareer')}</p>
-            ) : (
-              <table className="w-full border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-desk bg-desk-chrome text-start text-admin-500">
-                    <th className="px-2 py-1 text-start">{t('personnel.careerGrade')}</th>
-                    <th className="px-2 py-1 text-start">{t('personnel.careerPoste')}</th>
-                    <th className="px-2 py-1 text-start">{t('personnel.careerCategory')}</th>
-                    <th className="px-2 py-1 text-start">{t('personnel.careerEchelon')}</th>
-                    <th className="px-2 py-1 text-start">{t('personnel.careerSection')}</th>
-                    <th className="px-2 py-1 text-start">{t('personnel.careerTotalIndex')}</th>
-                    <th className="px-2 py-1 text-start">{t('personnel.careerFrom')}</th>
-                    <th className="px-2 py-1 text-start">{t('personnel.careerTo')}</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {careers.map((c) => {
-                    const ps = c.poste_superieur_index ?? 0;
-                    const isContract = isContractEchelon(c.echelon);
-                    const total = isContract
-                      ? '—'
-                      : (c.base_index ?? 0) + (c.echelon_index ?? 0) + ps;
-                    const echDisplay = isContract
-                      ? `${contractYearsFromIep(c.echelon_index)} (${contractPctFromIep(
-                          c.echelon_index,
-                        ).toLocaleString(lang, { maximumFractionDigits: 2 })}%)`
-                      : v(c.echelon);
-                    return (
-                      <tr key={c.id} className="border-b border-desk/60">
-                        <td className="px-2 py-1 font-medium">
-                          {pickArFr(lang, c.grade_name_ar, c.grade_name_fr)}
-                        </td>
-                        <td className="px-2 py-1">{ps > 0 ? c.poste_name_ar || ps : '—'}</td>
-                        <td className="px-2 py-1 tabular-nums">{v(c.category_no)}</td>
-                        <td className="px-2 py-1 tabular-nums">{echDisplay}</td>
-                        <td className="px-2 py-1">{v(c.section)}</td>
-                        <td className="px-2 py-1 font-semibold tabular-nums text-navy">{total}</td>
-                        <td className="px-2 py-1 tabular-nums">{fmtDate(c.effective_from)}</td>
-                        <td className="px-2 py-1 tabular-nums">{fmtDate(c.effective_to)}</td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            )}
-          </Section>
-
-          <Section title={t('personnel.sectionNames')}>
-            <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
-              <Field label={t('personnel.matricule')} value={v(row.matricule)} />
-              <Field label={t('personnel.lastNameAr')} value={v(row.last_name_ar)} />
-              <Field label={t('personnel.firstNameAr')} value={v(row.first_name_ar)} />
-              <Field label={t('personnel.lastNameFr')} value={v(row.last_name_fr)} />
-              <Field label={t('personnel.firstNameFr')} value={v(row.first_name_fr)} />
-              <Field label={t('personnel.gender')} value={genderLabel(row.gender)} />
-              <Field label={t('personnel.fatherName')} value={v(row.father_name)} />
-              <Field label={t('personnel.motherName')} value={v(row.mother_name)} />
-              <Field label={t('personnel.fvChahid')} value={v(row.f_v_chahid)} />
+                <div className="mt-0.5 truncate text-[13px] text-ink-secondary">
+                  {[row.last_name_fr, row.first_name_fr].filter(filled).join(' ') || '—'}
+                  <span className="mx-1.5 text-ink-muted">·</span>
+                  <span className="font-mono font-bold text-navy">{v(row.matricule)}</span>
+                </div>
+              </div>
+              <div className="flex flex-wrap justify-end gap-1">
+                <Chip tone={active ? 'ok' : 'warn'}>
+                  {active ? t('personnel.active') : t('personnel.archived')}
+                </Chip>
+                <Chip tone="navy">
+                  {empTypeLabel(effectiveEmpType(row.employment_type, row.filiere_code), lang)}
+                </Chip>
+                <Chip>{filiereLabel(row.filiere_code, lang)}</Chip>
+                <Chip>{careerStateLabel(row.career_state)}</Chip>
+                {row.is_handicapped ? <Chip tone="warn">{t('personnel.isHandicapped')}</Chip> : null}
+              </div>
             </div>
-          </Section>
+          </div>
 
-          <Section title={t('personnel.sectionStatus')}>
-            <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
-              <Field
-                label={t('personnel.service')}
-                value={pickArFr(lang, row.service_name_ar, row.service_name_fr)}
-              />
-              <Field label={t('personnel.careerState')} value={careerStateLabel(row.career_state)} />
-              <Field label={t('personnel.separationDate')} value={fmtDate(row.separation_date)} />
-              {row.exit_code && <Field label={t('personnel.exitCode')} value={v(row.exit_code)} />}
-            </div>
-          </Section>
+          <div className="grid grid-cols-2 gap-1.5 lg:grid-cols-4">
+            <Kpi label={t('personnel.careerGrade')} value={gradeLabel} />
+            <Kpi label={`${t('personnel.careerCategory')} / ${t('personnel.careerEchelon')}`} value={catEch} emphasize />
+            <Kpi label={t('personnel.careerTotalIndex')} value={totalIndex} emphasize />
+            <Kpi
+              label={t('personnel.careerPoste')}
+              value={ps > 0 ? cur?.poste_name_ar || String(ps) : '—'}
+            />
+          </div>
 
-          <Section title={t('personnel.sectionContact')}>
-            <div className="grid gap-x-4 gap-y-2 sm:grid-cols-2">
-              <Field label={t('personnel.phone')} value={v(row.phone)} />
-              <Field label={t('personnel.address')} value={v(row.address)} />
-            </div>
-          </Section>
+          <div className="grid gap-2.5 lg:grid-cols-2">
+            <InfoCard title={t('personnel.profileCurrentPost')}>
+              <InfoRows>
+                <InfoRow label={t('personnel.careerGrade')} value={gradeLabel} />
+                <InfoRow
+                  label={t('personnel.careerPoste')}
+                  value={ps > 0 ? cur?.poste_name_ar || String(ps) : '—'}
+                />
+                <InfoRow label={t('personnel.careerCategory')} value={v(cur?.category_no)} mono />
+                <InfoRow
+                  label={t('personnel.careerEchelon')}
+                  value={isContract ? t('personnel.careerEchelonContract') : v(cur?.echelon)}
+                  mono
+                />
+                <InfoRow label={t('personnel.careerBaseIndex')} value={v(cur?.base_index)} mono />
+                <InfoRow
+                  label={isContract ? t('personnel.careerContractYears') : t('personnel.careerEchelonIndex')}
+                  value={echIndexLabel}
+                  mono
+                />
+                <InfoRow label={t('personnel.careerPsIndex')} value={ps > 0 ? String(ps) : '—'} mono hideEmpty={ps <= 0} />
+                <InfoRow label={t('personnel.careerTotalIndex')} value={totalIndex} mono emphasize />
+                <InfoRow label={t('personnel.careerSection')} value={v(cur?.section)} hideEmpty />
+                <InfoRow label={t('personnel.careerFrom')} value={fmtDate(cur?.effective_from)} mono />
+                <InfoRow
+                  label={t('personnel.service')}
+                  value={pickArFr(lang, row.service_name_ar, row.service_name_fr)}
+                />
+                <InfoRow label={t('personnel.hireDate')} value={fmtDate(row.hire_date)} mono />
+              </InfoRows>
+            </InfoCard>
 
-          <Section title={t('personnel.sectionPayment')}>
-            <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
-              <Field label={t('personnel.paymentBank')} value={bankLabel} />
-              <Field label={t('personnel.bankAccount')} value={bankAccount} />
-            </div>
-          </Section>
+            <InfoCard title={t('personnel.sectionPayment')}>
+              <InfoRows>
+                <InfoRow label={t('personnel.paymentChannel')} value={channelLabel} />
+                <InfoRow label={t('personnel.paymentBank')} value={bankLabel} />
+                <InfoRow label={t('personnel.bankAccount')} value={bankAccount} mono />
+                <InfoRow
+                  label={t('personnel.regieDa')}
+                  value={Number(row.regie_da ?? 0) > 0 ? String(row.regie_da) : '—'}
+                  mono
+                  hideEmpty
+                />
+                <InfoRow label={t('personnel.phone')} value={v(row.phone)} mono />
+                <InfoRow label={t('personnel.address')} value={v(row.address)} hideEmpty />
+              </InfoRows>
+            </InfoCard>
 
-          {deps.length > 0 && (
-          <Section title={t('personnel.sectionFamily')}>
-            {(
-              <table className="w-full border-collapse text-xs">
-                <thead>
-                  <tr className="border-b border-desk bg-desk-chrome text-start text-admin-500">
-                    <th className="px-2 py-1 text-start">{t('personnel.depName')}</th>
-                    <th className="px-2 py-1 text-start">{t('personnel.depBirth')}</th>
-                    <th className="px-2 py-1 text-start">{t('personnel.depGender')}</th>
-                    <th className="px-2 py-1 text-start">—</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {deps.map((d) => (
-                    <tr key={d.id} className="border-b border-desk/60">
-                      <td className="px-2 py-1 font-medium">
-                        {v(d.full_name)}{' '}
-                        <span className="text-admin-500">
-                          (
-                          {d.relation_type === 'spouse'
-                            ? t('personnel.sectionSpouse')
-                            : t('personnel.sectionChildren')}
-                          )
-                        </span>
-                      </td>
-                      <td className="px-2 py-1 tabular-nums">{fmtDate(d.birth_date)}</td>
-                      <td className="px-2 py-1">{genderLabel(d.gender)}</td>
-                      <td className="px-2 py-1">
-                        {d.relation_type === 'spouse'
-                          ? d.is_unemployed
-                            ? t('personnel.spouseUnemployed')
-                            : '—'
-                          : d.in_school
-                            ? t('personnel.depInSchool')
-                            : '—'}
-                      </td>
-                    </tr>
+            <InfoCard title={t('personnel.sectionNames')}>
+              <InfoRows>
+                <InfoRow label={t('personnel.gender')} value={genderLabel(row.gender)} />
+                <InfoRow label={t('personnel.createBirthDate')} value={fmtDate(row.birth_date)} mono />
+                <InfoRow label={t('personnel.createBirthPlace')} value={v(row.birth_place)} hideEmpty />
+                <InfoRow label={t('personnel.fatherName')} value={v(row.father_name)} hideEmpty />
+                <InfoRow label={t('personnel.motherName')} value={v(row.mother_name)} hideEmpty />
+                <InfoRow label={t('personnel.fvChahid')} value={v(row.f_v_chahid)} hideEmpty />
+                <InfoRow label={t('personnel.nominationDate')} value={fmtDate(row.nomination_date)} mono hideEmpty />
+                {!active && (
+                  <>
+                    <InfoRow label={t('personnel.separationDate')} value={fmtDate(row.separation_date)} mono />
+                    <InfoRow label={t('personnel.exitCode')} value={v(row.exit_code)} hideEmpty />
+                  </>
+                )}
+              </InfoRows>
+            </InfoCard>
+
+            <InfoCard title={t('personnel.sectionFamily')}>
+              <InfoRows>
+                <InfoRow label={t('personnel.maritalStatus')} value={maritalLabel(row.marital_status)} />
+                <InfoRow
+                  label={t('personnel.spouseUnemployed')}
+                  value={row.spouse_unemployed ? t('common.yes') : t('common.no')}
+                />
+                <InfoRow label={t('personnel.childrenCount')} value={String(row.children_count ?? 0)} mono />
+                <InfoRow label={t('personnel.childrenOver10')} value={String(row.children_over_10 ?? 0)} mono />
+                <InfoRow
+                  label={t('personnel.sectionSpouse')}
+                  value={
+                    spouse
+                      ? `${v(spouse.full_name)}${spouse.is_unemployed ? ` · ${t('personnel.spouseUnemployed')}` : ''}`
+                      : t('personnel.noSpouse')
+                  }
+                />
+              </InfoRows>
+              {children.length > 0 ? (
+                <ul className="divide-y divide-desk border-t border-strong">
+                  {children.map((d) => (
+                    <li key={d.id} className="flex flex-wrap items-baseline gap-x-2 px-2 py-1.5 text-[13px]">
+                      <span className="font-semibold">{v(d.full_name)}</span>
+                      <span className="font-mono text-ink-muted">{fmtDate(d.birth_date)}</span>
+                      <span className="text-ink-secondary">{genderLabel(d.gender)}</span>
+                      {d.in_school ? <span className="text-ink-secondary">{t('personnel.depInSchool')}</span> : null}
+                      {d.is_excluded_af ? (
+                        <span className="text-amber-800">{t('personnel.depExcludeAf')}</span>
+                      ) : null}
+                    </li>
                   ))}
-                </tbody>
-              </table>
+                </ul>
+              ) : (
+                <p className="border-t border-strong px-2 py-1.5 text-[12px] text-ink-muted">
+                  {t('personnel.noChildren')}
+                </p>
+              )}
+            </InfoCard>
+          </div>
+
+          <InfoCard title={t('personnel.sectionDatesSocial')}>
+            <InfoRows>
+              <InfoRow label={t('personnel.nin')} value={v(row.nin)} mono hideEmpty />
+              <InfoRow label={t('personnel.cnas')} value={v(row.cnas_number)} mono hideEmpty />
+              <InfoRow label={t('personnel.mutuelleNumber')} value={v(row.mutuelle_number)} hideEmpty />
+              <InfoRow label={t('personnel.mutuelleCode')} value={v(row.mutuelle_code)} hideEmpty />
+              {!filled(row.nin) &&
+              !filled(row.cnas_number) &&
+              !filled(row.mutuelle_number) &&
+              !filled(row.mutuelle_code) ? (
+                <p className="px-2 py-1.5 text-[12px] text-ink-muted">—</p>
+              ) : null}
+            </InfoRows>
+          </InfoCard>
+
+          <InfoCard title={t('personnel.tabCareer')}>
+            {careers.length === 0 ? (
+              <p className="px-2 py-1.5 text-xs text-ink-muted">{t('personnel.noCareer')}</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[720px] border-collapse text-xs">
+                  <thead>
+                    <tr className="border-b border-strong bg-desk-header text-start text-ink-secondary">
+                      <th className="border-e border-desk px-2 py-1.5 text-start font-semibold">{t('personnel.careerGrade')}</th>
+                      <th className="border-e border-desk px-2 py-1.5 text-start font-semibold">{t('personnel.careerPoste')}</th>
+                      <th className="border-e border-desk px-2 py-1.5 text-start font-semibold">{t('personnel.careerCategory')}</th>
+                      <th className="border-e border-desk px-2 py-1.5 text-start font-semibold">{t('personnel.careerEchelon')}</th>
+                      <th className="border-e border-desk px-2 py-1.5 text-start font-semibold">{t('personnel.careerTotalIndex')}</th>
+                      <th className="border-e border-desk px-2 py-1.5 text-start font-semibold">{t('personnel.careerFrom')}</th>
+                      <th className="px-2 py-1.5 text-start font-semibold">{t('personnel.careerTo')}</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {careers.map((c) => {
+                      const rowPs = c.poste_superieur_index ?? 0;
+                      const rowContract = isContractEchelon(c.echelon);
+                      const total = rowContract
+                        ? '—'
+                        : (c.base_index ?? 0) + (c.echelon_index ?? 0) + rowPs;
+                      const echDisplay = rowContract
+                        ? `${contractYearsFromIep(c.echelon_index)} (${contractPctFromIep(
+                            c.echelon_index,
+                          ).toLocaleString(lang, { maximumFractionDigits: 2 })}%)`
+                        : v(c.echelon);
+                      const current = cur?.id === c.id;
+                      return (
+                        <tr
+                          key={c.id}
+                          className={`border-b border-desk ${current ? 'bg-navy/[0.08]' : 'odd:bg-desk-raised even:bg-desk-chrome'}`}
+                        >
+                          <td className="border-e border-desk px-2 py-1.5 font-medium">
+                            {pickArFr(lang, c.grade_name_ar, c.grade_name_fr)}
+                            {current ? (
+                              <span className="ms-1.5 text-[11px] font-bold text-navy">
+                                {t('personnel.careerStatusCurrent')}
+                              </span>
+                            ) : null}
+                          </td>
+                          <td className="border-e border-desk px-2 py-1.5">{rowPs > 0 ? c.poste_name_ar || rowPs : '—'}</td>
+                          <td className="border-e border-desk px-2 py-1.5 tabular-nums">{v(c.category_no)}</td>
+                          <td className="border-e border-desk px-2 py-1.5 tabular-nums">{echDisplay}</td>
+                          <td className="border-e border-desk px-2 py-1.5 font-semibold tabular-nums text-navy">{total}</td>
+                          <td className="border-e border-desk px-2 py-1.5 tabular-nums">{fmtDate(c.effective_from)}</td>
+                          <td className="px-2 py-1.5 tabular-nums">{fmtDate(c.effective_to)}</td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
             )}
-          </Section>
-          )}
+          </InfoCard>
 
-          <Section title={t('personnel.sectionDatesSocial')}>
-            <div className="grid gap-x-4 gap-y-2 sm:grid-cols-3">
-              <Field label={t('personnel.hireDate')} value={fmtDate(row.hire_date)} />
-              <Field label={t('personnel.nominationDate')} value={fmtDate(row.nomination_date)} />
-              <Field label={t('personnel.nin')} value={v(row.nin)} />
-              <Field label={t('personnel.cnas')} value={v(row.cnas_number)} />
-              <Field label={t('personnel.mutuelleNumber')} value={v(row.mutuelle_number)} />
-              <Field label={t('personnel.mutuelleCode')} value={v(row.mutuelle_code)} />
-            </div>
-          </Section>
-
-          <Section title={t('personnel.sectionAdminCodes')}>
-            <div className="grid gap-x-4 gap-y-2 sm:grid-cols-4">
-              <Field label={t('personnel.budgetCode')} value={v(row.budget_code)} />
-              <Field label={t('personnel.fonctionCode')} value={v(row.fonction_code)} />
-              <Field label={t('personnel.catSecOrigine')} value={v(row.cat_sec_origine)} />
-              <Field label={t('personnel.alnOcFln')} value={v(row.aln_oc_fln)} />
-            </div>
-          </Section>
-
+          <InfoCard title={t('personnel.sectionAdminCodes')}>
+            {adminFilled ? (
+              <InfoRows>
+                <InfoRow label={t('personnel.budgetCode')} value={v(row.budget_code)} hideEmpty />
+                <InfoRow label={t('personnel.fonctionCode')} value={v(row.fonction_code)} hideEmpty />
+                <InfoRow label={t('personnel.catSecOrigine')} value={v(row.cat_sec_origine)} hideEmpty />
+                <InfoRow label={t('personnel.alnOcFln')} value={v(row.aln_oc_fln)} hideEmpty />
+              </InfoRows>
+            ) : (
+              <p className="px-2 py-1.5 text-[12px] text-ink-muted">{t('personnel.profileAdminEmpty')}</p>
+            )}
+          </InfoCard>
         </div>
       )}
     </Dialog>

@@ -46,6 +46,7 @@ import {
 } from './WorkerCareerDialog';
 import { WorkerCareerHistoryDialog } from './WorkerCareerHistoryDialog';
 import { WorkerProfileDialog } from './WorkerProfileDialog';
+import { InfoCard, InfoRow, InfoRows } from './InfoRows';
 import { useCanEditPersonnel } from '../auth/personnelEditAccess';
 import { scheduleAfterMutation } from '../sync';
 import {
@@ -680,7 +681,7 @@ export function PersonnelListPage() {
                       setProfileOpen(true);
                     }}
                   >
-                    {t('personnel.openFile')}
+                    {t('common.open')}
                   </Button>
                 ),
               },
@@ -688,89 +689,95 @@ export function PersonnelListPage() {
           />
         }
         detail={
-          <div className="personnel-sidebar flex h-full flex-col overflow-auto p-2 text-[14px]">
+          <div className="personnel-sidebar flex h-full flex-col overflow-auto bg-desk-sunken p-2 text-[14px]">
             {!selected ? (
-              <p className="text-admin-400">{t('personnel.selectHint')}</p>
+              <p className="p-1 text-ink-muted">{t('personnel.selectHint')}</p>
             ) : (
-              <>
-                <div className="mb-2 flex items-start justify-between gap-2 border-b border-desk pb-2">
-                  <div className="min-w-0 text-[13px] font-semibold text-navy">
-                    {selected.last_name_ar} {selected.first_name_ar}
-                    <div className="font-normal text-admin-500 text-[13px]">
-                      {selected.last_name_fr} {selected.first_name_fr} · {selected.matricule}
+              <div className="space-y-2">
+                <div className="rounded-sm border border-strong bg-desk-raised px-2 py-2">
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0 text-[13px] font-semibold text-navy">
+                      {selected.last_name_ar} {selected.first_name_ar}
+                      <div className="font-normal text-ink-secondary text-[13px]">
+                        {selected.last_name_fr} {selected.first_name_fr} ·{' '}
+                        <span className="font-mono font-bold text-navy">{selected.matricule}</span>
+                      </div>
+                    </div>
+                    <div className="flex shrink-0 flex-wrap justify-end gap-1">
+                      <Button
+                        icon={Icons.view}
+                        variant="secondary"
+                        onClick={() => setProfileOpen(true)}
+                      >
+                        {t('personnel.viewFile')}
+                      </Button>
+                      <Button icon={Icons.edit}
+                        variant="primary"
+                        onClick={() => setEditOpen(true)}
+                      >
+                        {t('personnel.editFile')}
+                      </Button>
+                      {hasRole('accountant', 'admin') && (
+                        <Button icon={Icons.payroll}
+                          variant="secondary"
+                          onClick={() => go({ page: 'payroll', workerId: selected.id })}
+                        >
+                          {t('personnel.goPayroll')}
+                        </Button>
+                      )}
+                      {canEdit && isWorkforceActive(selected.status_code) && (
+                        <Button icon={Icons.archive} variant="warning" onClick={() => openArchiveDialog(selected)}>
+                          {t('personnel.archive')}
+                        </Button>
+                      )}
+                      {canEdit && !isWorkforceActive(selected.status_code) && (
+                        <Button icon={Icons.restore} variant="successOutline" onClick={() => setRestoreId(selected.id)}>
+                          {t('personnel.restore')}
+                        </Button>
+                      )}
+                      {canEdit && !selectedHasPayroll && (
+                        <Button icon={Icons.delete} variant="danger" onClick={() => setDeleteTarget(selected)}>
+                          {lang === 'fr' ? 'Supprimer' : 'حذف'}
+                        </Button>
+                      )}
                     </div>
                   </div>
-                  <div className="flex shrink-0 flex-wrap justify-end gap-1">
-                    <Button
-                      icon={Icons.view}
-                      variant="secondary"
-                      onClick={() => setProfileOpen(true)}
-                    >
-                      {t('personnel.viewFile')}
-                    </Button>
-                    <Button icon={Icons.edit}
-                      variant="primary"
-                      onClick={() => setEditOpen(true)}
-                    >
-                      {t('personnel.editFile')}
-                    </Button>
-                    {hasRole('accountant', 'admin') && (
-                      <Button icon={Icons.payroll}
-                        variant="secondary"
-                        onClick={() => go({ page: 'payroll', workerId: selected.id })}
-                      >
-                        {t('personnel.goPayroll')}
-                      </Button>
-                    )}
-                    {canEdit && isWorkforceActive(selected.status_code) && (
-                      <Button icon={Icons.archive} variant="warning" onClick={() => openArchiveDialog(selected)}>
-                        {t('personnel.archive')}
-                      </Button>
-                    )}
-                    {canEdit && !isWorkforceActive(selected.status_code) && (
-                      <Button icon={Icons.restore} variant="successOutline" onClick={() => setRestoreId(selected.id)}>
-                        {t('personnel.restore')}
-                      </Button>
-                    )}
-                    {canEdit && !selectedHasPayroll && (
-                      <Button icon={Icons.delete} variant="danger" onClick={() => setDeleteTarget(selected)}>
-                        {lang === 'fr' ? 'Supprimer' : 'حذف'}
-                      </Button>
-                    )}
-                  </div>
                 </div>
-                <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
-                  <dt className="font-extrabold text-admin-500">{t('personnel.employmentType')}</dt>
-                  <dd className="font-extrabold">
-                    {empTypeLabel(effectiveEmpType(selected.employment_type, selected.filiere_code), lang)}
-                  </dd>
-                  <dt className="font-extrabold text-admin-500">{t('personnel.filiere')}</dt>
-                  <dd className="font-extrabold">{filiereLabel(selected.filiere_code, lang)}</dd>
-                  <dt className="font-extrabold text-admin-500">{t('personnel.status')}</dt>
-                  <dd className="font-extrabold">
-                    {isWorkforceActive(selected.status_code)
-                      ? t('personnel.active')
-                      : t('personnel.archived')}
-                  </dd>
-                  <dt className="font-extrabold text-admin-500">{t('personnel.phone')}</dt>
-                  <dd className="font-extrabold">{selected.phone}</dd>
-                  <dt className="font-extrabold text-admin-500">{t('personnel.cnas')}</dt>
-                  <dd className="font-extrabold">{selected.cnas_number}</dd>
-                  <dt className="font-extrabold text-admin-500">{t('personnel.paymentChannel')}</dt>
-                  <dd className="font-extrabold">
-                    {selected.payment_method_code
-                      ? `${selected.payment_method_code}${
-                          pickArFr(lang, selected.payment_name_ar, selected.payment_name_fr) !== '—'
-                            ? ` — ${pickArFr(lang, selected.payment_name_ar, selected.payment_name_fr)}`
-                            : ''
-                        }`
-                      : t('personnel.paymentChannelNone')}
-                  </dd>
-                </dl>
-                <div className="mt-3 border-t border-desk pt-2.5">
-                  <div className="mb-1.5 flex items-center justify-between gap-2">
-                    <span className="text-[13px] font-semibold text-navy">{t('personnel.currentPost')}</span>
-                    <div className="flex flex-wrap gap-1">
+                <InfoCard title={t('personnel.status')}>
+                  <InfoRows>
+                    <InfoRow
+                      label={t('personnel.employmentType')}
+                      value={empTypeLabel(effectiveEmpType(selected.employment_type, selected.filiere_code), lang)}
+                    />
+                    <InfoRow label={t('personnel.filiere')} value={filiereLabel(selected.filiere_code, lang)} />
+                    <InfoRow
+                      label={t('personnel.status')}
+                      value={
+                        isWorkforceActive(selected.status_code)
+                          ? t('personnel.active')
+                          : t('personnel.archived')
+                      }
+                    />
+                    <InfoRow label={t('personnel.phone')} value={selected.phone || '—'} mono />
+                    <InfoRow label={t('personnel.cnas')} value={selected.cnas_number || '—'} mono />
+                    <InfoRow
+                      label={t('personnel.paymentChannel')}
+                      value={
+                        selected.payment_method_code
+                          ? `${selected.payment_method_code}${
+                              pickArFr(lang, selected.payment_name_ar, selected.payment_name_fr) !== '—'
+                                ? ` — ${pickArFr(lang, selected.payment_name_ar, selected.payment_name_fr)}`
+                                : ''
+                            }`
+                          : t('personnel.paymentChannelNone')
+                      }
+                    />
+                  </InfoRows>
+                </InfoCard>
+                <InfoCard
+                  title={t('personnel.currentPost')}
+                  actions={
+                    <>
                       <Button
                         icon={Icons.list}
                         variant="ghost"
@@ -799,43 +806,48 @@ export function PersonnelListPage() {
                           )}
                         </>
                       )}
-                    </div>
-                  </div>
+                    </>
+                  }
+                >
                   {currentCareer ? (
-                    <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
-                      <dt className="font-extrabold text-admin-500">{t('personnel.careerGrade')}</dt>
-                      <dd className="font-extrabold">{pickArFr(lang, currentCareer.grade_name_ar, currentCareer.grade_name_fr)}</dd>
+                    <InfoRows>
+                      <InfoRow
+                        label={t('personnel.careerGrade')}
+                        value={pickArFr(lang, currentCareer.grade_name_ar, currentCareer.grade_name_fr)}
+                      />
                       {currentCareer.poste_superieur_index != null &&
                         currentCareer.poste_superieur_index > 0 && (
-                          <>
-                            <dt className="font-extrabold text-admin-500">{t('personnel.careerPoste')}</dt>
-                            <dd className="font-extrabold">
-                              {currentCareer.poste_name_ar || `${currentCareer.poste_superieur_index}`}
-                            </dd>
-                          </>
+                          <InfoRow
+                            label={t('personnel.careerPoste')}
+                            value={currentCareer.poste_name_ar || `${currentCareer.poste_superieur_index}`}
+                          />
                         )}
-                      <dt className="font-extrabold text-admin-500">{t('personnel.careerCategory')}</dt>
-                      <dd className="font-mono font-extrabold">{currentCareer.category_no ?? '—'}</dd>
-                      <dt className="font-extrabold text-admin-500">{t('personnel.careerEchelon')}</dt>
-                      <dd className="font-mono font-extrabold">
-                        {isContractEchelon(currentCareer.echelon)
-                          ? t('personnel.careerEchelonContract')
-                          : (currentCareer.echelon ?? '—')}
-                      </dd>
+                      <InfoRow
+                        label={t('personnel.careerCategory')}
+                        value={currentCareer.category_no ?? '—'}
+                        mono
+                      />
+                      <InfoRow
+                        label={t('personnel.careerEchelon')}
+                        value={
+                          isContractEchelon(currentCareer.echelon)
+                            ? t('personnel.careerEchelonContract')
+                            : (currentCareer.echelon ?? '—')
+                        }
+                        mono
+                      />
                       {currentCareer.section ? (
-                        <>
-                          <dt className="font-extrabold text-admin-500">{t('personnel.careerSection')}</dt>
-                          <dd className="font-extrabold">{currentCareer.section}</dd>
-                        </>
+                        <InfoRow label={t('personnel.careerSection')} value={currentCareer.section} />
                       ) : null}
-                      <dt className="font-extrabold text-admin-500">{t('personnel.careerBaseIndex')}</dt>
-                      <dd className="font-mono font-extrabold">{currentCareer.base_index ?? '—'}</dd>
+                      <InfoRow
+                        label={t('personnel.careerBaseIndex')}
+                        value={currentCareer.base_index ?? '—'}
+                        mono
+                      />
                       {isContractEchelon(currentCareer.echelon) ? (
-                        <>
-                          <dt className="font-extrabold text-admin-500">
-                            {t('personnel.careerContractYears')}
-                          </dt>
-                          <dd className="font-mono font-extrabold">
+                        <InfoRow
+                          label={t('personnel.careerContractYears')}
+                          value={
                             <span dir="ltr">
                               {contractYearsFromIep(currentCareer.echelon_index)} (
                               {contractPctFromIep(currentCareer.echelon_index).toLocaleString(lang, {
@@ -843,94 +855,97 @@ export function PersonnelListPage() {
                               })}
                               %)
                             </span>
-                          </dd>
-                        </>
+                          }
+                          mono
+                        />
                       ) : (
-                        <>
-                          <dt className="font-extrabold text-admin-500">
-                            {t('personnel.careerEchelonIndex')}
-                          </dt>
-                          <dd className="font-mono font-extrabold">
-                            {currentCareer.echelon_index ?? '—'}
-                          </dd>
-                        </>
+                        <InfoRow
+                          label={t('personnel.careerEchelonIndex')}
+                          value={currentCareer.echelon_index ?? '—'}
+                          mono
+                        />
                       )}
                       {currentCareer.poste_superieur_index != null &&
                         currentCareer.poste_superieur_index > 0 && (
-                          <>
-                            <dt className="font-extrabold text-admin-500">{t('personnel.careerPsIndex')}</dt>
-                            <dd className="font-mono font-extrabold">{currentCareer.poste_superieur_index}</dd>
-                          </>
+                          <InfoRow
+                            label={t('personnel.careerPsIndex')}
+                            value={currentCareer.poste_superieur_index}
+                            mono
+                          />
                         )}
                       {!isContractEchelon(currentCareer.echelon) && (
-                        <>
-                          <dt className="font-extrabold text-navy">{t('personnel.careerTotalIndex')}</dt>
-                          <dd className="font-mono font-extrabold text-navy">
-                            {(currentCareer.base_index ?? 0) +
-                              (currentCareer.echelon_index ?? 0) +
-                              (currentCareer.poste_superieur_index ?? 0)}
-                          </dd>
-                        </>
+                        <InfoRow
+                          label={t('personnel.careerTotalIndex')}
+                          value={
+                            (currentCareer.base_index ?? 0) +
+                            (currentCareer.echelon_index ?? 0) +
+                            (currentCareer.poste_superieur_index ?? 0)
+                          }
+                          mono
+                          emphasize
+                        />
                       )}
-                      <dt className="font-extrabold text-admin-500">{t('personnel.careerFrom')}</dt>
-                      <dd className="font-mono font-extrabold">{(currentCareer.effective_from || '').slice(0, 10)}</dd>
-                    </dl>
+                      <InfoRow
+                        label={t('personnel.careerFrom')}
+                        value={(currentCareer.effective_from || '').slice(0, 10) || '—'}
+                        mono
+                      />
+                    </InfoRows>
                   ) : (
-                    <p className="text-admin-400">—</p>
+                    <p className="px-2 py-1.5 text-ink-muted">—</p>
                   )}
-                </div>
-                <div className="mt-3 divide-y divide-desk border-y border-desk">
-                  {(
-                    [
-                      { kind: 'absences', icon: Icons.absences, label: t('personnel.tabAbsences') },
-                      { kind: 'leaves', icon: Icons.leaves, label: t('personnel.tabLeaves') },
-                      { kind: 'sick', icon: Icons.sick, label: t('personnel.tabSick') },
-                    ] as const
-                  ).map((item) => {
-                    const ItemIcon = item.icon;
-                    return (
-                      <div key={item.kind} className="flex items-center gap-2 py-1.5">
-                        <ItemIcon className="h-4 w-4 shrink-0 text-navy" aria-hidden />
-                        <span className="font-extrabold text-ink">{item.label}</span>
-                        <span className="rounded-sm border border-desk bg-desk-chrome px-1.5 font-mono font-extrabold text-ink-secondary">
-                          {attendanceCounts[item.kind]}
-                        </span>
-                        <div className="ms-auto flex gap-1">
-                          <Button
-                            icon={Icons.list}
-                            variant="ghost"
-                            title={t('personnel.viewList')}
-                            onClick={() => setAttendancePopup({ kind: item.kind, mode: 'list' })}
-                          >
-                            {t('personnel.viewList')}
-                          </Button>
-                          {canEditAttendance && (
+                </InfoCard>
+                <InfoCard title={`${t('personnel.tabAbsences')} · ${t('personnel.tabLeaves')} · ${t('personnel.tabSick')}`}>
+                  <div className="divide-y divide-desk">
+                    {(
+                      [
+                        { kind: 'absences', icon: Icons.absences, label: t('personnel.tabAbsences') },
+                        { kind: 'leaves', icon: Icons.leaves, label: t('personnel.tabLeaves') },
+                        { kind: 'sick', icon: Icons.sick, label: t('personnel.tabSick') },
+                      ] as const
+                    ).map((item) => {
+                      const ItemIcon = item.icon;
+                      return (
+                        <div key={item.kind} className="flex items-center gap-2 bg-desk-raised px-2 py-1.5">
+                          <ItemIcon className="h-4 w-4 shrink-0 text-navy" aria-hidden />
+                          <span className="font-extrabold text-ink">{item.label}</span>
+                          <span className="rounded-sm border border-strong bg-desk-header px-1.5 font-mono font-extrabold text-ink-secondary">
+                            {attendanceCounts[item.kind]}
+                          </span>
+                          <div className="ms-auto flex gap-1">
                             <Button
-                              icon={Icons.add}
-                              variant="primary"
-                              title={
-                                item.kind === 'absences'
-                                  ? t('personnel.quickAddAbsence')
-                                  : item.kind === 'leaves'
-                                    ? t('personnel.quickAddLeave')
-                                    : t('personnel.quickAddSick')
-                              }
-                              onClick={() => setAttendancePopup({ kind: item.kind, mode: 'add' })}
+                              icon={Icons.list}
+                              variant="ghost"
+                              title={t('personnel.viewList')}
+                              onClick={() => setAttendancePopup({ kind: item.kind, mode: 'list' })}
                             >
-                              {t('common.add')}
+                              {t('personnel.viewList')}
                             </Button>
-                          )}
+                            {canEditAttendance && (
+                              <Button
+                                icon={Icons.add}
+                                variant="primary"
+                                title={
+                                  item.kind === 'absences'
+                                    ? t('personnel.quickAddAbsence')
+                                    : item.kind === 'leaves'
+                                      ? t('personnel.quickAddLeave')
+                                      : t('personnel.quickAddSick')
+                                }
+                                onClick={() => setAttendancePopup({ kind: item.kind, mode: 'add' })}
+                              >
+                                {t('common.add')}
+                              </Button>
+                            )}
+                          </div>
                         </div>
-                      </div>
-                    );
-                  })}
-                </div>
+                      );
+                    })}
+                  </div>
+                </InfoCard>
                 {canPrintPersonnel && (
-                  <div className="mt-2.5 border-t border-desk pt-2.5">
-                    <div className="mb-1.5 text-[11px] font-medium text-admin-500">
-                      {t('personnel.printMenu')}
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
+                  <InfoCard title={t('personnel.printMenu').replace(' ▾', '')}>
+                    <div className="flex flex-wrap gap-1.5 p-2">
                       {personnelReportsForWorkerPage().map((r) => (
                         <Button icon={Icons.print}
                           key={r.kind}
@@ -946,9 +961,9 @@ export function PersonnelListPage() {
                         </Button>
                       ))}
                     </div>
-                  </div>
+                  </InfoCard>
                 )}
-              </>
+              </div>
             )}
           </div>
         }
@@ -989,7 +1004,12 @@ export function PersonnelListPage() {
       <WorkerProfileDialog
         open={profileOpen}
         worker={selected}
+        canEdit={canEdit}
         onClose={() => setProfileOpen(false)}
+        onEdit={() => {
+          setProfileOpen(false);
+          setEditOpen(true);
+        }}
       />
       <ConfirmDialog
         open={!!payApplyDialog}

@@ -42,6 +42,7 @@ import { WorkerCareerHistoryDialog } from './WorkerCareerHistoryDialog';
 import { WorkerProfileDialog } from './WorkerProfileDialog';
 import { CAREER_POSTE_NAME_SQL } from './posteSuperieur';
 import { WorkerCreateStepperDialog } from './WorkerCreateStepperDialog';
+import { InfoCard, InfoRow, InfoRows } from './InfoRows';
 
 interface QuickWorkerRow {
   id: string;
@@ -198,20 +199,27 @@ export function WorkerQuickEditPage() {
   }
 
   return (
-    <div className="personnel-sidebar flex h-full flex-col overflow-auto bg-desk-raised p-3 text-[14px]">
-      <div className="mb-2 flex items-start justify-between gap-2 border-b border-desk pb-2">
+    <div className="personnel-sidebar flex h-full flex-col overflow-auto bg-desk-sunken p-2 text-[14px]">
+      <div className="space-y-2">
+      <div className="rounded-sm border border-strong bg-desk-raised px-2 py-2">
+        <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
           <div className="truncate text-[14px] font-extrabold text-navy">
             {worker.last_name_ar} {worker.first_name_ar}
           </div>
-          <div className="font-mono text-[12px] font-bold text-ink-muted">
+          <div className="font-mono text-[12px] font-bold text-navy">
             {worker.matricule ?? '—'}
           </div>
         </div>
-        <div className="flex shrink-0 gap-1">
+        <div className="flex shrink-0 flex-wrap justify-end gap-1">
           <Button icon={Icons.view} variant="secondary" onClick={() => setProfileOpen(true)}>
             {t('personnel.viewFile')}
           </Button>
+          {canEdit && (
+            <Button icon={Icons.edit} variant="primary" onClick={() => setEditOpen(true)}>
+              {t('personnel.editFile')}
+            </Button>
+          )}
           <Button
             icon={Icons.cancel}
             variant="secondary"
@@ -220,43 +228,45 @@ export function WorkerQuickEditPage() {
             {t('common.closeWindow')}
           </Button>
         </div>
+        </div>
       </div>
 
-      <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
-        <dt className="font-extrabold text-admin-500">{t('personnel.status')}</dt>
-        <dd className="font-extrabold">
-          {isWorkforceActive(worker.status_code) ? t('personnel.active') : t('personnel.archived')}
-        </dd>
-        <dt className="font-extrabold text-admin-500">{t('personnel.employmentType')}</dt>
-        <dd className="font-extrabold">
-          {empTypeLabel(effectiveEmpType(worker.employment_type, worker.filiere_code), lang)}
-        </dd>
-        <dt className="font-extrabold text-admin-500">{t('personnel.filiere')}</dt>
-        <dd className="font-extrabold">{filiereLabel(worker.filiere_code, lang)}</dd>
-        <dt className="font-extrabold text-admin-500">{t('personnel.service')}</dt>
-        <dd className="font-extrabold">
-          {pickArFr(lang, worker.service_name_ar, worker.service_name_fr)}
-        </dd>
-        <dt className="font-extrabold text-admin-500">{t('personnel.hireDate')}</dt>
-        <dd className="font-mono font-extrabold">{(worker.hire_date || '—').slice(0, 10)}</dd>
-        <dt className="font-extrabold text-admin-500">{t('personnel.phone')}</dt>
-        <dd className="font-mono font-extrabold">{worker.phone || '—'}</dd>
-        <dt className="font-extrabold text-admin-500">{t('personnel.paymentChannel')}</dt>
-        <dd className="font-extrabold">
-          {worker.payment_method_code
-            ? `${worker.payment_method_code}${
-                pickArFr(lang, worker.payment_name_ar, worker.payment_name_fr) !== '—'
-                  ? ` — ${pickArFr(lang, worker.payment_name_ar, worker.payment_name_fr)}`
-                  : ''
-              }`
-            : t('personnel.paymentChannelNone')}
-        </dd>
-      </dl>
+      <InfoCard title={t('personnel.status')}>
+        <InfoRows>
+          <InfoRow
+            label={t('personnel.status')}
+            value={isWorkforceActive(worker.status_code) ? t('personnel.active') : t('personnel.archived')}
+          />
+          <InfoRow
+            label={t('personnel.employmentType')}
+            value={empTypeLabel(effectiveEmpType(worker.employment_type, worker.filiere_code), lang)}
+          />
+          <InfoRow label={t('personnel.filiere')} value={filiereLabel(worker.filiere_code, lang)} />
+          <InfoRow
+            label={t('personnel.service')}
+            value={pickArFr(lang, worker.service_name_ar, worker.service_name_fr)}
+          />
+          <InfoRow label={t('personnel.hireDate')} value={(worker.hire_date || '—').slice(0, 10)} mono />
+          <InfoRow label={t('personnel.phone')} value={worker.phone || '—'} mono />
+          <InfoRow
+            label={t('personnel.paymentChannel')}
+            value={
+              worker.payment_method_code
+                ? `${worker.payment_method_code}${
+                    pickArFr(lang, worker.payment_name_ar, worker.payment_name_fr) !== '—'
+                      ? ` — ${pickArFr(lang, worker.payment_name_ar, worker.payment_name_fr)}`
+                      : ''
+                  }`
+                : t('personnel.paymentChannelNone')
+            }
+          />
+        </InfoRows>
+      </InfoCard>
 
-      <div className="mt-3 border-t border-desk pt-2.5">
-        <div className="mb-1.5 flex items-center justify-between gap-2">
-          <span className="text-[13px] font-semibold text-navy">{t('personnel.currentPost')}</span>
-          <div className="flex flex-wrap gap-1">
+      <InfoCard
+        title={t('personnel.currentPost')}
+        actions={
+          <>
             <Button
               icon={Icons.list}
               variant="ghost"
@@ -277,45 +287,40 @@ export function WorkerQuickEditPage() {
                 )}
               </>
             )}
-          </div>
-        </div>
+          </>
+        }
+      >
         {currentCareer ? (
-          <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
-            <dt className="font-extrabold text-admin-500">{t('personnel.careerGrade')}</dt>
-            <dd className="font-extrabold">
-              {pickArFr(lang, currentCareer.grade_name_ar, currentCareer.grade_name_fr)}
-            </dd>
+          <InfoRows>
+            <InfoRow
+              label={t('personnel.careerGrade')}
+              value={pickArFr(lang, currentCareer.grade_name_ar, currentCareer.grade_name_fr)}
+            />
             {currentCareer.poste_superieur_index != null &&
               currentCareer.poste_superieur_index > 0 && (
-                <>
-                  <dt className="font-extrabold text-admin-500">{t('personnel.careerPoste')}</dt>
-                  <dd className="font-extrabold">
-                    {currentCareer.poste_name_ar || `${currentCareer.poste_superieur_index}`}
-                  </dd>
-                </>
+                <InfoRow
+                  label={t('personnel.careerPoste')}
+                  value={currentCareer.poste_name_ar || `${currentCareer.poste_superieur_index}`}
+                />
               )}
-            <dt className="font-extrabold text-admin-500">{t('personnel.careerCategory')}</dt>
-            <dd className="font-mono font-extrabold">{currentCareer.category_no ?? '—'}</dd>
-            <dt className="font-extrabold text-admin-500">{t('personnel.careerEchelon')}</dt>
-            <dd className="font-mono font-extrabold">
-              {isContractEchelon(currentCareer.echelon)
-                ? t('personnel.careerEchelonContract')
-                : (currentCareer.echelon ?? '—')}
-            </dd>
+            <InfoRow label={t('personnel.careerCategory')} value={currentCareer.category_no ?? '—'} mono />
+            <InfoRow
+              label={t('personnel.careerEchelon')}
+              value={
+                isContractEchelon(currentCareer.echelon)
+                  ? t('personnel.careerEchelonContract')
+                  : (currentCareer.echelon ?? '—')
+              }
+              mono
+            />
             {currentCareer.section ? (
-              <>
-                <dt className="font-extrabold text-admin-500">{t('personnel.careerSection')}</dt>
-                <dd className="font-extrabold">{currentCareer.section}</dd>
-              </>
+              <InfoRow label={t('personnel.careerSection')} value={currentCareer.section} />
             ) : null}
-            <dt className="font-extrabold text-admin-500">{t('personnel.careerBaseIndex')}</dt>
-            <dd className="font-mono font-extrabold">{currentCareer.base_index ?? '—'}</dd>
+            <InfoRow label={t('personnel.careerBaseIndex')} value={currentCareer.base_index ?? '—'} mono />
             {isContractEchelon(currentCareer.echelon) ? (
-              <>
-                <dt className="font-extrabold text-admin-500">
-                  {t('personnel.careerContractYears')}
-                </dt>
-                <dd className="font-mono font-extrabold">
+              <InfoRow
+                label={t('personnel.careerContractYears')}
+                value={
                   <span dir="ltr">
                     {contractYearsFromIep(currentCareer.echelon_index)} (
                     {contractPctFromIep(currentCareer.echelon_index).toLocaleString(lang, {
@@ -323,42 +328,49 @@ export function WorkerQuickEditPage() {
                     })}
                     %)
                   </span>
-                </dd>
-              </>
+                }
+                mono
+              />
             ) : (
-              <>
-                <dt className="font-extrabold text-admin-500">{t('personnel.careerEchelonIndex')}</dt>
-                <dd className="font-mono font-extrabold">{currentCareer.echelon_index ?? '—'}</dd>
-              </>
+              <InfoRow
+                label={t('personnel.careerEchelonIndex')}
+                value={currentCareer.echelon_index ?? '—'}
+                mono
+              />
             )}
             {currentCareer.poste_superieur_index != null &&
               currentCareer.poste_superieur_index > 0 && (
-                <>
-                  <dt className="font-extrabold text-admin-500">{t('personnel.careerPsIndex')}</dt>
-                  <dd className="font-mono font-extrabold">{currentCareer.poste_superieur_index}</dd>
-                </>
+                <InfoRow
+                  label={t('personnel.careerPsIndex')}
+                  value={currentCareer.poste_superieur_index}
+                  mono
+                />
               )}
             {!isContractEchelon(currentCareer.echelon) && (
-              <>
-                <dt className="font-extrabold text-navy">{t('personnel.careerTotalIndex')}</dt>
-                <dd className="font-mono font-extrabold text-navy">
-                  {(currentCareer.base_index ?? 0) +
-                    (currentCareer.echelon_index ?? 0) +
-                    (currentCareer.poste_superieur_index ?? 0)}
-                </dd>
-              </>
+              <InfoRow
+                label={t('personnel.careerTotalIndex')}
+                value={
+                  (currentCareer.base_index ?? 0) +
+                  (currentCareer.echelon_index ?? 0) +
+                  (currentCareer.poste_superieur_index ?? 0)
+                }
+                mono
+                emphasize
+              />
             )}
-            <dt className="font-extrabold text-admin-500">{t('personnel.careerFrom')}</dt>
-            <dd className="font-mono font-extrabold">
-              {(currentCareer.effective_from || '').slice(0, 10)}
-            </dd>
-          </dl>
+            <InfoRow
+              label={t('personnel.careerFrom')}
+              value={(currentCareer.effective_from || '').slice(0, 10) || '—'}
+              mono
+            />
+          </InfoRows>
         ) : (
-          <p className="text-admin-400">—</p>
+          <p className="px-2 py-1.5 text-ink-muted">—</p>
         )}
-      </div>
+      </InfoCard>
 
-      <div className="mt-3 divide-y divide-desk border-y border-desk">
+      <InfoCard title={`${t('personnel.tabAbsences')} · ${t('personnel.tabLeaves')} · ${t('personnel.tabSick')}`}>
+        <div className="divide-y divide-desk">
         {(
           [
             { kind: 'absences', icon: Icons.absences, label: t('personnel.tabAbsences') },
@@ -368,10 +380,10 @@ export function WorkerQuickEditPage() {
         ).map((item) => {
           const ItemIcon = item.icon;
           return (
-            <div key={item.kind} className="flex items-center gap-2 py-1.5">
+            <div key={item.kind} className="flex items-center gap-2 bg-desk-raised px-2 py-1.5">
               <ItemIcon className="h-4 w-4 shrink-0 text-navy" aria-hidden />
               <span className="font-extrabold text-ink">{item.label}</span>
-              <span className="rounded-sm border border-desk bg-desk-chrome px-1.5 font-mono font-extrabold text-ink-secondary">
+              <span className="rounded-sm border border-strong bg-desk-header px-1.5 font-mono font-extrabold text-ink-secondary">
                 {attendanceCounts[item.kind]}
               </span>
               <div className="ms-auto flex gap-1">
@@ -395,18 +407,8 @@ export function WorkerQuickEditPage() {
             </div>
           );
         })}
-      </div>
-
-      <div className="mt-2.5">
-        {canEdit && (
-          <Button
-            icon={Icons.edit}
-            variant="primary"
-            onClick={() => setEditOpen(true)}
-          >
-            {t('personnel.editFile')}
-          </Button>
-        )}
+        </div>
+      </InfoCard>
       </div>
 
       <WorkerAttendanceDialog
@@ -459,7 +461,12 @@ export function WorkerQuickEditPage() {
       <WorkerProfileDialog
         open={profileOpen}
         worker={worker}
+        canEdit={canEdit}
         onClose={() => setProfileOpen(false)}
+        onEdit={() => {
+          setProfileOpen(false);
+          setEditOpen(true);
+        }}
       />
       <ConfirmDialog
         open={!!payApplyDialog}

@@ -206,6 +206,8 @@
     "editFile": "Modifier le dossier",
     "editFileCareerLocked": "Le poste est affiché ici en lecture seule. Pour changer le grade, la catégorie, l’échelon ou le poste supérieur, utilisez « Modifier le poste » ou « Promotion / nouvel échelon » dans le panneau latéral.",
     "viewFile": "Voir le dossier",
+    "profileCurrentPost": "Poste actuel",
+    "profileAdminEmpty": "Aucun code administratif",
     "goPayroll": "Paie",
     "printAttestation": "Attestation de travail",
     "printExperience": "Attestation d'expérience",

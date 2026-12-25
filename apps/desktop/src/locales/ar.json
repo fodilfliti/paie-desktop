@@ -206,6 +206,8 @@
     "editFile": "تعديل الملف",
     "editFileCareerLocked": "المنصب يُعرض هنا للقراءة فقط. لتغيير الرتبة أو الصنف أو الدرجة أو المنصب العالي استخدم «تعديل المنصب» أو «ترقية / درجة جديدة» في الشريط الجانبي.",
     "viewFile": "عرض الملف",
+    "profileCurrentPost": "المنصب الحالي",
+    "profileAdminEmpty": "لا رموز إدارية",
     "goPayroll": "الرواتب",
     "printAttestation": "شهادة عمل",
     "printExperience": "شهادة خبرة",
