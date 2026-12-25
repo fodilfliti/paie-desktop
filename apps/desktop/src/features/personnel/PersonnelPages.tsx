@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { useTranslation } from 'react-i18next';
+import { WorkerCreateStepperDialog } from './WorkerCreateStepperDialog';
 import {
   Button,
   Checkbox,
@@ -305,6 +306,8 @@ export function PersonnelListPage() {
   const [archiveCareer, setArchiveCareer] = useState('démissioné');
   const [archiveSepDate, setArchiveSepDate] = useState('');
   const [restoreId, setRestoreId] = useState<string | null>(null);
+  const [deleteTarget, setDeleteTarget] = useState<WorkerRow | null>(null);
+  const [selectedHasPayroll, setSelectedHasPayroll] = useState(true);
   const [createOpen, setCreateOpen] = useState(false);
   const [createMatricule, setCreateMatricule] = useState('');
   const [createLastAr, setCreateLastAr] = useState('');
@@ -316,12 +319,14 @@ export function PersonnelListPage() {
     if (!selectedId || attendancePopup) return;
     let cancelled = false;
     void (async () => {
-      const r = await queryAll<{ a: number; l: number; s: number }>(
+      const r = await queryAll<{ a: number; l: number; s: number; p: number }>(
         `SELECT
            (SELECT COUNT(*) FROM employee_absences WHERE employee_id=? AND is_deleted=0) AS a,
            (SELECT COUNT(*) FROM employee_leaves WHERE employee_id=? AND is_deleted=0) AS l,
-           (SELECT COUNT(*) FROM employee_sick_leaves WHERE employee_id=? AND is_deleted=0) AS s`,
-        [selectedId, selectedId, selectedId],
+           (SELECT COUNT(*) FROM employee_sick_leaves WHERE employee_id=? AND is_deleted=0) AS s,
+           (SELECT COUNT(*) FROM payslips WHERE employee_id=? AND is_deleted=0) +
+           (SELECT COUNT(*) FROM rendement_slips WHERE employee_id=? AND is_deleted=0) AS p`,
+        [selectedId, selectedId, selectedId, selectedId, selectedId],
       );
       if (cancelled) return;
       setAttendanceCounts({
@@ -329,6 +334,7 @@ export function PersonnelListPage() {
         leaves: Number(r[0]?.l ?? 0),
         sick: Number(r[0]?.s ?? 0),
       });
+      setSelectedHasPayroll(Number(r[0]?.p ?? 0) > 0);
     })();
     return () => {
       cancelled = true;
@@ -486,6 +492,39 @@ export function PersonnelListPage() {
     await reload();
     setSelectedId(id);
     void openWorkerWindow(go, id);
+  }
+
+  async function confirmDeleteWorker() {
+    if (!canEdit || !deleteTarget) return;
+    const chk = await queryAll<{ n: number }>(
+      `SELECT
+         (SELECT COUNT(*) FROM payslips WHERE employee_id=? AND is_deleted=0) +
+         (SELECT COUNT(*) FROM rendement_slips WHERE employee_id=? AND is_deleted=0) AS n`,
+      [deleteTarget.id, deleteTarget.id],
+    );
+    if (Number(chk[0]?.n ?? 0) > 0) {
+      setDeleteTarget(null);
+      setSelectedHasPayroll(true);
+      flash(
+        lang === 'fr'
+          ? 'Impossible de supprimer : cet agent figure déjà dans un mois de paie.'
+          : 'لا يمكن الحذف: هذا الموظف مدرج في شهر راتب سابق (استعمل الأرشفة).',
+        'error',
+      );
+      return;
+    }
+    const now = new Date().toISOString();
+    const wid = deleteTarget.id;
+    await runSql(`UPDATE employee_career SET is_deleted=1, updated_at=?, is_synced=0 WHERE employee_id=? AND is_deleted=0`, [now, wid]);
+    await runSql(`UPDATE employee_bank_accounts SET is_deleted=1, updated_at=?, is_synced=0 WHERE employee_id=? AND is_deleted=0`, [now, wid]);
+    await runSql(`UPDATE employee_dependents SET is_deleted=1, updated_at=?, is_synced=0 WHERE employee_id=? AND is_deleted=0`, [now, wid]);
+    await runSql(`UPDATE employee_payroll_snapshot SET is_deleted=1, updated_at=?, is_synced=0 WHERE employee_id=? AND is_deleted=0`, [now, wid]);
+    await runSql(`UPDATE employees SET is_deleted=1, status_code='0', updated_at=?, is_synced=0 WHERE id=?`, [now, wid]);
+    scheduleAfterMutation('employees', wid);
+    setDeleteTarget(null);
+    setSelectedId(null);
+    flash(lang === 'fr' ? 'Agent supprimé.' : 'تم حذف الموظف.');
+    await reload();
   }
 
   function openArchiveDialog(row: WorkerRow) {
@@ -740,6 +779,11 @@ export function PersonnelListPage() {
                     {canEdit && !isWorkforceActive(selected.status_code) && (
                       <Button icon={Icons.restore} variant="successOutline" onClick={() => setRestoreId(selected.id)}>
                         {t('personnel.restore')}
+                      </Button>
+                    )}
+                    {canEdit && !selectedHasPayroll && (
+                      <Button icon={Icons.delete} variant="danger" onClick={() => setDeleteTarget(selected)}>
+                        {lang === 'fr' ? 'Supprimer' : 'حذف'}
                       </Button>
                     )}
                   </div>
@@ -1049,60 +1093,36 @@ export function PersonnelListPage() {
           ) : null
         }
       />
-      <Dialog
+      <WorkerCreateStepperDialog
         open={createOpen}
-        title={t('personnel.newWorker')}
+        existingMatricules={rows.map((r) => r.matricule || '')}
         onClose={() => setCreateOpen(false)}
+        onCreated={(id) => {
+          setCreateOpen(false);
+          flash(t('personnel.workerCreated'));
+          void reload().then(() => setSelectedId(id));
+        }}
+      />
+      <Dialog
+        open={!!deleteTarget}
+        title={lang === 'fr' ? 'Supprimer l’agent' : 'حذف الموظف'}
+        onClose={() => setDeleteTarget(null)}
         footer={
           <>
-            <Button icon={Icons.cancel} variant="secondary" onClick={() => setCreateOpen(false)}>
+            <Button icon={Icons.cancel} variant="secondary" onClick={() => setDeleteTarget(null)}>
               {t('common.cancel')}
             </Button>
-            <Button icon={Icons.addWorker} variant="primary" onClick={() => void createWorker()}>
-              {t('personnel.createWorker')}
+            <Button icon={Icons.delete} variant="danger" onClick={() => void confirmDeleteWorker()}>
+              {lang === 'fr' ? 'Supprimer' : 'حذف'}
             </Button>
           </>
         }
       >
-        <p className="mb-2 text-[13px] text-ink-muted">{t('personnel.createHelp')}</p>
-        <div className="grid gap-2">
-          <TextField
-            label={t('personnel.matricule')}
-            required
-            value={createMatricule}
-            onChange={(e) => {
-              setCreateError(null);
-              setCreateMatricule(e.target.value);
-            }}
-          />
-          <TextField
-            label={t('personnel.lastNameAr')}
-            required
-            value={createLastAr}
-            onChange={(e) => {
-              setCreateError(null);
-              setCreateLastAr(e.target.value);
-            }}
-          />
-          <TextField
-            label={t('personnel.firstNameAr')}
-            required
-            value={createFirstAr}
-            onChange={(e) => {
-              setCreateError(null);
-              setCreateFirstAr(e.target.value);
-            }}
-          />
-          <Select
-            label={t('personnel.employmentType')}
-            value={createEmpType}
-            onChange={(e) => setCreateEmpType(e.target.value)}
-          >
-            <option value="titulaire">{t('personnel.typeTitulaire')}</option>
-            <option value="contractuel">{t('personnel.typeContractuel')}</option>
-          </Select>
-          {createError ? <StatusMsg tone="error">{createError}</StatusMsg> : null}
-        </div>
+        <p className="text-sm text-ink">
+          {lang === 'fr'
+            ? `Supprimer définitivement l’agent « ${deleteTarget?.last_name_ar ?? ''} ${deleteTarget?.first_name_ar ?? ''} » (${deleteTarget?.matricule ?? ''}) ?`
+            : `هل تريد حذف الموظف «${deleteTarget?.last_name_ar ?? ''} ${deleteTarget?.first_name_ar ?? ''}» (${deleteTarget?.matricule ?? ''}) نهائياً؟`}
+        </p>
       </Dialog>
       <Dialog
         open={!!archiveTarget}

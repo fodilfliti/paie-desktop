@@ -82,6 +82,9 @@ import {
 import { openSlipWindow, openWorkerQuickWindow } from '../windows/detailWindows';
 import { useDetailWindowRefresh } from '../windows/useDetailWindowRefresh';
 
+/** Immutable (closed / imported) months never change — cache decoded slips to avoid repeated SQL + decrypt calls. */
+const closedMonthSlipsCache = new Map<string, SlipRow[]>();
+
 interface AddCandidate {
   id: string;
   matricule: string | null;
@@ -190,7 +193,15 @@ export function PayrollPage() {
     return r;
   }
 
-  async function reloadSlips(id: string) {
+  async function reloadSlips(id: string, force = false) {
+    const runMeta = runs.find((r) => r.id === id);
+    const isFrozen = runMeta?.status === 'closed' || runMeta?.status === 'imported';
+    if (!force && isFrozen && closedMonthSlipsCache.has(id)) {
+      setSlips(closedMonthSlipsCache.get(id)!);
+      setAdjDraft({});
+      setAdjDirty(false);
+      return;
+    }
     const rows = await queryAll<SlipRow>(
       `SELECT p.id, p.employee_id, p.net_enc, p.gross_enc, p.absence_days,
               p.oeuvre_social_da, p.other_deduction_da,
@@ -215,6 +226,11 @@ export function PayrollPage() {
         gross_enc: await decodeFieldValue(s.gross_enc),
       })),
     );
+    if (isFrozen) {
+      closedMonthSlipsCache.set(id, revealed);
+    } else {
+      closedMonthSlipsCache.delete(id);
+    }
     setSlips(revealed);
     setAdjDraft({});
     setAdjDirty(false);
@@ -881,6 +897,7 @@ export function PayrollPage() {
       [now, runId],
     );
     scheduleAfterMutation('payroll_runs', runId);
+    closedMonthSlipsCache.delete(runId);
     setConfirmReopen(false);
     await reloadRuns();
     flash(t('payroll.reopenDevDone'));
