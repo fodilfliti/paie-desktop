@@ -271,6 +271,7 @@ export function PersonnelListPage() {
   const { go, hasRole, nav, user } = useAuth();
   const { flash } = useFlash();
   const canEdit = useCanEditPersonnel();
+  const canEditAttendance = canEdit && !hasRole('accountant');
   const canConfirmPay = hasRole('accountant', 'admin');
   const canPrintPersonnel = !hasRole('accountant');
   const { openPersonnelReport } = usePayrollReport();
@@ -898,7 +899,7 @@ export function PersonnelListPage() {
                           >
                             {t('personnel.viewList')}
                           </Button>
-                          {canEdit && (
+                          {canEditAttendance && (
                             <Button
                               icon={Icons.add}
                               variant="primary"
@@ -979,7 +980,7 @@ export function PersonnelListPage() {
         initialKind={attendancePopup?.kind ?? 'absences'}
         initialMode={attendancePopup?.mode ?? 'add'}
         worker={selected}
-        canEdit={canEdit}
+        canEdit={canEditAttendance}
         onClose={() => setAttendancePopup(null)}
       />
       <WorkerCareerDialog
@@ -1164,6 +1165,7 @@ export function PersonnelDetailPage() {
   const { t, i18n } = useTranslation();
   const { user, nav, go, hasRole } = useAuth();
   const canEdit = useCanEditPersonnel();
+  const canEditAttendance = canEdit && !hasRole('accountant');
   const canConfirmPay = hasRole('admin', 'accountant');
   const { openPersonnelReport, setPersonnelPagePrefill, personnelReports } =
     usePayrollReport();
@@ -1948,7 +1950,7 @@ export function PersonnelDetailPage() {
   }
 
   function addAbsence() {
-    if (!canEdit || !id) return;
+    if (!canEditAttendance || !id) return;
     const now = new Date();
     const d = now.toISOString().slice(0, 10);
     const draft: AbsenceRow = {
@@ -1966,7 +1968,7 @@ export function PersonnelDetailPage() {
   }
 
   async function saveAbsence(row: AbsenceRow) {
-    if (!canEdit || !id) return;
+    if (!canEditAttendance || !id) return;
     if (!row.date_from || !row.date_to) {
       flash(t('personnel.absenceNeedDates'), 'error');
       return;
@@ -2010,7 +2012,7 @@ export function PersonnelDetailPage() {
   }
 
   async function softDeleteAbsence(absenceId: string) {
-    if (!canEdit) return;
+    if (!canEditAttendance) return;
     if (absences.find((x) => x.id === absenceId)?._isNew) {
       setAbsences((prev) => prev.filter((x) => x.id !== absenceId));
       return;
@@ -2024,7 +2026,7 @@ export function PersonnelDetailPage() {
   }
 
   function addLeave() {
-    if (!canEdit || !id) return;
+    if (!canEditAttendance || !id) return;
     const now = new Date();
     const d = now.toISOString().slice(0, 10);
     const prev = leaves[0];
@@ -2048,7 +2050,7 @@ export function PersonnelDetailPage() {
   }
 
   async function saveLeave(row: LeaveRow) {
-    if (!canEdit || !id) return;
+    if (!canEditAttendance || !id) return;
     if (!row.date_from || !row.date_to) {
       flash(t('personnel.leaveNeedDates'), 'error');
       return;
@@ -2122,7 +2124,7 @@ export function PersonnelDetailPage() {
   }
 
   async function softDeleteLeave(leaveId: string) {
-    if (!canEdit) return;
+    if (!canEditAttendance) return;
     if (leaves.find((x) => x.id === leaveId)?._isNew) {
       setLeaves((prev) => prev.filter((x) => x.id !== leaveId));
       return;
@@ -2136,7 +2138,7 @@ export function PersonnelDetailPage() {
   }
 
   function addSick() {
-    if (!canEdit || !id) return;
+    if (!canEditAttendance || !id) return;
     const now = new Date();
     const d = now.toISOString().slice(0, 10);
     const draft: SickRow = {
@@ -2155,7 +2157,7 @@ export function PersonnelDetailPage() {
   }
 
   async function saveSick(row: SickRow) {
-    if (!canEdit || !id) return;
+    if (!canEditAttendance || !id) return;
     if (!row.date_from || !row.date_to) {
       flash(t('personnel.sickNeedDates'), 'error');
       return;
@@ -2213,7 +2215,7 @@ export function PersonnelDetailPage() {
   }
 
   async function softDeleteSick(sickId: string) {
-    if (!canEdit) return;
+    if (!canEditAttendance) return;
     if (sickLeaves.find((x) => x.id === sickId)?._isNew) {
       setSickLeaves((prev) => prev.filter((x) => x.id !== sickId));
       return;
@@ -3107,7 +3109,7 @@ export function PersonnelDetailPage() {
         )}
         {tab === 'absences' && (
           <div className="space-y-2">
-            {canEdit && (
+            {canEditAttendance && (
               <Button icon={Icons.add} variant="primary" onClick={() => void addAbsence()}>
                 {t('personnel.addAbsence')}
               </Button>
@@ -3124,7 +3126,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.absenceFrom')}
                   type="date"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={(a.date_from || '').slice(0, 10)}
                   onChange={(e) =>
                     setAbsences((prev) =>
@@ -3137,7 +3139,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.absenceTo')}
                   type="date"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={(a.date_to || '').slice(0, 10)}
                   onChange={(e) =>
                     setAbsences((prev) =>
@@ -3150,7 +3152,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.absenceDays')}
                   type="number"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={String(a.days ?? '')}
                   onChange={(e) =>
                     setAbsences((prev) =>
@@ -3174,7 +3176,7 @@ export function PersonnelDetailPage() {
                 />
                 <TextField
                   label={t('personnel.absenceReason')}
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={a.reason ?? ''}
                   onChange={(e) =>
                     setAbsences((prev) =>
@@ -3182,7 +3184,7 @@ export function PersonnelDetailPage() {
                     )
                   }
                 />
-                {canEdit && (
+                {canEditAttendance && (
                   <div className="flex items-end justify-end gap-1.5 sm:col-span-3">
                     <Button icon={Icons.save} variant={a._isNew ? 'primary' : 'secondary'} onClick={() => void saveAbsence(a)}>
                       {a._isNew ? t('common.save') : t('common.edit')}
@@ -3198,7 +3200,7 @@ export function PersonnelDetailPage() {
         )}
         {tab === 'leaves' && (
           <div className="space-y-2">
-            {canEdit && (
+            {canEditAttendance && (
               <Button icon={Icons.add} variant="primary" onClick={() => void addLeave()}>
                 {t('personnel.addLeave')}
               </Button>
@@ -3214,7 +3216,7 @@ export function PersonnelDetailPage() {
               <div key={lv.id} className="grid gap-1.5 border border-desk bg-desk-raised p-2 sm:grid-cols-3">
                 <TextField
                   label={t('personnel.leaveType')}
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={lv.leave_type ?? ''}
                   onChange={(e) =>
                     setLeaves((prev) =>
@@ -3224,7 +3226,7 @@ export function PersonnelDetailPage() {
                 />
                 <TextField
                   label={t('personnel.leaveNature')}
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={lv.nature ?? ''}
                   onChange={(e) =>
                     setLeaves((prev) =>
@@ -3234,7 +3236,7 @@ export function PersonnelDetailPage() {
                 />
                 <TextField
                   label={t('personnel.leaveInterim')}
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={lv.interim ?? ''}
                   onChange={(e) =>
                     setLeaves((prev) =>
@@ -3245,7 +3247,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.absenceFrom')}
                   type="date"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={(lv.date_from || '').slice(0, 10)}
                   onChange={(e) =>
                     setLeaves((prev) =>
@@ -3258,7 +3260,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.absenceTo')}
                   type="date"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={(lv.date_to || '').slice(0, 10)}
                   onChange={(e) =>
                     setLeaves((prev) =>
@@ -3271,7 +3273,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.leaveYear')}
                   type="number"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={String(lv.leave_year ?? '')}
                   onChange={(e) =>
                     setLeaves((prev) =>
@@ -3286,7 +3288,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.leaveTaken')}
                   type="number"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={String(lv.days_taken ?? '')}
                   onChange={(e) =>
                     setLeaves((prev) =>
@@ -3307,7 +3309,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.leaveTotal')}
                   type="number"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={String(lv.total_days ?? '')}
                   onChange={(e) =>
                     setLeaves((prev) =>
@@ -3322,7 +3324,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.leaveDebt')}
                   type="number"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={String(lv.debt_years ?? '')}
                   onChange={(e) =>
                     setLeaves((prev) =>
@@ -3335,7 +3337,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.leaveAddress')}
                   className="sm:col-span-2"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={lv.address_abroad ?? ''}
                   onChange={(e) =>
                     setLeaves((prev) =>
@@ -3345,7 +3347,7 @@ export function PersonnelDetailPage() {
                     )
                   }
                 />
-                {canEdit && (
+                {canEditAttendance && (
                   <div className="flex items-end justify-end gap-1.5 sm:col-span-3">
                     <Button icon={Icons.save} variant={lv._isNew ? 'primary' : 'secondary'} onClick={() => void saveLeave(lv)}>
                       {lv._isNew ? t('common.save') : t('common.edit')}
@@ -3361,7 +3363,7 @@ export function PersonnelDetailPage() {
         )}
         {tab === 'sick' && (
           <div className="space-y-2">
-            {canEdit && (
+            {canEditAttendance && (
               <Button icon={Icons.add} variant="primary" onClick={() => void addSick()}>
                 {t('personnel.addSick')}
               </Button>
@@ -3378,7 +3380,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.absenceFrom')}
                   type="date"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={(s.date_from || '').slice(0, 10)}
                   onChange={(e) =>
                     setSickLeaves((prev) =>
@@ -3391,7 +3393,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.absenceTo')}
                   type="date"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={(s.date_to || '').slice(0, 10)}
                   onChange={(e) =>
                     setSickLeaves((prev) =>
@@ -3404,7 +3406,7 @@ export function PersonnelDetailPage() {
                 <TextField
                   label={t('personnel.absenceDays')}
                   type="number"
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={String(s.days ?? '')}
                   onChange={(e) =>
                     setSickLeaves((prev) =>
@@ -3428,7 +3430,7 @@ export function PersonnelDetailPage() {
                 />
                 <TextField
                   label={t('personnel.sickNature')}
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={s.nature ?? ''}
                   onChange={(e) =>
                     setSickLeaves((prev) =>
@@ -3438,7 +3440,7 @@ export function PersonnelDetailPage() {
                 />
                 <TextField
                   label={t('personnel.sickCode')}
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={s.code ?? ''}
                   onChange={(e) =>
                     setSickLeaves((prev) =>
@@ -3448,7 +3450,7 @@ export function PersonnelDetailPage() {
                 />
                 <TextField
                   label={t('personnel.sickDetails')}
-                  disabled={!canEdit}
+                  disabled={!canEditAttendance}
                   value={s.details ?? ''}
                   onChange={(e) =>
                     setSickLeaves((prev) =>
@@ -3456,7 +3458,7 @@ export function PersonnelDetailPage() {
                     )
                   }
                 />
-                {canEdit && (
+                {canEditAttendance && (
                   <div className="flex items-end justify-end gap-1.5 sm:col-span-3">
                     <Button icon={Icons.save} variant={s._isNew ? 'primary' : 'secondary'} onClick={() => void saveSick(s)}>
                       {s._isNew ? t('common.save') : t('common.edit')}
