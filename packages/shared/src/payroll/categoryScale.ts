@@ -29,6 +29,12 @@ export function isContractEchelon(echelon: number | null | undefined): boolean {
   return Number(echelon) === CONTRACT_ECHELON;
 }
 
+/** Titulaire 1–12, or contractuel 99. Échelon 0 is not a valid saved post. */
+export function isSavableCareerEchelon(echelon: number | null | undefined): boolean {
+  const n = Number(echelon);
+  return (Number.isFinite(n) && n >= 1 && n <= 12) || n === CONTRACT_ECHELON;
+}
+
 export function contractYearsFromIep(echelonIndex: number | null | undefined): number {
   return Math.round((Number(echelonIndex) || 0) / CONTRACT_IEP_PER_YEAR);
 }

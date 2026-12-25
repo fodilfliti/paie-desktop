@@ -69,6 +69,7 @@ export function WorkerQuickEditPage() {
   const { nav, hasRole, user } = useAuth();
   const { flash } = useFlash();
   const canEdit = useCanEditPersonnel();
+  const canEditAttendance = canEdit && !hasRole('accountant');
   const canConfirmPay = hasRole('accountant', 'admin');
   const workerId = nav.workerId ?? null;
   const runId = nav.runId ?? undefined;
@@ -222,7 +223,7 @@ export function WorkerQuickEditPage() {
       </div>
 
       <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
-        <dt className="font-extrabold text-admin-500">{t('personnel.workforceFilter')}</dt>
+        <dt className="font-extrabold text-admin-500">{t('personnel.status')}</dt>
         <dd className="font-extrabold">
           {isWorkforceActive(worker.status_code) ? t('personnel.active') : t('personnel.archived')}
         </dd>
@@ -381,7 +382,7 @@ export function WorkerQuickEditPage() {
                 >
                   {t('personnel.viewList')}
                 </Button>
-                {canEdit && (
+                {canEditAttendance && (
                   <Button
                     icon={Icons.add}
                     variant="primary"
@@ -413,7 +414,7 @@ export function WorkerQuickEditPage() {
         initialKind={attendancePopup?.kind ?? 'absences'}
         initialMode={attendancePopup?.mode ?? 'add'}
         worker={worker}
-        canEdit={canEdit}
+        canEdit={canEditAttendance}
         onClose={() => {
           setAttendancePopup(null);
           markChanged();

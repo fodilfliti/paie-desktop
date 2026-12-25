@@ -57,6 +57,7 @@ import {
   countChildrenForMajoration,
   echelonPointsFromScale,
   isContractEchelon,
+  isSavableCareerEchelon,
   isMaleDependentGender,
   isMarriedForAllowances,
   isWorkforceActive,
@@ -628,7 +629,8 @@ export function PersonnelListPage() {
             }}
             onOpen={(r) => {
               setSelectedId(r.id);
-              setEditOpen(true);
+              go({ page: 'personnel', workerId: r.id });
+              setProfileOpen(true);
             }}
             empty={t('personnel.empty')}
             columns={[
@@ -675,9 +677,10 @@ export function PersonnelListPage() {
                     onClick={() => {
                       setSelectedId(r.id);
                       go({ page: 'personnel', workerId: r.id });
+                      setProfileOpen(true);
                     }}
                   >
-                    {t('common.open')}
+                    {t('personnel.openFile')}
                   </Button>
                 ),
               },
@@ -743,7 +746,7 @@ export function PersonnelListPage() {
                   </dd>
                   <dt className="font-extrabold text-admin-500">{t('personnel.filiere')}</dt>
                   <dd className="font-extrabold">{filiereLabel(selected.filiere_code, lang)}</dd>
-                  <dt className="font-extrabold text-admin-500">{t('personnel.workforceFilter')}</dt>
+                  <dt className="font-extrabold text-admin-500">{t('personnel.status')}</dt>
                   <dd className="font-extrabold">
                     {isWorkforceActive(selected.status_code)
                       ? t('personnel.active')
@@ -753,7 +756,7 @@ export function PersonnelListPage() {
                   <dd className="font-extrabold">{selected.phone}</dd>
                   <dt className="font-extrabold text-admin-500">{t('personnel.cnas')}</dt>
                   <dd className="font-extrabold">{selected.cnas_number}</dd>
-                  <dt className="font-extrabold text-admin-500">{t('personnel.paymentBank')}</dt>
+                  <dt className="font-extrabold text-admin-500">{t('personnel.paymentChannel')}</dt>
                   <dd className="font-extrabold">
                     {selected.payment_method_code
                       ? `${selected.payment_method_code}${
@@ -1539,7 +1542,7 @@ export function PersonnelDetailPage() {
       flash(t('personnel.validationCareer'), 'error');
       return;
     }
-    if (row.echelon < 1 || row.echelon > 12) {
+    if (!isSavableCareerEchelon(row.echelon)) {
       flash(t('personnel.validationCareer'), 'error');
       return;
     }
@@ -2461,7 +2464,7 @@ export function PersonnelDetailPage() {
                 }
               />
               <div className="sm:col-span-2 rounded-sm border border-desk bg-desk-chrome px-2 py-1.5 text-[13px]">
-                <strong>{t('personnel.workforceFilter')}: </strong>
+                <strong>{t('personnel.status')}: </strong>
                 {isWorkforceActive(worker.status_code)
                   ? t('personnel.active')
                   : t('personnel.archived')}
@@ -2746,7 +2749,7 @@ export function PersonnelDetailPage() {
                   }
                 >
                   <option value="">—</option>
-                  {Array.from({ length: 13 }, (_, i) => i).map((n) => (
+                  {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
                     <option key={n} value={n}>
                       {n}
                     </option>
@@ -2804,32 +2807,37 @@ export function PersonnelDetailPage() {
                     />
                   )}
                 </div>
-                <Select
+                <SearchableSelect
                   label={t('personnel.careerPoste')}
                   disabled={!canEdit}
-                  value={posteVal.startsWith('__pts:') ? posteVal : posteVal}
-                  onChange={(e) => {
-                    const v = e.target.value;
+                  value={posteVal}
+                  placeholder={t('personnel.careerPosteNone')}
+                  searchPlaceholder={lang === 'fr' ? 'Rechercher un poste…' : 'بحث عن المنصب…'}
+                  options={[
+                    { value: '', label: t('personnel.careerPosteNone') },
+                    ...(customPts != null
+                      ? [
+                          {
+                            value: `__pts:${customPts}`,
+                            label: t('personnel.careerPosteCustom', { n: customPts }),
+                          },
+                        ]
+                      : []),
+                    ...postes.map((p) => ({
+                      value: p.id,
+                      label: `${pickArFr(lang, p.name_ar, p.name_fr)} (${p.points}${
+                        p.scale_code === 'ancienne'
+                          ? ` — ${t('personnel.careerPosteScaleAncienne')}`
+                          : ''
+                      })`,
+                      searchText: `${p.name_ar} ${p.name_fr ?? ''} ${p.points}`,
+                    })),
+                  ]}
+                  onChange={(v) => {
                     if (v.startsWith('__pts:')) return;
                     void onPosteChange(c.id, v);
                   }}
-                >
-                  <option value="">{t('personnel.careerPosteNone')}</option>
-                  {customPts != null && (
-                    <option value={`__pts:${customPts}`}>
-                      {t('personnel.careerPosteCustom', { n: customPts })}
-                    </option>
-                  )}
-                  {postes.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {pickArFr(lang, p.name_ar, p.name_fr)} ({p.points}
-                      {p.scale_code === 'ancienne'
-                        ? ` — ${t('personnel.careerPosteScaleAncienne')}`
-                        : ''}
-                      )
-                    </option>
-                  ))}
-                </Select>
+                />
                 {canEdit &&
                   c.poste_superieur_index != null &&
                   c.poste_superieur_index !== 0 && (

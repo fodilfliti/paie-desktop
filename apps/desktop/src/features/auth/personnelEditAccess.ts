@@ -19,17 +19,17 @@ export async function loadAccountantCanEditPersonnel(): Promise<boolean> {
       [APP_SETTING_KEYS.accountantCanEditPersonnel],
     );
     const raw = rows[0]?.value_plain;
-    if (raw == null || raw.trim() === '') return true;
+    if (raw == null || raw.trim() === '') return false;
     return parseAppSettingBool(raw);
   } catch {
-    return true;
+    return false;
   }
 }
 
 /** Live flag for UI (reloads when user changes). */
 export function useCanEditPersonnel(): boolean {
   const { user } = useAuth();
-  const [flag, setFlag] = useState(true);
+  const [flag, setFlag] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,7 +51,7 @@ export function useCanEditPersonnel(): boolean {
 }
 
 export function useAccountantPersonnelEditFlag(): boolean {
-  const [flag, setFlag] = useState(true);
+  const [flag, setFlag] = useState(false);
   useEffect(() => {
     let cancelled = false;
     void loadAccountantCanEditPersonnel().then((v) => {

@@ -298,7 +298,7 @@ export function WorkerProfileDialog({
                   />
                   <Field label={t('personnel.filiere')} value={filiereLabel(row.filiere_code, lang)} />
                   <Field
-                    label={t('personnel.workforceFilter')}
+                    label={t('personnel.status')}
                     value={isWorkforceActive(row.status_code) ? t('personnel.active') : t('personnel.archived')}
                   />
                   <Field label={t('personnel.paymentChannel')} value={channelLabel} />

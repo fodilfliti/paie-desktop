@@ -3,6 +3,7 @@
  */
 import { APP_SETTING_KEYS } from '@paie/shared';
 import { queryAll } from '../../db/client';
+import { pickDefaultPayrollRun } from '../payroll/runPayrollReport';
 import { countPendingOutbox } from '../sync/enqueue';
 import { countUnreviewedConflicts } from '../sync/conflictLog';
 
@@ -114,15 +115,18 @@ export async function loadAccountantHomeStats(
     `SELECT COUNT(*) AS n FROM payroll_runs
      WHERE is_deleted=0 AND status IN ('closed','imported')`,
   );
-  const run = await queryAll<{ id: string }>(
-    `SELECT id FROM payroll_runs WHERE year=? AND month=? AND is_deleted=0 LIMIT 1`,
-    [year, month],
+  const runs = await queryAll<{ id: string; year: number; month: number; status: string | null }>(
+    `SELECT id, year, month, status FROM payroll_runs WHERE is_deleted=0
+     ORDER BY year DESC, month DESC`,
   );
+  const def = pickDefaultPayrollRun(runs);
+  const currentYear = def ? Number(def.year) : year;
+  const currentMonth = def ? Number(def.month) : month;
   let payslipsThisMonth = 0;
-  if (run[0]) {
+  if (def) {
     const slips = await queryAll<{ n: number }>(
       `SELECT COUNT(*) AS n FROM payslips WHERE run_id=? AND is_deleted=0`,
-      [run[0].id],
+      [def.id],
     );
     payslipsThisMonth = Number(slips[0]?.n ?? 0);
   }
@@ -134,8 +138,8 @@ export async function loadAccountantHomeStats(
     activeWorkers,
     runsOpen: Number(open[0]?.n ?? 0),
     runsClosed: Number(closed[0]?.n ?? 0),
-    currentYear: year,
-    currentMonth: month,
+    currentYear,
+    currentMonth,
     payslipsThisMonth,
     missingPayslips: Math.max(0, activeWorkers - payslipsThisMonth),
     rendementOpen: Number(rendementOpen[0]?.n ?? 0),

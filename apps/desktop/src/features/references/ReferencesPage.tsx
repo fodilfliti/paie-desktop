@@ -5,6 +5,8 @@ import {
   ConfirmDialog,
   DataGrid,
   Dialog,
+  FilterSearch,
+  GridFilterBar,
   Icons,
   PageFrame,
   Select,
@@ -139,6 +141,7 @@ export function ReferencesPage() {
   const canEdit = hasRole('admin');
   const [tab, setTab] = useState<RefTab>(nav.refTab ?? 'categories');
   const [psFilter, setPsFilter] = useState<'active' | 'archived'>('active');
+  const [listQuery, setListQuery] = useState('');
   const [rows, setRows] = useState<Record<string, unknown>[]>([]);
   const [latestPoint, setLatestPoint] = useState('45');
 
@@ -229,6 +232,7 @@ export function ReferencesPage() {
   }
 
   useEffect(() => {
+    setListQuery('');
     void reload(tab);
   }, [tab, i18n.language]);
 
@@ -529,9 +533,6 @@ export function ReferencesPage() {
       ? Object.keys(rows[0]).filter((k) => {
           if (k === 'id' || k === 'is_hidden') return false;
           // Keep categories table readable; all 12 echelons are editable in the dialog
-          if (tab === 'categories' && ['e7', 'e8', 'e9', 'e10', 'e11', 'e12'].includes(k)) {
-            return false;
-          }
           return true;
         })
       : [];
@@ -632,7 +633,16 @@ export function ReferencesPage() {
         )
       : rows;
 
-  const gridRows = filteredRows.map((r, i) => ({
+  const q = listQuery.trim().toLowerCase();
+  const searchedRows = q
+    ? filteredRows.filter((r) =>
+        Object.values(r as Record<string, unknown>)
+          .filter((v) => v != null && typeof v !== 'object')
+          .some((v) => String(v).toLowerCase().includes(q)),
+      )
+    : filteredRows;
+
+  const gridRows = searchedRows.map((r, i) => ({
     ...(r as Record<string, unknown>),
     id: String((r as { id?: string }).id ?? i),
   }));
@@ -689,6 +699,15 @@ export function ReferencesPage() {
         columns={cols}
         empty={t('references.empty')}
         onSelect={canEdit ? (r) => openEdit(r) : undefined}
+        toolbar={
+          <GridFilterBar>
+            <FilterSearch
+              placeholder={t('references.search')}
+              value={listQuery}
+              onChange={setListQuery}
+            />
+          </GridFilterBar>
+        }
       />
 
       <Dialog

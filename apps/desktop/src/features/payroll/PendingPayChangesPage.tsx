@@ -102,6 +102,13 @@ export function PendingPayChangesPage() {
               </Button>
               <CommandSep />
             </>
+          ) : canAccess('personnel') ? (
+            <>
+              <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'personnel' })}>
+                {t('payPending.backPersonnel')}
+              </Button>
+              <CommandSep />
+            </>
           ) : null}
           <Button icon={Icons.refresh} variant="secondary" disabled={loading} onClick={() => void reload()}>
             {t('payPending.refresh')}

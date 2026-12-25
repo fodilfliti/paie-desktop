@@ -8,6 +8,7 @@ import {
   echelonPointsFromScale,
   isMaleDependentGender,
   isMarriedForAllowances,
+  isSavableCareerEchelon,
   normalizeMaritalStatus,
   type CategoryScaleRow,
 } from '@paie/shared';
@@ -279,6 +280,15 @@ export function WorkerCreateStepperDialog({
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
   const [editCareerId, setEditCareerId] = useState<string | null>(null);
+  const [origCareer, setOrigCareer] = useState<{
+    gradeId: string;
+    categoryNo: number | null;
+    echelon: number | null;
+    posteId: string;
+    effectiveFrom: string;
+    section: string;
+    contractYears: string;
+  } | null>(null);
   const [origDepIds, setOrigDepIds] = useState<string[]>([]);
   const [origAccountEnc, setOrigAccountEnc] = useState<string | null>(null);
 
@@ -309,6 +319,7 @@ export function WorkerCreateStepperDialog({
     setError(null);
     setBusy(false);
     setEditCareerId(null);
+    setOrigCareer(null);
     setOrigDepIds([]);
     setOrigAccountEnc(null);
     if (!isEdit) {
@@ -476,7 +487,24 @@ export function WorkerCreateStepperDialog({
             catSecOrigine: str(emp?.cat_sec_origine),
             alnOcFln: str(emp?.aln_oc_fln),
           });
+          setOrigCareer(
+            car
+              ? {
+                  gradeId: gradeSelectValue(grds, (car?.grade_id as string | null) ?? null),
+                  categoryNo: car?.category_no != null ? Number(car.category_no) : null,
+                  echelon: carEch,
+                  posteId: resolvedPoste.startsWith('__pts:') ? '' : resolvedPoste,
+                  effectiveFrom: dt(car?.effective_from),
+                  section: str(car?.section),
+                  contractYears:
+                    carEch === CONTRACT_ECHELON
+                      ? String(Math.round(carEchIdx / CONTRACT_IEP_PER_YEAR))
+                      : '0',
+                }
+              : null,
+          );
         } else {
+          setOrigCareer(null);
           setForm((prev) => ({
             ...prev,
             matricule: suggestNextMatricule(dbMats.length > 0 ? dbMats : existingMatricules),
@@ -554,7 +582,9 @@ export function WorkerCreateStepperDialog({
 
     const career: Record<string, string> = {};
     if (form.categoryNo == null) career.categoryNo = required;
-    if (form.echelon == null) career.echelon = required;
+    if (form.echelon == null || !isSavableCareerEchelon(form.echelon)) {
+      career.echelon = required;
+    }
     if (!form.effectiveFrom) career.effectiveFrom = required;
 
     const spouse: Record<string, string> = {};
@@ -710,7 +740,47 @@ export function WorkerCreateStepperDialog({
           ],
         );
 
-        if (savedCareerId) {
+        const postChanged =
+          !!origCareer &&
+          (form.gradeId !== origCareer.gradeId ||
+            form.categoryNo !== origCareer.categoryNo ||
+            form.echelon !== origCareer.echelon ||
+            form.posteId !== origCareer.posteId ||
+            form.effectiveFrom !== origCareer.effectiveFrom);
+        const careerMetaChanged =
+          !!origCareer &&
+          (form.section !== origCareer.section || form.contractYears !== origCareer.contractYears);
+
+        if (savedCareerId && postChanged) {
+          await runSql(
+            `UPDATE employee_career SET effective_to=?, updated_at=?, is_synced=0 WHERE id=?`,
+            [form.effectiveFrom, now, savedCareerId],
+          );
+          scheduleAfterMutation('employee_career', savedCareerId);
+          savedCareerId = crypto.randomUUID();
+          await runSql(
+            `INSERT INTO employee_career (
+              id, employee_id, grade_id, category_no, echelon, section, base_index, echelon_index,
+              poste_superieur_index, poste_superieur_id, effective_from, effective_to, created_at, updated_at,
+              is_deleted, is_synced
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 0, 0)`,
+            [
+              savedCareerId,
+              workerId,
+              orNull(form.gradeId),
+              form.categoryNo,
+              form.echelon,
+              orNull(form.section),
+              baseIndex,
+              echelonIndex,
+              poste?.points ?? null,
+              poste?.id ?? null,
+              form.effectiveFrom || todayIso(),
+              now,
+              now,
+            ],
+          );
+        } else if (savedCareerId && (!origCareer || careerMetaChanged)) {
           await runSql(
             `UPDATE employee_career SET
               grade_id=?, category_no=?, echelon=?, section=?, base_index=?, echelon_index=?,
@@ -730,7 +800,7 @@ export function WorkerCreateStepperDialog({
               savedCareerId,
             ],
           );
-        } else {
+        } else if (!savedCareerId) {
           savedCareerId = crypto.randomUUID();
           await runSql(
             `INSERT INTO employee_career (
@@ -1310,7 +1380,7 @@ export function WorkerCreateStepperDialog({
               }
             >
               <option value="">—</option>
-              {Array.from({ length: 13 }, (_, i) => i).map((n) => (
+              {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
                 <option key={n} value={n}>
                   {n}
                 </option>
@@ -1332,19 +1402,23 @@ export function WorkerCreateStepperDialog({
                 </p>
               </>
             )}
-            <Select
+            <SearchableSelect
               label={t('personnel.careerPoste')}
               value={form.posteId}
-              onChange={(e) => patch({ posteId: e.target.value })}
-            >
-              <option value="">{t('personnel.careerPosteNone')}</option>
-              {postes.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name_ar} ({p.points}
-                  {p.scale_code === 'ancienne' ? ` — ${t('personnel.careerPosteScaleAncienne')}` : ''})
-                </option>
-              ))}
-            </Select>
+              placeholder={t('personnel.careerPosteNone')}
+              searchPlaceholder={lang === 'fr' ? 'Rechercher un poste…' : 'بحث عن المنصب…'}
+              options={[
+                { value: '', label: t('personnel.careerPosteNone') },
+                ...postes.map((p) => ({
+                  value: p.id,
+                  label: `${p.name_ar} (${p.points}${
+                    p.scale_code === 'ancienne' ? ` — ${t('personnel.careerPosteScaleAncienne')}` : ''
+                  })`,
+                  searchText: `${p.name_ar} ${p.points}`,
+                })),
+              ]}
+              onChange={(v) => patch({ posteId: v })}
+            />
             <TextField
               label={t('personnel.careerSection')}
               value={form.section}

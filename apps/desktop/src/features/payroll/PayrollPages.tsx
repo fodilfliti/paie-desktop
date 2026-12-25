@@ -649,10 +649,12 @@ export function PayrollPage() {
            WHERE e.is_deleted=0 AND IFNULL(e.status_code,'1')='1'`,
         )
       ).map(mapWorkerCalcRow);
-      const scoped = filterByPayrollScope(workersRaw.filter(isActiveForPayroll), listScope);
-      // Empty month → first fill from roster/scope. Otherwise only current members.
+      const activeWorkers = workersRaw.filter(isActiveForPayroll);
+      // Empty month → first fill from the full active roster. List filters stay view-only.
       const workers =
-        memberIds.size === 0 ? scoped : scoped.filter((w) => memberIds.has(w.id));
+        memberIds.size === 0
+          ? activeWorkers
+          : activeWorkers.filter((w) => memberIds.has(w.id));
       for (const w of workers) {
         const adj = await loadAdjForEmployee(w.id);
         const rend = await loadRendementMensuel(w.id, current.year, current.month);

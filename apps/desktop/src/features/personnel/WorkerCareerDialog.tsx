@@ -4,6 +4,7 @@ import {
   CONTRACT_ECHELON,
   CONTRACT_IEP_PER_YEAR,
   echelonPointsFromScale,
+  isSavableCareerEchelon,
   type CategoryScaleRow,
 } from '@paie/shared';
 import { Button, Dialog, Icons, SearchableSelect, Select, TextField } from '../../components/ui';
@@ -137,7 +138,7 @@ export function WorkerCareerDialog({
         });
       } else {
         const catNo = current?.category_no ?? 1;
-        const echelon = current?.echelon ?? 0;
+        const echelon = current?.echelon && current.echelon > 0 ? current.echelon : 1;
         const scale = cats.find((c) => c.category_no === catNo) ?? null;
         setDraft({
           grade_id: current?.grade_id ?? null,
@@ -199,7 +200,7 @@ export function WorkerCareerDialog({
       setError(t('personnel.validationCareer'));
       return;
     }
-    if (draft.echelon < 1 || draft.echelon > 12) {
+    if (!isSavableCareerEchelon(draft.echelon)) {
       setError(t('personnel.validationCareer'));
       return;
     }
@@ -293,7 +294,7 @@ export function WorkerCareerDialog({
           </Button>
           {canEdit && (
             <Button icon={Icons.save} variant="primary" disabled={saving} onClick={() => void save()}>
-              {mode === 'edit' ? t('common.edit') : t('common.save')}
+              {t('common.save')}
             </Button>
           )}
         </>
@@ -340,7 +341,7 @@ export function WorkerCareerDialog({
               onEchelonChange(Number.isFinite(v) ? v : 0);
             }}
           >
-            {Array.from({ length: 13 }, (_, i) => i).map((n) => (
+            {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
               <option key={n} value={n}>
                 {n}
               </option>
@@ -392,13 +393,34 @@ export function WorkerCareerDialog({
               />
             )}
           </div>
-          <Select
+          <SearchableSelect
             label={t('personnel.careerPoste')}
             className="sm:col-span-2"
             disabled={!canEdit}
             value={posteSelectValue()}
-            onChange={(e) => {
-              const val = e.target.value;
+            placeholder={t('personnel.careerPosteNone')}
+            searchPlaceholder={lang === 'fr' ? 'Rechercher un poste…' : 'بحث عن المنصب…'}
+            options={[
+              { value: '', label: t('personnel.careerPosteNone') },
+              ...postes.map((p) => ({
+                value: p.id,
+                label: `${pickArFr(lang, p.name_ar, p.name_fr)} (${p.points}${
+                  p.scale_code === 'ancienne' ? ` — ${t('personnel.careerPosteScaleAncienne')}` : ''
+                })`,
+                searchText: `${p.name_ar} ${p.name_fr ?? ''} ${p.points}`,
+              })),
+              ...(draft.poste_superieur_index != null &&
+              draft.poste_superieur_index > 0 &&
+              !postes.some((p) => p.points === draft.poste_superieur_index)
+                ? [
+                    {
+                      value: `__pts:${draft.poste_superieur_index}`,
+                      label: String(draft.poste_superieur_index),
+                    },
+                  ]
+                : []),
+            ]}
+            onChange={(val) => {
               if (val.startsWith('__pts:')) return;
               const poste = val ? postes.find((p) => p.id === val) : undefined;
               setDraft({
@@ -407,21 +429,7 @@ export function WorkerCareerDialog({
                 poste_superieur_id: poste?.id ?? null,
               });
             }}
-          >
-            <option value="">—</option>
-            {postes.map((p) => (
-              <option key={p.id} value={p.id}>
-                {pickArFr(lang, p.name_ar, p.name_fr)} ({p.points})
-              </option>
-            ))}
-            {draft.poste_superieur_index != null &&
-              draft.poste_superieur_index > 0 &&
-              !postes.some((p) => p.points === draft.poste_superieur_index) && (
-                <option value={`__pts:${draft.poste_superieur_index}`}>
-                  {draft.poste_superieur_index}
-                </option>
-              )}
-          </Select>
+          />
           <TextField
             label={t('personnel.careerFrom')}
             type="date"

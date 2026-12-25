@@ -179,7 +179,7 @@ export function HomePage() {
       ? [
           {
             id: 'pending',
-            title: t('menu.openPayPending'),
+            title: canAccess('payroll') ? t('menu.openPayPending') : t('menu.openPayPendingHr'),
             badge: pendingCount,
             icon: Icons.pending,
             page: 'payroll-pending' as AppPage,
@@ -281,7 +281,7 @@ export function HomePage() {
           )}
           <StatCard
             icon={Icons.pending}
-            label={t('menu.openPayPending')}
+            label={canAccess('payroll') ? t('menu.openPayPending') : t('menu.openPayPendingHr')}
             value={pendingCount}
             tone={pendingCount > 0 ? 'warn' : 'default'}
             onClick={() => navTo('payroll-pending')}

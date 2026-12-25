@@ -493,6 +493,10 @@ export function AdminPayrollParamsPage() {
       subtitle={t('admin.payrollParamsSubtitle')}
       command={
         <CommandBar>
+          <Button icon={Icons.back} variant="ghost" onClick={() => go({ page: 'admin' })}>
+            {t('admin.title')}
+          </Button>
+          <CommandSep />
           {!editing ? (
             <Button icon={Icons.edit} variant="primary" disabled={busy} onClick={startEdit}>
               {t('common.edit')}

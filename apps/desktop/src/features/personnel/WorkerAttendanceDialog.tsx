@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { Button, Dialog, TextField, Icons, useFlash } from '../../components/ui';
+import { Button, ConfirmDialog, Dialog, TextField, Icons, useFlash } from '../../components/ui';
 import { queryAll, runSql } from '../../db/client';
+import { scheduleAfterMutation } from '../sync';
 
 export type AttendanceTabKind = 'absences' | 'leaves' | 'sick';
 export type AttendanceDialogMode = 'add' | 'list';
@@ -140,9 +141,15 @@ export function WorkerAttendanceDialog({
   const [view, setView] = useState<AttendanceDialogMode>(initialMode);
   const [rows, setRows] = useState<ListRow[]>([]);
   const [listLoading, setListLoading] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [deleteId, setDeleteId] = useState<string | null>(null);
 
   useEffect(() => {
-    if (open) setView(initialMode);
+    if (open) {
+      setView(initialMode);
+      setEditingId(null);
+      setDeleteId(null);
+    }
   }, [open, initialMode]);
 
   async function loadList() {
@@ -183,6 +190,7 @@ export function WorkerAttendanceDialog({
   useEffect(() => {
     if (!open || !worker?.id || view !== 'add') return;
     setError(null);
+    if (editingId) return;
     setAbsence(newAbsence());
     setSick(newSick());
     setLeave(newLeave(30));
@@ -203,7 +211,7 @@ export function WorkerAttendanceDialog({
     return () => {
       cancelled = true;
     };
-  }, [open, worker?.id, kind, view]);
+  }, [open, worker?.id, kind, view, editingId]);
 
   function validRange(from: string, to: string, emptyKey: string): boolean {
     if (!from || !to) {
@@ -217,33 +225,174 @@ export function WorkerAttendanceDialog({
     return true;
   }
 
+  async function startEdit(id: string) {
+    if (!canEdit || !worker?.id) return;
+    setError(null);
+    if (kind === 'absences') {
+      const found = await queryAll<{
+        date_from: string | null;
+        date_to: string | null;
+        days: number | null;
+        reason: string | null;
+        year: number | null;
+        month: number | null;
+      }>(
+        `SELECT date_from, date_to, days, reason, year, month FROM employee_absences
+         WHERE id=? AND is_deleted=0 LIMIT 1`,
+        [id],
+      );
+      const row = found[0];
+      if (!row) return;
+      const from = (row.date_from ?? '').slice(0, 10);
+      setAbsence({
+        date_from: from,
+        date_to: (row.date_to ?? from).slice(0, 10),
+        days: Number(row.days) || daysBetween(from, (row.date_to ?? from).slice(0, 10)),
+        reason: row.reason ?? '',
+        year: Number(row.year) || yearMonthFromDate(from).year,
+        month: Number(row.month) || yearMonthFromDate(from).month,
+      });
+    } else if (kind === 'sick') {
+      const found = await queryAll<{
+        date_from: string | null;
+        date_to: string | null;
+        days: number | null;
+        nature: string | null;
+        code: string | null;
+        details: string | null;
+        year: number | null;
+        month: number | null;
+      }>(
+        `SELECT date_from, date_to, days, nature, code, details, year, month
+         FROM employee_sick_leaves WHERE id=? AND is_deleted=0 LIMIT 1`,
+        [id],
+      );
+      const row = found[0];
+      if (!row) return;
+      const from = (row.date_from ?? '').slice(0, 10);
+      setSick({
+        date_from: from,
+        date_to: (row.date_to ?? from).slice(0, 10),
+        days: Number(row.days) || daysBetween(from, (row.date_to ?? from).slice(0, 10)),
+        nature: row.nature ?? '',
+        code: row.code ?? '',
+        details: row.details ?? '',
+        year: Number(row.year) || yearMonthFromDate(from).year,
+        month: Number(row.month) || yearMonthFromDate(from).month,
+      });
+    } else {
+      const found = await queryAll<{
+        leave_type: string | null;
+        nature: string | null;
+        interim: string | null;
+        date_from: string | null;
+        date_to: string | null;
+        days_taken: number | null;
+        days_remaining: number | null;
+        total_days: number | null;
+        debt_years: number | null;
+        address_abroad: string | null;
+        leave_year: number | null;
+      }>(
+        `SELECT leave_type, nature, interim, date_from, date_to, days_taken, days_remaining,
+                total_days, debt_years, address_abroad, leave_year
+         FROM employee_leaves WHERE id=? AND is_deleted=0 LIMIT 1`,
+        [id],
+      );
+      const row = found[0];
+      if (!row) return;
+      const from = (row.date_from ?? '').slice(0, 10);
+      setLeave({
+        leave_type: row.leave_type ?? '',
+        nature: row.nature ?? '',
+        interim: row.interim ?? '',
+        date_from: from,
+        date_to: (row.date_to ?? from).slice(0, 10),
+        days_taken: Number(row.days_taken) || 0,
+        days_remaining: Number(row.days_remaining) || 0,
+        total_days: Number(row.total_days) || 0,
+        debt_years: Number(row.debt_years) || 0,
+        address_abroad: row.address_abroad ?? '',
+        leave_year: Number(row.leave_year) || Number(from.slice(0, 4)) || new Date().getFullYear(),
+      });
+    }
+    setEditingId(id);
+    setView('add');
+  }
+
+  async function confirmDelete() {
+    if (!canEdit || !deleteId) return;
+    const iso = new Date().toISOString();
+    const table =
+      kind === 'absences'
+        ? 'employee_absences'
+        : kind === 'leaves'
+          ? 'employee_leaves'
+          : 'employee_sick_leaves';
+    try {
+      await runSql(`UPDATE ${table} SET is_deleted=1, updated_at=?, is_synced=0 WHERE id=?`, [
+        iso,
+        deleteId,
+      ]);
+      scheduleAfterMutation(table, deleteId);
+      flash(t('personnel.attendanceDeleted'));
+      setDeleteId(null);
+      await loadList();
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    }
+  }
+
   async function save() {
     if (!canEdit || !worker?.id || saving) return;
     const iso = new Date().toISOString();
-    const rowId = crypto.randomUUID();
+    const rowId = editingId ?? crypto.randomUUID();
+    const table =
+      kind === 'absences'
+        ? 'employee_absences'
+        : kind === 'leaves'
+          ? 'employee_leaves'
+          : 'employee_sick_leaves';
     if (kind === 'absences') {
       if (!validRange(absence.date_from, absence.date_to, 'personnel.absenceNeedDates')) return;
       setSaving(true);
       try {
-        await runSql(
-          `INSERT INTO employee_absences (
-             id, employee_id, type_code, date_from, date_to, days, reason, year, month,
-             created_at, updated_at, is_deleted, is_synced
-           ) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,0)`,
-          [
-            rowId,
-            worker.id,
-            '',
-            absence.date_from,
-            absence.date_to,
-            absence.days,
-            absence.reason,
-            absence.year,
-            absence.month,
-            iso,
-            iso,
-          ],
-        );
+        if (editingId) {
+          await runSql(
+            `UPDATE employee_absences SET date_from=?, date_to=?, days=?, reason=?, year=?, month=?,
+               updated_at=?, is_synced=0 WHERE id=?`,
+            [
+              absence.date_from,
+              absence.date_to,
+              absence.days,
+              absence.reason,
+              absence.year,
+              absence.month,
+              iso,
+              editingId,
+            ],
+          );
+        } else {
+          await runSql(
+            `INSERT INTO employee_absences (
+               id, employee_id, type_code, date_from, date_to, days, reason, year, month,
+               created_at, updated_at, is_deleted, is_synced
+             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,0,0)`,
+            [
+              rowId,
+              worker.id,
+              '',
+              absence.date_from,
+              absence.date_to,
+              absence.days,
+              absence.reason,
+              absence.year,
+              absence.month,
+              iso,
+              iso,
+            ],
+          );
+        }
       } catch (e) {
         flash(e instanceof Error ? e.message : String(e), 'error');
         return;
@@ -254,26 +403,45 @@ export function WorkerAttendanceDialog({
       if (!validRange(sick.date_from, sick.date_to, 'personnel.sickNeedDates')) return;
       setSaving(true);
       try {
-        await runSql(
-          `INSERT INTO employee_sick_leaves (
-             id, employee_id, date_from, date_to, days, nature, code, details, year, month,
-             is_closed, created_at, updated_at, is_deleted, is_synced
-           ) VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,0,0)`,
-          [
-            rowId,
-            worker.id,
-            sick.date_from,
-            sick.date_to,
-            sick.days,
-            sick.nature,
-            sick.code,
-            sick.details,
-            sick.year,
-            sick.month,
-            iso,
-            iso,
-          ],
-        );
+        if (editingId) {
+          await runSql(
+            `UPDATE employee_sick_leaves SET date_from=?, date_to=?, days=?, nature=?, code=?, details=?,
+               year=?, month=?, updated_at=?, is_synced=0 WHERE id=?`,
+            [
+              sick.date_from,
+              sick.date_to,
+              sick.days,
+              sick.nature,
+              sick.code,
+              sick.details,
+              sick.year,
+              sick.month,
+              iso,
+              editingId,
+            ],
+          );
+        } else {
+          await runSql(
+            `INSERT INTO employee_sick_leaves (
+               id, employee_id, date_from, date_to, days, nature, code, details, year, month,
+               is_closed, created_at, updated_at, is_deleted, is_synced
+             ) VALUES (?,?,?,?,?,?,?,?,?,?,0,?,?,0,0)`,
+            [
+              rowId,
+              worker.id,
+              sick.date_from,
+              sick.date_to,
+              sick.days,
+              sick.nature,
+              sick.code,
+              sick.details,
+              sick.year,
+              sick.month,
+              iso,
+              iso,
+            ],
+          );
+        }
       } catch (e) {
         flash(e instanceof Error ? e.message : String(e), 'error');
         return;
@@ -292,30 +460,53 @@ export function WorkerAttendanceDialog({
       }
       setSaving(true);
       try {
-        await runSql(
-          `INSERT INTO employee_leaves (
-             id, employee_id, leave_type, nature, interim, date_from, date_to,
-             days_taken, days_remaining, total_days, debt_years, address_abroad, leave_year,
-             created_at, updated_at, is_deleted, is_synced
-           ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0)`,
-          [
-            rowId,
-            worker.id,
-            leave.leave_type,
-            leave.nature,
-            leave.interim,
-            leave.date_from,
-            leave.date_to,
-            leave.days_taken,
-            leave.days_remaining,
-            leave.total_days,
-            leave.debt_years,
-            leave.address_abroad,
-            leave.leave_year,
-            iso,
-            iso,
-          ],
-        );
+        if (editingId) {
+          await runSql(
+            `UPDATE employee_leaves SET leave_type=?, nature=?, interim=?, date_from=?, date_to=?,
+               days_taken=?, days_remaining=?, total_days=?, debt_years=?, address_abroad=?, leave_year=?,
+               updated_at=?, is_synced=0 WHERE id=?`,
+            [
+              leave.leave_type,
+              leave.nature,
+              leave.interim,
+              leave.date_from,
+              leave.date_to,
+              leave.days_taken,
+              leave.days_remaining,
+              leave.total_days,
+              leave.debt_years,
+              leave.address_abroad,
+              leave.leave_year,
+              iso,
+              editingId,
+            ],
+          );
+        } else {
+          await runSql(
+            `INSERT INTO employee_leaves (
+               id, employee_id, leave_type, nature, interim, date_from, date_to,
+               days_taken, days_remaining, total_days, debt_years, address_abroad, leave_year,
+               created_at, updated_at, is_deleted, is_synced
+             ) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,0,0)`,
+            [
+              rowId,
+              worker.id,
+              leave.leave_type,
+              leave.nature,
+              leave.interim,
+              leave.date_from,
+              leave.date_to,
+              leave.days_taken,
+              leave.days_remaining,
+              leave.total_days,
+              leave.debt_years,
+              leave.address_abroad,
+              leave.leave_year,
+              iso,
+              iso,
+            ],
+          );
+        }
       } catch (e) {
         flash(e instanceof Error ? e.message : String(e), 'error');
         return;
@@ -323,16 +514,20 @@ export function WorkerAttendanceDialog({
         setSaving(false);
       }
     }
+    scheduleAfterMutation(table, rowId);
     flash(
       t(
-        kind === 'absences'
-          ? 'personnel.absenceAdded'
-          : kind === 'sick'
-            ? 'personnel.sickAdded'
-            : 'personnel.leaveAdded',
+        editingId
+          ? 'personnel.attendanceSaved'
+          : kind === 'absences'
+            ? 'personnel.absenceAdded'
+            : kind === 'sick'
+              ? 'personnel.sickAdded'
+              : 'personnel.leaveAdded',
       ),
     );
-    if (initialMode === 'list') {
+    setEditingId(null);
+    if (initialMode === 'list' || editingId) {
       setView('list');
     } else {
       onClose();
@@ -340,12 +535,15 @@ export function WorkerAttendanceDialog({
   }
 
   function cancelAdd() {
-    if (initialMode === 'list') {
+    setEditingId(null);
+    if (initialMode === 'list' || view === 'add') {
       setError(null);
-      setView('list');
-    } else {
-      onClose();
+      if (initialMode === 'list' || editingId) {
+        setView('list');
+        return;
+      }
     }
+    onClose();
   }
 
   function patchAbsence(patch: Partial<AbsenceDraft>) {
@@ -431,7 +629,14 @@ export function WorkerAttendanceDialog({
               {t('common.close')}
             </Button>
             {canEdit && (
-              <Button icon={Icons.add} variant="primary" onClick={() => setView('add')}>
+              <Button
+                icon={Icons.add}
+                variant="primary"
+                onClick={() => {
+                  setEditingId(null);
+                  setView('add');
+                }}
+              >
                 {addLabel}
               </Button>
             )}
@@ -439,11 +644,11 @@ export function WorkerAttendanceDialog({
         ) : (
           <>
             <Button
-              icon={initialMode === 'list' ? Icons.back : Icons.cancel}
+              icon={initialMode === 'list' || editingId ? Icons.back : Icons.cancel}
               variant="secondary"
               onClick={cancelAdd}
             >
-              {initialMode === 'list' ? t('personnel.viewList') : t('common.cancel')}
+              {initialMode === 'list' || editingId ? t('personnel.viewList') : t('common.cancel')}
             </Button>
             {canEdit && (
               <Button icon={Icons.save} variant="primary" disabled={saving} onClick={() => void save()}>
@@ -475,6 +680,9 @@ export function WorkerAttendanceDialog({
                     {t('personnel.absenceDays')}
                   </th>
                   <th className="border border-desk px-2 py-1 text-start">{noteLabel}</th>
+                  {canEdit ? (
+                    <th className="border border-desk px-2 py-1 text-start">{t('common.actions')}</th>
+                  ) : null}
                 </tr>
               </thead>
               <tbody>
@@ -489,6 +697,26 @@ export function WorkerAttendanceDialog({
                     </td>
                     <td className="border border-desk px-2 py-1 font-mono">{r.days ?? ''}</td>
                     <td className="border border-desk px-2 py-1">{r.note || '—'}</td>
+                    {canEdit ? (
+                      <td className="border border-desk px-2 py-1">
+                        <div className="flex gap-1">
+                          <Button
+                            icon={Icons.edit}
+                            variant="secondary"
+                            onClick={() => void startEdit(r.id)}
+                          >
+                            {t('common.edit')}
+                          </Button>
+                          <Button
+                            icon={Icons.delete}
+                            variant="dangerOutline"
+                            onClick={() => setDeleteId(r.id)}
+                          >
+                            {t('common.delete')}
+                          </Button>
+                        </div>
+                      </td>
+                    ) : null}
                   </tr>
                 ))}
               </tbody>
@@ -683,6 +911,16 @@ export function WorkerAttendanceDialog({
         )}
       </div>
       )}
+      <ConfirmDialog
+        open={!!deleteId}
+        title={t('common.delete')}
+        message={t('personnel.attendanceDeleteConfirm')}
+        confirmLabel={t('common.delete')}
+        cancelLabel={t('common.cancel')}
+        danger
+        onConfirm={() => void confirmDelete()}
+        onCancel={() => setDeleteId(null)}
+      />
     </Dialog>
   );
 }

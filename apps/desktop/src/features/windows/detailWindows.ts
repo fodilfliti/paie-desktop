@@ -135,7 +135,7 @@ export async function openWorkerQuickWindow(
     runId: params.runId ?? undefined,
   };
   if (await openDetailWindow('worker-quick', nav)) return;
-  go(nav);
+  go({ page: 'personnel', workerId: params.workerId });
 }
 
 /** Payslip window (month + worker); falls back to `go()`. */

@@ -146,7 +146,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 ? [
                     {
                       id: 'pay-pending',
-                      label: t('menu.openPayPending'),
+                      label: canAccess('payroll')
+                        ? t('menu.openPayPending')
+                        : t('menu.openPayPendingHr'),
                       icon: Icons.pending,
                       onClick: () => goPage('payroll-pending'),
                     },
