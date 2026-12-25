@@ -38,6 +38,7 @@ import {
   type CareerDialogMode,
   type SidebarCareerSummary,
 } from './WorkerCareerDialog';
+import { WorkerCareerHistoryDialog } from './WorkerCareerHistoryDialog';
 import { WorkerProfileDialog } from './WorkerProfileDialog';
 import { CAREER_POSTE_NAME_SQL } from './posteSuperieur';
 import {
@@ -89,6 +90,7 @@ export function WorkerQuickEditPage() {
     mode: AttendanceDialogMode;
   } | null>(null);
   const [careerPopup, setCareerPopup] = useState<CareerDialogMode | null>(null);
+  const [careerHistoryOpen, setCareerHistoryOpen] = useState(false);
   const [sectionPopup, setSectionPopup] = useState<WorkerSectionKind | null>(null);
   const [profileOpen, setProfileOpen] = useState(false);
   const [payApplyDialog, setPayApplyDialog] = useState<PendingPayChange | null>(null);
@@ -257,18 +259,28 @@ export function WorkerQuickEditPage() {
       <div className="mt-3 border-t border-desk pt-2.5">
         <div className="mb-1.5 flex items-center justify-between gap-2">
           <span className="text-[13px] font-semibold text-navy">{t('personnel.currentPost')}</span>
-          {canEdit && (
-            <div className="flex flex-wrap gap-1">
-              <Button icon={Icons.add} variant="secondary" onClick={() => setCareerPopup('upgrade')}>
-                {t('personnel.upgradePost')}
-              </Button>
-              {currentCareer && (
-                <Button icon={Icons.edit} variant="primary" onClick={() => setCareerPopup('edit')}>
-                  {t('personnel.editCurrentPost')}
+          <div className="flex flex-wrap gap-1">
+            <Button
+              icon={Icons.list}
+              variant="ghost"
+              title={t('personnel.viewList')}
+              onClick={() => setCareerHistoryOpen(true)}
+            >
+              {t('personnel.viewList')}
+            </Button>
+            {canEdit && (
+              <>
+                <Button icon={Icons.add} variant="secondary" onClick={() => setCareerPopup('upgrade')}>
+                  {t('personnel.upgradePost')}
                 </Button>
-              )}
-            </div>
-          )}
+                {currentCareer && (
+                  <Button icon={Icons.edit} variant="primary" onClick={() => setCareerPopup('edit')}>
+                    {t('personnel.editCurrentPost')}
+                  </Button>
+                )}
+              </>
+            )}
+          </div>
         </div>
         {currentCareer ? (
           <dl className="grid grid-cols-2 gap-x-2 gap-y-1">
@@ -426,6 +438,13 @@ export function WorkerQuickEditPage() {
           setAttendancePopup(null);
           markChanged();
         }}
+      />
+      <WorkerCareerHistoryDialog
+        open={careerHistoryOpen}
+        worker={worker}
+        canEdit={canEdit}
+        onClose={() => setCareerHistoryOpen(false)}
+        onUpgrade={() => setCareerPopup('upgrade')}
       />
       <WorkerCareerDialog
         open={careerPopup !== null}
