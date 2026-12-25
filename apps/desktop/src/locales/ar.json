@@ -860,6 +860,7 @@
     "restoreOk": "تمت الاستعادة — أعد تحميل الصفحة إن لزم",
     "restoreAccountsKept": "تم الاحتفاظ بـ {{count}} حساب من هذا الجهاز",
     "restoreAccountsAdded": "تمت إضافة {{count}} حساب",
+    "restoreAccountsSkipped": "{{count}} حساب محذوف لم يُستعد",
     "restoreConfirmTitle": "استعادة قاعدة البيانات؟",
     "restoreConfirmBody": "ستُستبدل القاعدة الحالية. تُحفظ نسخة أمان تلقائياً قبل الاستعادة. على جهاز آخر: تأكد من وجود نفس مفاتيح التشفير في مدير الاعتمادات قبل الاستعادة.",
     "factoryResetTitle": "إعادة قاعدة البيانات",

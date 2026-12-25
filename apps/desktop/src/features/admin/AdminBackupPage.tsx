@@ -175,7 +175,7 @@ export function AdminBackupPage() {
         return;
       }
       setMsg(
-        `${t('admin.restoreOk')} — ${t('admin.restoreAccountsKept', { count: report.keptOwn })} · ${t('admin.restoreAccountsAdded', { count: report.addedOwn })}`,
+        `${t('admin.restoreOk')} — ${t('admin.restoreAccountsKept', { count: report.keptOwn })} · ${t('admin.restoreAccountsAdded', { count: report.addedOwn })} · ${t('admin.restoreAccountsSkipped', { count: report.skippedDeleted })}`,
       );
       setMsgTone('ok');
     } catch (e) {

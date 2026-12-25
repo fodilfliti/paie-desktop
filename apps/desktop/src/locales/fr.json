@@ -860,6 +860,7 @@
     "restoreOk": "Restauration OK — rechargez la page si besoin",
     "restoreAccountsKept": "{{count}} compte(s) de ce PC conservé(s)",
     "restoreAccountsAdded": "{{count}} compte(s) ajouté(s)",
+    "restoreAccountsSkipped": "{{count}} compte(s) supprimé(s) non restauré(s)",
     "restoreConfirmTitle": "Restaurer la base ?",
     "restoreConfirmBody": "La base actuelle sera remplacée. Une copie de sécurité est créée avant restauration. Sur un autre PC : assurez-vous d’avoir les mêmes clés de chiffrement dans le Gestionnaire d’identification Windows avant restauration.",
     "factoryResetTitle": "Réinitialiser la base",

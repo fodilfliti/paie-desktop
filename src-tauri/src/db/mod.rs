@@ -355,6 +355,8 @@ pub struct AccountMergeReport {
     pub kept_own: u32,
     /// Only on this PC: added to the restored DB with this PC's password.
     pub added_own: u32,
+    /// Deleted in the restored DB: left deleted, not re-added.
+    pub skipped_deleted: u32,
 }
 
 /// Merge this PC's accounts (`own` = pre-restore copy) into the restored DB (`restored`).
@@ -408,20 +410,24 @@ fn merge_accounts_keep_own(
             out
         };
 
-        let existing_id: Option<String> = tx
+        let existing: Option<(String, i64)> = tx
             .query_row(
-                "SELECT id FROM users WHERE username = ? LIMIT 1",
+                "SELECT id, is_deleted FROM users WHERE username = ? LIMIT 1",
                 [&username],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?)),
             )
             .optional()
             .map_err(|e| format!("account lookup: {e}"))?;
 
-        match existing_id {
-            Some(id) => {
+        match existing {
+            // Deleted in the restored DB: stays deleted, not re-added.
+            Some((_, 1)) => {
+                report.skipped_deleted += 1;
+            }
+            Some((id, _)) => {
                 // Same account on both PCs: keep this PC's password, name, status and roles.
                 tx.execute(
-                    "UPDATE users SET password_hash = ?, display_name = ?, is_active = ?, is_deleted = 0,
+                    "UPDATE users SET password_hash = ?, display_name = ?, is_active = ?,
                         updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), is_synced = 0
                      WHERE id = ?",
                     params![password_hash, display_name, is_active, id],

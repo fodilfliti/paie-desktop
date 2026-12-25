@@ -268,7 +268,7 @@ export async function installAutoBackupCloseHook(
   });
 }
 
-export type AccountMergeReport = { keptOwn: number; addedOwn: number };
+export type AccountMergeReport = { keptOwn: number; addedOwn: number; skippedDeleted: number };
 
 /**
  * Restore a DB file. The PC's own accounts are kept: same username → this PC's password/roles;
