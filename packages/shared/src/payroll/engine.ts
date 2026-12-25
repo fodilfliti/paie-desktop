@@ -5,6 +5,7 @@
  */
 
 import { POINT_VALUE_DA } from '../types';
+import { getPayrollConfig } from './payrollConfig';
 
 export type IrgCase = 'normal' | 'handicape';
 
@@ -112,7 +113,7 @@ export function canReceiveMajoration(maritalStatus: string | null | undefined): 
 }
 
 export function calculateFamilyAllowance(childrenCount: number): number {
-  return roundToCents(Math.max(0, childrenCount) * AF_PER_CHILD);
+  return roundToCents(Math.max(0, childrenCount) * getPayrollConfig().afPerChild);
 }
 
 export function calculateSalaireUnique(opts: {
@@ -121,7 +122,8 @@ export function calculateSalaireUnique(opts: {
   childrenCount: number;
 }): number {
   if (!opts.spouseUnemployed || !opts.married) return 0;
-  return opts.childrenCount > 0 ? SU_WITH_CHILDREN : SU_NO_CHILDREN;
+  const cfg = getPayrollConfig();
+  return opts.childrenCount > 0 ? cfg.suWithChildren : cfg.suNoChildren;
 }
 
 export function calculateMajoration(opts: {
@@ -133,9 +135,10 @@ export function calculateMajoration(opts: {
 }): number {
   // paie_new: 0 children + unemployed spouse → majoration = 0
   if (opts.childrenCount === 0 && opts.spouseUnemployed) return 0;
+  const cfg = getPayrollConfig();
   const over10 = Math.max(0, Number(opts.childrenOver10 ?? 0) || 0);
-  const n = Math.min(over10, MAJORATION_MAX_CHILDREN);
-  return roundToCents(n * MAJORATION_PER_CHILD_OVER_10);
+  const n = Math.min(over10, cfg.majorationMaxChildren);
+  return roundToCents(n * cfg.majorationPerChildOver10);
 }
 
 /** Paie_old: AF counts children under 22 years. */
@@ -235,7 +238,7 @@ export function floorToTen(n: number): number {
 export function calculateIrg(
   imposableMensuel: number,
   cas: IrgCase = 'normal',
-  bands: IrgBand[] = DEFAULT_IRG_BANDS,
+  bands: IrgBand[] = getPayrollConfig().irgBands,
 ): number {
   const soumisMens = imposableMensuel;
   const soumisAn = soumisMens * 12;
@@ -301,15 +304,15 @@ export function calculateIrg(
   return cas === 'normal' ? roundDa(irgMois) : roundDa(abatCasPart);
 }
 
-export function calculateCnas(baseImposable: number, rate = CNAS_EMPLOYEE_RATE): number {
+export function calculateCnas(baseImposable: number, rate = getPayrollConfig().cnasEmployeeRate): number {
   return roundToCents(baseImposable * rate);
 }
 
-export function calculateSalaireBase(pointCategorie: number, valeurPoint: number = POINT_VALUE_DA): number {
+export function calculateSalaireBase(pointCategorie: number, valeurPoint: number = getPayrollConfig().pointValueDa): number {
   return roundToCents(pointCategorie * valeurPoint);
 }
 
-export function calculateIep(pointEchelon: number, valeurPoint: number = POINT_VALUE_DA): number {
+export function calculateIep(pointEchelon: number, valeurPoint: number = getPayrollConfig().pointValueDa): number {
   return roundToCents(pointEchelon * valeurPoint);
 }
 
@@ -324,15 +327,10 @@ export function calculateContractuelIep(salaireBase: number, nbreIep: number): n
 /** IFC flat amounts by category (u_reference_tit.pas). */
 export function ifcForCategory(categoryNo: number): number {
   if (categoryNo <= 0) return 0;
-  if (categoryNo === 1) return 7700;
-  if (categoryNo === 2) return 7400;
-  if (categoryNo === 3) return 6900;
-  if (categoryNo === 4) return 6400;
-  if (categoryNo === 5) return 5700;
-  if (categoryNo === 6) return 5000;
-  if (categoryNo === 7 || categoryNo === 8) return 3800;
-  if (categoryNo === 9 || categoryNo === 10) return 3100;
-  return 1500; // >= 11
+  const cfg = getPayrollConfig();
+  const hit = cfg.ifcByCategory[categoryNo];
+  if (hit != null && Number.isFinite(hit)) return hit;
+  return cfg.ifcDefaultHighCat;
 }
 
 export type Filiere = 'administratif' | 'technique' | 'contractuel';
@@ -376,23 +374,24 @@ export function calculateIndemnities(input: IndemnityInput): IndemnityResult {
   const sp = input.salairePrincipal;
   const ifc = ifcForCategory(input.categoryNo);
   const empty = { isaa: 0, ira: 0, nuisance: 0, ifs: 0, ifc };
+  const r = getPayrollConfig().indemnityRates;
 
   if (input.filiere === 'administratif') {
-    const ifs = input.categoryNo >= 11 ? sp * 0.4 : sp * 0.25;
+    const ifs = input.categoryNo >= r.adminIfsHighFromCat ? sp * r.adminIfsHigh : sp * r.adminIfsLow;
     return {
       ...empty,
-      isaa: roundToCents(sp * 0.1),
+      isaa: roundToCents(sp * r.adminIsaa),
       ifs: roundToCents(ifs),
       ifc,
     };
   }
 
   if (input.filiere === 'technique') {
-    const ifs = input.categoryNo >= 11 ? sp * 0.4 : sp * 0.3;
+    const ifs = input.categoryNo >= r.techIfsHighFromCat ? sp * r.techIfsHigh : sp * r.techIfsLow;
     return {
       ...empty,
-      ira: roundToCents(sp * 0.2),
-      nuisance: roundToCents(sp * 0.2),
+      ira: roundToCents(sp * r.techIra),
+      nuisance: roundToCents(sp * r.techNuisance),
       ifs: roundToCents(ifs),
       ifc,
     };
@@ -400,12 +399,13 @@ export function calculateIndemnities(input: IndemnityInput): IndemnityResult {
 
   // contractuel — ISAA 10% (Paradox NUISANCE field) + grade-specific + IFC
   const rates = contractuelRatesForGrade(input.gradeLabel);
+  const scale = rates.ira || rates.nuisance || rates.ifs ? r.contractGradeRate / 0.25 : 1;
   return {
     ...empty,
-    isaa: roundToCents(sp * 0.1),
-    ira: roundToCents(sp * rates.ira),
-    nuisance: roundToCents(sp * rates.nuisance),
-    ifs: roundToCents(sp * rates.ifs),
+    isaa: roundToCents(sp * r.contractIsaa),
+    ira: roundToCents(sp * rates.ira * scale),
+    nuisance: roundToCents(sp * rates.nuisance * scale),
+    ifs: roundToCents(sp * rates.ifs * scale),
     ifc,
   };
 }
@@ -490,7 +490,7 @@ export function calculateAbsenceDeduction(
 }
 
 export function calculatePayslipReference(input: PayslipCalcInput): PayslipCalcResult {
-  const valeur = input.valeurPoint ?? POINT_VALUE_DA;
+  const valeur = input.valeurPoint ?? getPayrollConfig().pointValueDa;
   const valeurIep = input.valeurPointIep ?? valeur;
   const absenceDays = input.absenceDays ?? 0;
   // Comptable rule: absence pro-rates الرواتب / العلاوات / الزيادات (11000/12000/13000);

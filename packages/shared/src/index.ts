@@ -3,6 +3,7 @@ export * from './print/pageGeometry';
 export * from './print/fr3Parse';
 export * from './print/fr3OverlayMaps';
 export * from './payroll/engine';
+export * from './payroll/payrollConfig';
 export * from './payroll/payData';
 export * from './payroll/archivePayslipCalc';
 export * from './payroll/categoryScale';

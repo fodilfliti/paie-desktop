@@ -82,6 +82,9 @@ export function AdminHomePage() {
           <Button icon={Icons.org} variant="secondary" onClick={() => go({ page: 'admin-org' })}>
             {t('admin.orgNav')}
           </Button>
+          <Button icon={Icons.payroll} variant="secondary" onClick={() => go({ page: 'admin-payroll-params' })}>
+            {t('admin.payrollParamsNav')}
+          </Button>
         </CommandBar>
       }
     >

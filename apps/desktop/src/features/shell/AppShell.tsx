@@ -630,6 +630,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 icon: Icons.org,
                 onClick: () => goPage('admin-org'),
               },
+              {
+                id: 'payroll-params',
+                label: t('admin.payrollParamsNav'),
+                icon: Icons.payroll,
+                onClick: () => goPage('admin-payroll-params'),
+              },
               ...(showAdvanced
                 ? [
                     {

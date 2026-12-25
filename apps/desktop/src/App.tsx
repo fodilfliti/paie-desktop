@@ -25,11 +25,16 @@ import {
 import { AdminBackupPage } from './features/admin/AdminBackupPage';
 import { AutoBackupHost } from './features/admin/AutoBackupHost';
 import { AdminOrgPage } from './features/admin/AdminOrgPage';
+import { AdminPayrollParamsPage } from './features/admin/AdminPayrollParamsPage';
+import { loadPayrollConfigIntoMemory } from './features/payroll/payrollConfigStore';
 import { AccessGateHost } from './features/access';
 import { useDevOptions } from './config/devOptions';
 
 function Router() {
   useDevOptions();
+  useEffect(() => {
+    void loadPayrollConfigIntoMemory();
+  }, []);
   const { user, locked, nav, go, canAccess } = useAuth();
 
   useEffect(() => {
@@ -95,6 +100,9 @@ function Router() {
       break;
     case 'admin-org':
       page = <AdminOrgPage />;
+      break;
+    case 'admin-payroll-params':
+      page = <AdminPayrollParamsPage />;
       break;
     case 'home':
     default:

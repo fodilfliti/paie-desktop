@@ -77,7 +77,8 @@ function pageAllowed(roles: RoleCode[], page: AppPage): boolean {
     page === 'admin' ||
     page === 'admin-users' ||
     page === 'admin-settings' ||
-    page === 'admin-org'
+    page === 'admin-org' ||
+    page === 'admin-payroll-params'
   ) {
     return roles.includes('admin');
   }

@@ -21,7 +21,8 @@ export type AppPage =
   | 'admin-users'
   | 'admin-settings'
   | 'admin-backup'
-  | 'admin-org';
+  | 'admin-org'
+  | 'admin-payroll-params';
 
 export interface AuthUser {
   id: string;
