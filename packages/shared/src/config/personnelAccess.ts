@@ -7,7 +7,7 @@ export function parseAppSettingBool(raw: string | null | undefined): boolean {
   return ['1', 'true', 'yes', 'on'].includes(raw.trim().toLowerCase());
 }
 
-/** admin|personnel always; accountant only when flag is on (default off). */
+/** admin|personnel always; accountant only when flag is on (default on). */
 export function canEditPersonnel(
   roles: readonly string[],
   accountantCanEdit: boolean,

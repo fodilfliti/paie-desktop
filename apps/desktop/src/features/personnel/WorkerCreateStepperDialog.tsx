@@ -279,16 +279,6 @@ export function WorkerCreateStepperDialog({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [form, setForm] = useState<FormState>(EMPTY_FORM);
-  const [editCareerId, setEditCareerId] = useState<string | null>(null);
-  const [origCareer, setOrigCareer] = useState<{
-    gradeId: string;
-    categoryNo: number | null;
-    echelon: number | null;
-    posteId: string;
-    effectiveFrom: string;
-    section: string;
-    contractYears: string;
-  } | null>(null);
   const [origDepIds, setOrigDepIds] = useState<string[]>([]);
   const [origAccountEnc, setOrigAccountEnc] = useState<string | null>(null);
 
@@ -318,8 +308,6 @@ export function WorkerCreateStepperDialog({
     setTouched(new Set());
     setError(null);
     setBusy(false);
-    setEditCareerId(null);
-    setOrigCareer(null);
     setOrigDepIds([]);
     setOrigAccountEnc(null);
     if (!isEdit) {
@@ -403,7 +391,6 @@ export function WorkerCreateStepperDialog({
           const plainAcc = accEnc ? (await toPlainFieldValue(accEnc)) ?? '' : '';
           if (cancelled) return;
 
-          setEditCareerId(car ? String(car.id) : null);
           setOrigDepIds(depRows.map((d) => String(d.id)));
 
           const spouseRow = depRows.find((d) => d.relation_type === 'spouse');
@@ -487,24 +474,7 @@ export function WorkerCreateStepperDialog({
             catSecOrigine: str(emp?.cat_sec_origine),
             alnOcFln: str(emp?.aln_oc_fln),
           });
-          setOrigCareer(
-            car
-              ? {
-                  gradeId: gradeSelectValue(grds, (car?.grade_id as string | null) ?? null),
-                  categoryNo: car?.category_no != null ? Number(car.category_no) : null,
-                  echelon: carEch,
-                  posteId: resolvedPoste.startsWith('__pts:') ? '' : resolvedPoste,
-                  effectiveFrom: dt(car?.effective_from),
-                  section: str(car?.section),
-                  contractYears:
-                    carEch === CONTRACT_ECHELON
-                      ? String(Math.round(carEchIdx / CONTRACT_IEP_PER_YEAR))
-                      : '0',
-                }
-              : null,
-          );
         } else {
-          setOrigCareer(null);
           setForm((prev) => ({
             ...prev,
             matricule: suggestNextMatricule(dbMats.length > 0 ? dbMats : existingMatricules),
@@ -661,6 +631,7 @@ export function WorkerCreateStepperDialog({
   async function handleSubmit() {
     if (readOnly) return;
     for (let i = 0; i < STEP_KEYS.length; i += 1) {
+      if (isEdit && STEP_KEYS[i] === 'career') continue;
       const msg = firstError(i);
       if (msg) {
         touch(i);
@@ -675,11 +646,8 @@ export function WorkerCreateStepperDialog({
     const bank = banks.find((b) => b.id === form.bankId) ?? null;
     const accTrim = form.account.trim();
     const spouseUnemployed = married && form.spouseUnemployed ? 1 : 0;
-    const poste = postes.find((p) => p.id === form.posteId) ?? null;
-
     if (isEdit && workerId) {
       const touchedDepIds: string[] = [];
-      let savedCareerId = editCareerId;
       try {
         const accountEnc = accTrim
           ? await encodeFieldValueIfChanged(accTrim, origAccountEnc)
@@ -739,92 +707,6 @@ export function WorkerCreateStepperDialog({
             workerId,
           ],
         );
-
-        const postChanged =
-          !!origCareer &&
-          (form.gradeId !== origCareer.gradeId ||
-            form.categoryNo !== origCareer.categoryNo ||
-            form.echelon !== origCareer.echelon ||
-            form.posteId !== origCareer.posteId ||
-            form.effectiveFrom !== origCareer.effectiveFrom);
-        const careerMetaChanged =
-          !!origCareer &&
-          (form.section !== origCareer.section || form.contractYears !== origCareer.contractYears);
-
-        if (savedCareerId && postChanged) {
-          await runSql(
-            `UPDATE employee_career SET effective_to=?, updated_at=?, is_synced=0 WHERE id=?`,
-            [form.effectiveFrom, now, savedCareerId],
-          );
-          scheduleAfterMutation('employee_career', savedCareerId);
-          savedCareerId = crypto.randomUUID();
-          await runSql(
-            `INSERT INTO employee_career (
-              id, employee_id, grade_id, category_no, echelon, section, base_index, echelon_index,
-              poste_superieur_index, poste_superieur_id, effective_from, effective_to, created_at, updated_at,
-              is_deleted, is_synced
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 0, 0)`,
-            [
-              savedCareerId,
-              workerId,
-              orNull(form.gradeId),
-              form.categoryNo,
-              form.echelon,
-              orNull(form.section),
-              baseIndex,
-              echelonIndex,
-              poste?.points ?? null,
-              poste?.id ?? null,
-              form.effectiveFrom || todayIso(),
-              now,
-              now,
-            ],
-          );
-        } else if (savedCareerId && (!origCareer || careerMetaChanged)) {
-          await runSql(
-            `UPDATE employee_career SET
-              grade_id=?, category_no=?, echelon=?, section=?, base_index=?, echelon_index=?,
-              poste_superieur_index=?, poste_superieur_id=?, effective_from=?, updated_at=?, is_synced=0
-             WHERE id=?`,
-            [
-              orNull(form.gradeId),
-              form.categoryNo,
-              form.echelon,
-              orNull(form.section),
-              baseIndex,
-              echelonIndex,
-              poste?.points ?? null,
-              poste?.id ?? null,
-              form.effectiveFrom,
-              now,
-              savedCareerId,
-            ],
-          );
-        } else if (!savedCareerId) {
-          savedCareerId = crypto.randomUUID();
-          await runSql(
-            `INSERT INTO employee_career (
-              id, employee_id, grade_id, category_no, echelon, section, base_index, echelon_index,
-              poste_superieur_index, poste_superieur_id, effective_from, effective_to, created_at, updated_at,
-              is_deleted, is_synced
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, 0, 0)`,
-            [
-              savedCareerId,
-              workerId,
-              orNull(form.gradeId),
-              form.categoryNo,
-              form.echelon,
-              orNull(form.section),
-              baseIndex,
-              echelonIndex,
-              poste?.points ?? null,
-              poste?.id ?? null,
-              form.effectiveFrom || todayIso(),
-              now,
-              now,
-            ],
-          );
-        }
 
         const deps: { row: DepDraft; relation: 'spouse' | 'child' }[] = [];
         if (married && form.spouse) deps.push({ row: form.spouse, relation: 'spouse' });
@@ -892,7 +774,6 @@ export function WorkerCreateStepperDialog({
         return;
       }
       scheduleAfterMutation('employees', workerId);
-      if (savedCareerId) scheduleAfterMutation('employee_career', savedCareerId);
       for (const depId of touchedDepIds) scheduleAfterMutation('employee_dependents', depId);
       setBusy(false);
       onSaved?.(workerId);
@@ -903,6 +784,7 @@ export function WorkerCreateStepperDialog({
     const id = crypto.randomUUID();
     const careerId = crypto.randomUUID();
     const depIds: string[] = [];
+    const poste = postes.find((p) => p.id === form.posteId) ?? null;
     try {
       const accountEnc = accTrim ? await encodeFieldValueIfChanged(accTrim, null) : null;
       await runSql(
@@ -1341,6 +1223,12 @@ export function WorkerCreateStepperDialog({
 
       {stepKey === 'career' && (
         <div className="flex flex-col gap-2">
+          {isEdit ? (
+            <p className="rounded-sm border border-desk bg-desk-chrome px-2 py-1.5 text-[12px] text-ink-secondary">
+              {t('personnel.editFileCareerLocked')}
+            </p>
+          ) : null}
+          <fieldset disabled={isEdit} className="min-w-0">
           <StepSection>
             <SearchableSelect
               label={t('personnel.careerGrade')}
@@ -1447,6 +1335,7 @@ export function WorkerCreateStepperDialog({
               />
             </div>
           </StepSection>
+          </fieldset>
         </div>
       )}
 

@@ -693,7 +693,7 @@ export function AdminSettingsPage() {
   const [lastSyncInfo, setLastSyncInfo] = useState('');
   const [pendingOutbox, setPendingOutbox] = useState(0);
   const [syncAuto, setSyncAuto] = useState(false);
-  const [acctEditPersonnel, setAcctEditPersonnel] = useState(false);
+  const [acctEditPersonnel, setAcctEditPersonnel] = useState(true);
   const [syncProgress, setSyncProgress] = useState<SyncProgress>(() => getSyncProgress());
   const [serverProbe, setServerProbe] = useState('');
   const [serverProbeTone, setServerProbeTone] = useState<'ok' | 'error' | 'info'>('info');
@@ -786,9 +786,12 @@ export function AdminSettingsPage() {
         if (r.key === APP_SETTING_KEYS.syncAuto && r.value_plain != null) {
           setSyncAuto(['1', 'true', 'yes', 'on'].includes(r.value_plain.trim().toLowerCase()));
         }
-        if (r.key === APP_SETTING_KEYS.accountantCanEditPersonnel && r.value_plain != null) {
+        if (r.key === APP_SETTING_KEYS.accountantCanEditPersonnel) {
+          const raw = r.value_plain;
           setAcctEditPersonnel(
-            ['1', 'true', 'yes', 'on'].includes(r.value_plain.trim().toLowerCase()),
+            raw == null || raw.trim() === ''
+              ? true
+              : ['1', 'true', 'yes', 'on'].includes(raw.trim().toLowerCase()),
           );
         }
       }

@@ -5,7 +5,7 @@ import { useAuth } from './features/auth/types';
 import { AppShell } from './features/shell/AppShell';
 import { FlashProvider, PageErrorBoundary } from './components/ui';
 import { HomePage } from './features/home/HomePage';
-import { PersonnelDetailPage, PersonnelListPage } from './features/personnel/PersonnelPages';
+import { PersonnelListPage } from './features/personnel/PersonnelPages';
 import { PayrollPage, PayslipDetailPage } from './features/payroll/PayrollPages';
 import { PayrollReportProvider } from './features/payroll/PayrollReportProvider';
 import { DecomptesPage } from './features/payroll/DecomptesPage';
@@ -44,6 +44,12 @@ function Router() {
     }
   }, [user, nav.page, canAccess, go]);
 
+  useEffect(() => {
+    if (user && nav.page === 'personnel-detail') {
+      go({ page: 'personnel', workerId: nav.workerId });
+    }
+  }, [user, nav.page, nav.workerId, go]);
+
   if (!user) return <LoginPage />;
 
   let page: ReactNode;
@@ -52,7 +58,7 @@ function Router() {
       page = <PersonnelListPage />;
       break;
     case 'personnel-detail':
-      page = <PersonnelDetailPage />;
+      page = <PersonnelListPage />;
       break;
     case 'payroll':
       page = <PayrollPage />;
