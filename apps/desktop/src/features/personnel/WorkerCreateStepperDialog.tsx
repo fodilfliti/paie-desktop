@@ -131,6 +131,7 @@ export function WorkerCreateStepperDialog({
   const [postes, setPostes] = useState<PosteOption[]>([]);
   const [banks, setBanks] = useState<BankOption[]>([]);
   const [scales, setScales] = useState<ScaleOption[]>([]);
+  const [allMatricules, setAllMatricules] = useState<string[]>([]);
 
   useEffect(() => {
     if (!open) return;
@@ -159,7 +160,7 @@ export function WorkerCreateStepperDialog({
 
     void (async () => {
       try {
-        const [svcs, grds, psts, bnks, scls] = await Promise.all([
+        const [svcs, grds, psts, bnks, scls, mats] = await Promise.all([
           queryAll<RefOption>(
             `SELECT id, name_ar, name_fr FROM ref_service WHERE is_deleted=0 ORDER BY name_ar, name_fr`,
           ),
@@ -183,7 +184,13 @@ export function WorkerCreateStepperDialog({
             `SELECT category_no, base_index, e1, e2, e3, e4, e5, e6, e7, e8, e9, e10, e11, e12
                FROM ref_category_scale WHERE is_deleted=0 ORDER BY category_no`,
           ),
+          queryAll<{ matricule: string | null }>(
+            `SELECT matricule FROM employees WHERE is_deleted=0 AND matricule IS NOT NULL`,
+          ),
         ]);
+        const dbMats = mats.map((m) => (m.matricule ?? '').trim()).filter(Boolean);
+        setAllMatricules(dbMats);
+        setMatricule(suggestNextMatricule(dbMats.length > 0 ? dbMats : existingMatricules));
         setServices(svcs);
         setGrades(grds);
         setPostes(psts);
@@ -195,6 +202,13 @@ export function WorkerCreateStepperDialog({
     })();
   }, [open]);
 
+  const effectiveMatricules = allMatricules.length > 0 ? allMatricules : existingMatricules;
+  const isMatriculeTaken =
+    matricule.trim().length > 0 &&
+    effectiveMatricules.some(
+      (m) => m.trim().toLowerCase() === matricule.trim().toLowerCase(),
+    );
+
   function validateStep1(): boolean {
     const mat = matricule.trim();
     const last = lastAr.trim();
@@ -203,10 +217,7 @@ export function WorkerCreateStepperDialog({
       setError(t('personnel.createValidation'));
       return false;
     }
-    const dup = existingMatricules.some(
-      (m) => m.trim().toLowerCase() === mat.toLowerCase(),
-    );
-    if (dup) {
+    if (isMatriculeTaken) {
       setError(t('personnel.createMatriculeExists'));
       return false;
     }
@@ -350,14 +361,14 @@ export function WorkerCreateStepperDialog({
             </Button>
           )}
           {step < 3 ? (
-            <Button variant="primary" disabled={busy} onClick={handleNext}>
+            <Button variant="primary" disabled={busy || (step === 1 && isMatriculeTaken)} onClick={handleNext}>
               {fr ? 'Suivant' : 'التالي'}
             </Button>
           ) : (
             <Button
               icon={Icons.addWorker}
               variant="primary"
-              disabled={busy}
+              disabled={busy || isMatriculeTaken}
               onClick={() => void handleSubmit()}
             >
               {t('personnel.createWorker')}
@@ -397,8 +408,10 @@ export function WorkerCreateStepperDialog({
           <TextField
             label={t('personnel.matricule')}
             value={matricule}
+            inputMode="numeric"
+            error={isMatriculeTaken ? t('personnel.createMatriculeExists') : null}
             onChange={(e) => {
-              setMatricule(e.target.value);
+              setMatricule(e.target.value.replace(/\D/g, ''));
               setError(null);
             }}
             dir="ltr"
