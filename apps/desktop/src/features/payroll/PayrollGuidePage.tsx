@@ -253,36 +253,14 @@ export function PayrollGuidePage() {
         </div>
       }
     >
-      <div className="flex flex-col gap-4 pb-6">
+      <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto pe-1 pb-6">
         {tab === 'flow' && (
           <div className="flex max-w-5xl flex-col gap-4">
-            {/* Visual pipeline summary */}
-            <div className="rounded-sm border border-strong bg-desk-raised p-3.5">
-              <div className="mb-2 text-[12.5px] font-bold text-navy">المعادلة العامة للراتب في 5 خطوات</div>
-              <div className="flex flex-wrap items-center gap-2 text-[12px]">
-                <span className="rounded-sm border border-navy/30 bg-navy/5 px-2.5 py-1 font-semibold text-navy">
-                  1. <Abbr code="SB" /> + <Abbr code="IEP" /> = <Abbr code="SP" />
-                </span>
-                <span className="text-ink-muted">←</span>
-                <span className="rounded-sm border border-emerald-500/40 bg-emerald-500/10 px-2.5 py-1 font-semibold text-emerald-900">
-                  2. + العلاوات (<Abbr code="ISAA" /> / <Abbr code="IFS" /> / <Abbr code="IFC" />…)
-                </span>
-                <span className="text-ink-muted">←</span>
-                <span className="rounded-sm border border-danger/40 bg-danger/10 px-2.5 py-1 font-semibold text-danger">
-                  3. − <Abbr code="CNAS" /> − <Abbr code="IRG" />
-                </span>
-                <span className="text-ink-muted">←</span>
-                <span className="rounded-sm border border-amber-500/40 bg-amber-500/10 px-2.5 py-1 font-semibold text-amber-900">
-                  4. + المنح العائلية (<Abbr code="AF" /> / <Abbr code="SU" />)
-                </span>
-                <span className="text-ink-muted">=</span>
-                <span className="rounded-sm bg-navy px-3 py-1 font-bold text-white">الصافي للدفع (Net)</span>
-              </div>
-            </div>
-
-            {/* Interactive preset picker */}
+            {/* Interactive preset picker first so the user picks who they want to understand */}
             <div>
-              <div className="mb-2 text-[12.5px] font-bold text-navy">اختر مثالاً حياً لمشاهدة الأرقام خطوة بخطوة:</div>
+              <div className="mb-2 text-[13px] font-bold text-navy">
+                1. اختر نوع العامل لتشاهد كيف يُحسب راتبه خطوة بخطوة:
+              </div>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
                 {presets.map((p) => {
                   const active = p.id === preset.id;
@@ -291,47 +269,106 @@ export function PayrollGuidePage() {
                       key={p.id}
                       type="button"
                       onClick={() => setPresetId(p.id)}
-                      className={`rounded-sm border px-3 py-2 text-start transition-colors ${
+                      className={`rounded-sm border px-3 py-2.5 text-start transition-colors ${
                         active
-                          ? 'border-navy bg-navy/10 text-navy'
+                          ? 'border-2 border-navy bg-navy/10 text-navy'
                           : 'border-strong bg-desk-raised text-ink hover:bg-[var(--control-hover)]'
                       }`}
                     >
                       <div className="text-[12.5px] font-bold">{p.title}</div>
                       <div className="mt-0.5 text-[11px] font-semibold text-ink-secondary">{p.badge}</div>
-                      <div className="mt-1 text-[11px] text-ink-muted">{p.summary}</div>
+                      <div className="mt-1 text-[11px] leading-snug text-ink-muted">{p.summary}</div>
                     </button>
                   );
                 })}
               </div>
             </div>
 
+            {/* Visual 5-step RTL pipeline with live numbers */}
+            <div className="rounded-sm border border-strong bg-desk-raised p-3.5">
+              <div className="mb-2.5 text-[13px] font-bold text-navy">
+                2. ملخص الحساب بنظرة واحدة (من اليمين إلى اليسار):
+              </div>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-5">
+                <div className="rounded-sm border border-navy/30 bg-navy/5 p-2.5 text-center">
+                  <div className="text-[11px] font-bold text-navy">① الراتب الرئيسي</div>
+                  <div className="mt-0.5 text-[10.5px] text-ink-muted">القاعدي + الخبرة</div>
+                  <div className="mt-1.5 font-mono text-[13px] font-bold tabular-nums text-navy" dir="ltr">
+                    {fmtDa(res.salairePrincipal)}
+                  </div>
+                </div>
+                <div className="rounded-sm border border-emerald-500/40 bg-emerald-500/10 p-2.5 text-center">
+                  <div className="text-[11px] font-bold text-emerald-900">② + العلاوات</div>
+                  <div className="mt-0.5 text-[10.5px] text-ink-muted">التعويضات والمنصب</div>
+                  <div className="mt-1.5 font-mono text-[13px] font-bold tabular-nums text-emerald-900" dir="ltr">
+                    + {fmtDa(res.totalPrimes)}
+                  </div>
+                </div>
+                <div className="rounded-sm border border-danger/40 bg-danger/10 p-2.5 text-center">
+                  <div className="text-[11px] font-bold text-danger">③ − الاقتطاعات</div>
+                  <div className="mt-0.5 text-[10.5px] text-ink-muted">الضمان + الضريبة</div>
+                  <div className="mt-1.5 font-mono text-[13px] font-bold tabular-nums text-danger" dir="ltr">
+                    − {fmtDa(res.ss + res.irg)}
+                  </div>
+                </div>
+                <div className="rounded-sm border border-amber-500/40 bg-amber-500/10 p-2.5 text-center">
+                  <div className="text-[11px] font-bold text-amber-900">④ + المنح العائلية</div>
+                  <div className="mt-0.5 text-[10.5px] text-ink-muted">الأطفال والأجر الوحيد</div>
+                  <div className="mt-1.5 font-mono text-[13px] font-bold tabular-nums text-amber-900" dir="ltr">
+                    + {fmtDa(res.totalAllocations)}
+                  </div>
+                </div>
+                <div className="col-span-2 rounded-sm bg-navy p-2.5 text-center text-white sm:col-span-1">
+                  <div className="text-[11px] font-bold text-white/90">⑤ = الصافي للدفع</div>
+                  <div className="mt-0.5 text-[10.5px] text-white/75">ما يستلمه العامل</div>
+                  <div className="mt-1.5 font-mono text-[14px] font-bold tabular-nums" dir="ltr">
+                    {fmtDa(res.net)} دج
+                  </div>
+                </div>
+              </div>
+            </div>
+
             {/* Step-by-step worked example */}
+            <div className="text-[13px] font-bold text-navy">3. تفصيل كل خطوة بالأرقام:</div>
             <div className="grid grid-cols-1 gap-3 lg:grid-cols-2">
               <StepCard
                 step={1}
-                title={<>الراتب الرئيسي (<Abbr code="SP" />)</>}
+                title={<>الراتب الرئيسي <Abbr code="SP" /></>}
                 formula={
-                  preset.input.filiere === 'contractuel' ? (
-                    <>
-                      <Abbr code="SB" /> = {preset.input.pointCategorie} × {cfg.pointValueDa} دج •{' '}
-                      <Abbr code="IEP" /> = <Abbr code="SB" /> × ({preset.input.pointEchelon} ÷ 1000)
-                    </>
-                  ) : (
-                    <>
-                      <Abbr code="SB" /> = {preset.input.pointCategorie} × {cfg.pointValueDa} دج •{' '}
-                      <Abbr code="IEP" /> = {preset.input.pointEchelon} × {cfg.pointValueDa} دج
-                    </>
-                  )
+                  preset.input.filiere === 'contractuel'
+                    ? 'نضرب الرقم الاستدلالي في قيمة النقطة للحصول على الراتب القاعدي، ثم نضيف خبرة المتعاقد (نسبة مئوية عن كل سنة عمل).'
+                    : 'نضرب الرقم الاستدلالي القاعدي في قيمة النقطة، ونضرب نقاط الدرجة في قيمة النقطة، ثم نجمعهما.'
                 }
                 total={`${fmtDa(res.salairePrincipal)} دج`}
               >
-                <CalcRow label={<><Abbr code="SB" /> الراتب القاعدي</>} value={`${fmtDa(res.sb)} دج`} />
-                <CalcRow label={<><Abbr code="IEP" /> الخبرة المهنية</>} value={`${fmtDa(res.iep)} دج`} />
+                <CalcRow
+                  label={
+                    <>
+                      الراتب القاعدي <Abbr code="SB" />
+                      <span className="text-[11px] text-ink-muted" dir="ltr">
+                        ({preset.input.pointCategorie} × {cfg.pointValueDa})
+                      </span>
+                    </>
+                  }
+                  value={`${fmtDa(res.sb)} دج`}
+                />
+                <CalcRow
+                  label={
+                    <>
+                      تعويض الخبرة <Abbr code="IEP" />
+                      <span className="text-[11px] text-ink-muted" dir="ltr">
+                        {preset.input.filiere === 'contractuel'
+                          ? `(${preset.input.pointEchelon}‰)`
+                          : `(${preset.input.pointEchelon} × ${cfg.pointValueDa})`}
+                      </span>
+                    </>
+                  }
+                  value={`${fmtDa(res.iep)} دج`}
+                />
                 {preset.input.absenceDays ? (
                   <CalcRow
-                    label={`ملاحظة: الأرقام مخفضة بنسبة غياب ${preset.input.absenceDays} / 30 يوماً`}
-                    value={`(27/30)`}
+                    label={`تم خصم ${preset.input.absenceDays} أيام غياب من أصل 30 يوماً`}
+                    value={`${30 - preset.input.absenceDays} / 30`}
                     muted
                   />
                 ) : null}
@@ -340,37 +377,35 @@ export function PayrollGuidePage() {
               <StepCard
                 step={2}
                 title="العلاوات والتعويضات"
-                formula="تُحسب النسب المئوية من الراتب الرئيسي (SP)، ويُضاف إليها IFC الثابت حسب الصنف."
+                formula="تُحسب النسب المئوية من الراتب الرئيسي حسب شعبة العامل، ويُضاف إليها التعويض الجزافي الثابت حسب الصنف."
                 total={`${fmtDa(res.totalPrimes)} دج`}
                 tone="emerald"
               >
-                {res.indemnities.isaa > 0 ? <CalcRow label={<><Abbr code="ISAA" /></>} value={`${fmtDa(res.indemnities.isaa)} دج`} /> : null}
-                {res.indemnities.ira > 0 ? <CalcRow label={<><Abbr code="IRA" /></>} value={`${fmtDa(res.indemnities.ira)} دج`} /> : null}
+                {res.indemnities.isaa > 0 ? <CalcRow label={<>الخدمات الإدارية <Abbr code="ISAA" /></>} value={`${fmtDa(res.indemnities.isaa)} دج`} /> : null}
+                {res.indemnities.ira > 0 ? <CalcRow label={<>التعويض التقني <Abbr code="IRA" /></>} value={`${fmtDa(res.indemnities.ira)} دج`} /> : null}
                 {res.indemnities.nuisance > 0 ? <CalcRow label="تعويض الضرر" value={`${fmtDa(res.indemnities.nuisance)} دج`} /> : null}
-                {res.indemnities.ifs > 0 ? <CalcRow label={<><Abbr code="IFS" /></>} value={`${fmtDa(res.indemnities.ifs)} دج`} /> : null}
-                {res.indemnities.ifc > 0 ? <CalcRow label={<><Abbr code="IFC" /> (صنف {preset.input.categoryNo})</>} value={`${fmtDa(res.indemnities.ifc)} دج`} /> : null}
-                {res.primePoste > 0 ? <CalcRow label={<><Abbr code="ICR" /> علاوة المنصب العالي</>} value={`${fmtDa(res.primePoste)} دج`} /> : null}
+                {res.indemnities.ifs > 0 ? <CalcRow label={<>الخدمة الدائمة <Abbr code="IFS" /></>} value={`${fmtDa(res.indemnities.ifs)} دج`} /> : null}
+                {res.indemnities.ifc > 0 ? <CalcRow label={<>التعويض الجزافي <Abbr code="IFC" /> (صنف {preset.input.categoryNo})</>} value={`${fmtDa(res.indemnities.ifc)} دج`} /> : null}
+                {res.primePoste > 0 ? <CalcRow label={<>علاوة المنصب العالي <Abbr code="ICR" /></>} value={`${fmtDa(res.primePoste)} دج`} /> : null}
                 {res.regie > 0 ? <CalcRow label="علاوة مسؤول الصندوق" value={`${fmtDa(res.regie)} دج`} /> : null}
               </StepCard>
 
               <StepCard
                 step={3}
-                title="الأجر الخاضع للاقتطاع والاقتطاعات"
-                formula={
-                  <>
-                    الأجر الخاضع = <Abbr code="SP" /> + العلاوات • <Abbr code="CNAS" /> = {pct(cfg.cnasEmployeeRate)} •{' '}
-                    <Abbr code="IRG" /> على (الأجر الخاضع − <Abbr code="CNAS" />)
-                  </>
-                }
+                title="الاقتطاعات (الضمان والضريبة)"
+                formula="نجمع الراتب الرئيسي + العلاوات لنحصل على «الأجر الخاضع»، ثم نقتطع منه الضمان الاجتماعي أولاً، وبعدها الضريبة على الدخل."
                 total={`− ${fmtDa(res.ss + res.irg)} دج`}
                 tone="danger"
               >
-                <CalcRow label="الأجر الخاضع (Base Imposable)" value={`${fmtDa(res.baseImposable)} دج`} />
-                <CalcRow label={<><Abbr code="CNAS" /> الضمان الاجتماعي ({pct(cfg.cnasEmployeeRate)})</>} value={`− ${fmtDa(res.ss)} دج`} />
+                <CalcRow label="الأجر الخاضع للاقتطاع" value={`${fmtDa(res.baseImposable)} دج`} />
+                <CalcRow
+                  label={<>الضمان الاجتماعي <Abbr code="CNAS" /> ({pct(cfg.cnasEmployeeRate)})</>}
+                  value={`− ${fmtDa(res.ss)} دج`}
+                />
                 <CalcRow
                   label={
                     <>
-                      <Abbr code="IRG" /> الضريبة على الدخل
+                      الضريبة على الدخل <Abbr code="IRG" />
                       {preset.input.isHandicapped ? ' (تخفيض ذوي الاحتياجات)' : ''}
                     </>
                   }
@@ -380,26 +415,100 @@ export function PayrollGuidePage() {
 
               <StepCard
                 step={4}
-                title="المنح العائلية (غير خاضعة للاقتطاع)"
-                formula="تُضاف كاملة بعد الاقتطاعات ولا تتأثر بالضمان الاجتماعي ولا بالضريبة."
+                title="المنح العائلية"
+                formula="لا يُقتطع منها لا ضمان اجتماعي ولا ضريبة؛ تُضاف كاملة مباشرة إلى الراتب الصافي."
                 total={`+ ${fmtDa(res.totalAllocations)} دج`}
                 tone="amber"
               >
-                <CalcRow label={<><Abbr code="AF" /> المنحة العائلية ({preset.input.childrenCount ?? 0} طفل)</>} value={`${fmtDa(res.af)} دج`} />
-                <CalcRow label={<><Abbr code="SU" /> الأجر الوحيد</>} value={`${fmtDa(res.salaireUnique)} دج`} />
+                <CalcRow label={<>المنحة العائلية <Abbr code="AF" /> ({preset.input.childrenCount ?? 0} طفل)</>} value={`${fmtDa(res.af)} دج`} />
+                <CalcRow label={<>الأجر الوحيد <Abbr code="SU" /></>} value={`${fmtDa(res.salaireUnique)} دج`} />
                 <CalcRow label="الزيادة للأطفال فوق 10 سنوات" value={`${fmtDa(res.majoration)} دج`} />
               </StepCard>
             </div>
 
-            {/* Final Net Banner */}
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-sm border-2 border-navy bg-navy px-4 py-3 text-white">
-              <div>
-                <div className="text-[12px] text-white/80">النتيجة النهائية — الخطوة 5</div>
-                <div className="text-[14px] font-bold">
-                  الصافي للدفع (Net à Payer) = {fmtDa(res.baseImposable)} − {fmtDa(res.ss)} − {fmtDa(res.irg)} + {fmtDa(res.totalAllocations)}
+            {/* Gross & Budget Articles 11 / 12 / 13 / 14 / 15 */}
+            <div className="rounded-sm border border-strong bg-desk-raised">
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-desk bg-desk-chrome px-3.5 py-2">
+                <span className="text-[13px] font-bold text-navy">
+                  الأجر الخام المحاسبي وتوزيع بنود الميزانية (11 • 12 • 13 • 14 • 15)
+                </span>
+                <span className="font-mono text-[13px] font-bold tabular-nums text-navy" dir="ltr">
+                  Brut: {fmtDa(res.brutComptable)} DA
+                </span>
+              </div>
+              <div className="grid grid-cols-1 gap-2 p-3 text-[12px] sm:grid-cols-2 lg:grid-cols-3">
+                <div className="rounded-sm border border-desk bg-desk-chrome/40 px-3 py-2">
+                  <div className="flex items-center justify-between font-bold text-navy">
+                    <span>البند {preset.input.filiere === 'contractuel' ? '11210' : '11110'}</span>
+                    <span className="font-mono tabular-nums" dir="ltr">{fmtDa(res.salairePrincipal)} DA</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-ink-muted">الراتب الرئيسي (SB + IEP)</div>
+                </div>
+                <div className="rounded-sm border border-desk bg-desk-chrome/40 px-3 py-2">
+                  <div className="flex items-center justify-between font-bold text-navy">
+                    <span>البند {preset.input.filiere === 'contractuel' ? '12210' : '12110'}</span>
+                    <span className="font-mono tabular-nums" dir="ltr">{fmtDa(Math.max(0, res.totalPrimes - res.primePoste))} DA</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-ink-muted">العلاوات والتعويضات (بدون المنصب العالي)</div>
+                </div>
+                <div className="rounded-sm border border-desk bg-desk-chrome/40 px-3 py-2">
+                  <div className="flex items-center justify-between font-bold text-navy">
+                    <span>البند 13100</span>
+                    <span className="font-mono tabular-nums" dir="ltr">{fmtDa(res.primePoste)} DA</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-ink-muted">الزيادات — علاوة المنصب العالي (ICR)</div>
+                </div>
+                <div className="rounded-sm border border-desk bg-desk-chrome/40 px-3 py-2">
+                  <div className="flex items-center justify-between font-bold text-navy">
+                    <span>البند 15110</span>
+                    <span className="font-mono tabular-nums" dir="ltr">{fmtDa(res.af + res.majoration)} DA</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-ink-muted">المنح العائلية + الزيادة (AF + Maj)</div>
+                </div>
+                <div className="rounded-sm border border-desk bg-desk-chrome/40 px-3 py-2">
+                  <div className="flex items-center justify-between font-bold text-navy">
+                    <span>البند 15130</span>
+                    <span className="font-mono tabular-nums" dir="ltr">{fmtDa(res.salaireUnique)} DA</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-ink-muted">منحة الأجر الوحيد (SU)</div>
+                </div>
+                <div className="rounded-sm border border-sky-500/40 bg-sky-500/5 px-3 py-2">
+                  <div className="flex items-center justify-between font-bold text-navy">
+                    <span>البند 14100 (رب العمل)</span>
+                    <span className="font-mono tabular-nums" dir="ltr">{fmtDa(res.baseImposable * 0.26)} DA</span>
+                  </div>
+                  <div className="mt-0.5 text-[11px] text-ink-muted">حصة الهيئة في الضمان (26% — لا تُقتطع من العامل)</div>
                 </div>
               </div>
-              <div className="font-mono text-[20px] font-bold tabular-nums">{fmtDa(res.net)} دج</div>
+              <div className="border-t border-desk bg-desk-chrome/30 px-3.5 py-2 text-[11.5px] text-ink-secondary">
+                <strong>الأجر الخام المحاسبي (Brut)</strong> = الأجر الخاضع (<span className="font-mono" dir="ltr">{fmtDa(res.baseImposable)}</span>) + المنح العائلية (<span className="font-mono" dir="ltr">{fmtDa(res.totalAllocations)}</span>) = <strong className="font-mono text-navy" dir="ltr">{fmtDa(res.brutComptable)} DA</strong>.
+              </div>
+            </div>
+
+            {/* Final Net Banner with clean LTR math symbols */}
+            <div className="rounded-sm border-2 border-navy bg-navy px-4 py-3 text-white">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <div className="text-[12px] text-white/80">النتيجة النهائية — الصافي للدفع (Net à Payer)</div>
+                  <div
+                    dir="ltr"
+                    className="mt-1.5 flex flex-wrap items-center gap-1.5 font-mono text-[13px] font-semibold tabular-nums"
+                  >
+                    <span className="rounded-sm bg-white/15 px-2 py-0.5">{fmtDa(res.baseImposable)}</span>
+                    <span>−</span>
+                    <span className="rounded-sm bg-white/15 px-2 py-0.5">{fmtDa(res.ss)}</span>
+                    <span>−</span>
+                    <span className="rounded-sm bg-white/15 px-2 py-0.5">{fmtDa(res.irg)}</span>
+                    <span>+</span>
+                    <span className="rounded-sm bg-white/15 px-2 py-0.5">{fmtDa(res.totalAllocations)}</span>
+                    <span>=</span>
+                    <span className="rounded-sm bg-white px-2.5 py-0.5 font-bold text-navy">{fmtDa(res.net)} DA</span>
+                  </div>
+                </div>
+                <div className="font-mono text-[22px] font-bold tabular-nums" dir="ltr">
+                  {fmtDa(res.net)} DA
+                </div>
+              </div>
             </div>
           </div>
         )}
