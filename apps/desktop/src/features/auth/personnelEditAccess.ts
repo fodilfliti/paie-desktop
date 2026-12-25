@@ -18,16 +18,18 @@ export async function loadAccountantCanEditPersonnel(): Promise<boolean> {
       `SELECT value_plain FROM app_settings WHERE key=? AND is_deleted=0 LIMIT 1`,
       [APP_SETTING_KEYS.accountantCanEditPersonnel],
     );
-    return parseAppSettingBool(rows[0]?.value_plain);
+    const raw = rows[0]?.value_plain;
+    if (raw == null || raw.trim() === '') return true;
+    return parseAppSettingBool(raw);
   } catch {
-    return false;
+    return true;
   }
 }
 
 /** Live flag for UI (reloads when user changes). */
 export function useCanEditPersonnel(): boolean {
   const { user } = useAuth();
-  const [flag, setFlag] = useState(false);
+  const [flag, setFlag] = useState(true);
 
   useEffect(() => {
     let cancelled = false;
@@ -49,7 +51,7 @@ export function useCanEditPersonnel(): boolean {
 }
 
 export function useAccountantPersonnelEditFlag(): boolean {
-  const [flag, setFlag] = useState(false);
+  const [flag, setFlag] = useState(true);
   useEffect(() => {
     let cancelled = false;
     void loadAccountantCanEditPersonnel().then((v) => {
