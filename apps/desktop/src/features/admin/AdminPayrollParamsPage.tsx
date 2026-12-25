@@ -14,6 +14,7 @@ import {
   Button,
   CommandBar,
   CommandSep,
+  Dialog,
   Icons,
   PageFrame,
   useFlashMsg,
@@ -43,17 +44,25 @@ export function AdminPayrollParamsPage() {
   const [tab, setTab] = useState<TabKey>('scale');
   const [cfg, setCfg] = useState<PayrollRuntimeConfig>(DEFAULT_PAYROLL_CONFIG);
   const [scales, setScales] = useState<CategoryScaleRow[]>([]);
+  const [editing, setEditing] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [catDialog, setCatDialog] = useState<{
+    isNew: boolean;
+    row: CategoryScaleRow;
+    ifc: number;
+  } | null>(null);
+
+  async function reloadFromDb() {
+    const [c, s] = await Promise.all([
+      loadPayrollConfigIntoMemory(),
+      loadCategoryScaleRows(),
+    ]);
+    setCfg(c);
+    setScales(s);
+  }
 
   useEffect(() => {
-    void (async () => {
-      const [c, s] = await Promise.all([
-        loadPayrollConfigIntoMemory(),
-        loadCategoryScaleRows(),
-      ]);
-      setCfg(c);
-      setScales(s);
-    })();
+    void reloadFromDb();
   }, []);
 
   function flash(text: string, tone: 'ok' | 'error' = 'ok') {
@@ -67,6 +76,7 @@ export function AdminPayrollParamsPage() {
       const saved = await savePayrollConfigToDb(cfg);
       await saveCategoryScaleRows(scales);
       setCfg(saved);
+      setEditing(false);
       flash(t('admin.payrollParamsSaved'));
     } catch (e) {
       flash(e instanceof Error ? e.message : String(e), 'error');
@@ -114,44 +124,59 @@ export function AdminPayrollParamsPage() {
     flash(t('admin.payrollParamsResetHint'));
   }
 
-  function addCategoryRow() {
+  function openAddCategoryDialog() {
     const maxCat = scales.reduce((m, r) => Math.max(m, r.category_no), 0);
     const nextCat = maxCat + 1;
-    setScales((prev) => [
-      ...prev,
-      {
+    setCatDialog({
+      isNew: true,
+      row: {
         category_no: nextCat,
         base_index: 0,
         e1: 0, e2: 0, e3: 0, e4: 0, e5: 0, e6: 0,
         e7: 0, e8: 0, e9: 0, e10: 0, e11: 0, e12: 0,
       },
-    ]);
+      ifc: cfg.ifcDefaultHighCat,
+    });
   }
 
-  function updateScaleCell(
-    catNo: number,
-    field: 'base_index' | (typeof ECHELONS)[number],
-    val: string,
-  ) {
-    const num = Number(val);
-    setScales((prev) =>
-      prev.map((r) =>
-        r.category_no === catNo
-          ? { ...r, [field]: Number.isFinite(num) ? num : 0 }
-          : r,
-      ),
-    );
+  function openEditCategoryDialog(row: CategoryScaleRow) {
+    setCatDialog({
+      isNew: false,
+      row: { ...row },
+      ifc: cfg.ifcByCategory[row.category_no] ?? cfg.ifcDefaultHighCat,
+    });
   }
 
-  function updateIfc(catNo: number, val: string) {
-    const num = Number(val);
-    setCfg((prev) => ({
-      ...prev,
-      ifcByCategory: {
-        ...prev.ifcByCategory,
-        [catNo]: Number.isFinite(num) ? num : 0,
-      },
-    }));
+  async function saveCategoryDialog() {
+    if (!catDialog) return;
+    const catNo = Math.trunc(Number(catDialog.row.category_no));
+    if (!Number.isFinite(catNo) || catNo <= 0) return;
+    setBusy(true);
+    try {
+      const updatedRow: CategoryScaleRow = { ...catDialog.row, category_no: catNo };
+      const nextScales = catDialog.isNew
+        ? [...scales.filter((r) => r.category_no !== catNo), updatedRow].sort(
+            (a, b) => a.category_no - b.category_no,
+          )
+        : scales.map((r) => (r.category_no === catNo ? updatedRow : r));
+      const nextCfg: PayrollRuntimeConfig = {
+        ...cfg,
+        ifcByCategory: {
+          ...cfg.ifcByCategory,
+          [catNo]: Number(catDialog.ifc) || 0,
+        },
+      };
+      await saveCategoryScaleRows([updatedRow]);
+      const savedCfg = await savePayrollConfigToDb(nextCfg);
+      setScales(nextScales);
+      setCfg(savedCfg);
+      setCatDialog(null);
+      flash(t('admin.payrollParamsSaved'));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setBusy(false);
+    }
   }
 
   const tabs: { key: TabKey; label: string }[] = [
@@ -167,19 +192,37 @@ export function AdminPayrollParamsPage() {
       subtitle={t('admin.payrollParamsSubtitle')}
       command={
         <CommandBar>
-          <Button icon={Icons.save} variant="primary" disabled={busy} onClick={() => void handleSave()}>
-            {t('common.save')}
-          </Button>
+          {!editing ? (
+            <Button icon={Icons.edit} variant="primary" disabled={busy} onClick={() => setEditing(true)}>
+              {t('common.edit')}
+            </Button>
+          ) : (
+            <>
+              <Button icon={Icons.save} variant="primary" disabled={busy} onClick={() => void handleSave()}>
+                {t('common.save')}
+              </Button>
+              <Button
+                icon={Icons.cancel}
+                variant="secondary"
+                disabled={busy}
+                onClick={() => {
+                  setEditing(false);
+                  void reloadFromDb();
+                }}
+              >
+                {t('common.cancel')}
+              </Button>
+              <Button icon={Icons.refresh} variant="secondary" disabled={busy} onClick={handleResetDefaults}>
+                {t('admin.payrollParamsReset')}
+              </Button>
+            </>
+          )}
           <CommandSep />
-          <Button icon={Icons.export} variant="secondary" disabled={busy} onClick={() => void handleExport()}>
+          <Button icon={Icons.export} variant="secondary" disabled={busy || editing} onClick={() => void handleExport()}>
             {t('admin.payrollParamsExport')}
           </Button>
-          <Button icon={Icons.folder} variant="secondary" disabled={busy} onClick={() => void handleImport()}>
+          <Button icon={Icons.folder} variant="secondary" disabled={busy || editing} onClick={() => void handleImport()}>
             {t('admin.payrollParamsImport')}
-          </Button>
-          <CommandSep />
-          <Button icon={Icons.refresh} variant="secondary" disabled={busy} onClick={handleResetDefaults}>
-            {t('admin.payrollParamsReset')}
           </Button>
         </CommandBar>
       }
@@ -209,7 +252,8 @@ export function AdminPayrollParamsPage() {
                 <span className="font-semibold text-navy">{t('admin.payrollIfcDefault')}:</span>
                 <input
                   type="number"
-                  className={`${NUM_CLS} !w-24`}
+                  disabled={!editing}
+                  className={`${NUM_CLS} !w-24 disabled:opacity-75`}
                   value={cfg.ifcDefaultHighCat}
                   onChange={(e) =>
                     setCfg((p) => ({ ...p, ifcDefaultHighCat: Number(e.target.value) || 0 }))
@@ -217,7 +261,7 @@ export function AdminPayrollParamsPage() {
                 />
                 <span className="text-ink-muted">DA</span>
               </div>
-              <Button icon={Icons.add} variant="secondary" onClick={addCategoryRow}>
+              <Button icon={Icons.add} variant="primary" disabled={busy} onClick={openAddCategoryDialog}>
                 {t('admin.payrollAddCategory')}
               </Button>
             </div>
@@ -231,6 +275,7 @@ export function AdminPayrollParamsPage() {
                     {ECHELONS.map((ek, i) => (
                       <th key={ek} className="px-1.5 py-1.5 text-center">د{i + 1}</th>
                     ))}
+                    <th className="px-2 py-1.5 text-center">{t('common.edit')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -238,36 +283,27 @@ export function AdminPayrollParamsPage() {
                     const ifcVal =
                       cfg.ifcByCategory[row.category_no] ?? cfg.ifcDefaultHighCat;
                     return (
-                      <tr key={row.category_no} className="border-b border-desk last:border-b-0">
-                        <td className="px-2 py-1 text-center font-bold text-navy">
+                      <tr key={row.category_no} className="border-b border-desk last:border-b-0 hover:bg-[var(--control-hover)]">
+                        <td className="px-2 py-1.5 text-center font-bold text-navy tabular-nums">
                           {row.category_no}
                         </td>
-                        <td className="p-1">
-                          <input
-                            type="number"
-                            className={`${NUM_CLS} !w-16`}
-                            value={row.base_index}
-                            onChange={(e) => updateScaleCell(row.category_no, 'base_index', e.target.value)}
-                          />
-                        </td>
-                        <td className="p-1">
-                          <input
-                            type="number"
-                            className={`${NUM_CLS} !w-20`}
-                            value={ifcVal}
-                            onChange={(e) => updateIfc(row.category_no, e.target.value)}
-                          />
-                        </td>
+                        <td className="px-2 py-1.5 text-center tabular-nums">{row.base_index}</td>
+                        <td className="px-2 py-1.5 text-center font-semibold text-navy tabular-nums">{ifcVal}</td>
                         {ECHELONS.map((ek) => (
-                          <td key={ek} className="p-1">
-                            <input
-                              type="number"
-                              className={`${NUM_CLS} !w-14`}
-                              value={row[ek] ?? 0}
-                              onChange={(e) => updateScaleCell(row.category_no, ek, e.target.value)}
-                            />
+                          <td key={ek} className="px-1.5 py-1.5 text-center tabular-nums text-ink-secondary">
+                            {row[ek] ?? 0}
                           </td>
                         ))}
+                        <td className="px-2 py-1 text-center">
+                          <Button
+                            icon={Icons.edit}
+                            variant="secondary"
+                            disabled={busy}
+                            onClick={() => openEditCategoryDialog(row)}
+                          >
+                            {t('common.edit')}
+                          </Button>
+                        </td>
                       </tr>
                     );
                   })}
@@ -276,6 +312,8 @@ export function AdminPayrollParamsPage() {
             </div>
           </div>
         )}
+
+        <fieldset disabled={!editing} className="min-w-0 border-0 p-0 m-0 disabled:opacity-80">
 
         {tab === 'rates' && (
           <div className="grid max-w-2xl gap-3 sm:grid-cols-2">
@@ -421,7 +459,98 @@ export function AdminPayrollParamsPage() {
             </table>
           </div>
         )}
+        </fieldset>
       </div>
+
+      <Dialog
+        open={Boolean(catDialog)}
+        title={
+          catDialog?.isNew
+            ? t('admin.payrollAddCategory')
+            : `${t('common.edit')} — الصنف ${catDialog?.row.category_no ?? ''}`
+        }
+        wide
+        onClose={() => {
+          if (!busy) setCatDialog(null);
+        }}
+        footer={
+          <>
+            <Button icon={Icons.cancel} variant="secondary" disabled={busy} onClick={() => setCatDialog(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button icon={Icons.save} variant="primary" disabled={busy} onClick={() => void saveCategoryDialog()}>
+              {t('common.save')}
+            </Button>
+          </>
+        }
+      >
+        {catDialog && (
+          <div className="space-y-3 text-xs">
+            <div className="grid gap-3 sm:grid-cols-3">
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold text-navy">الصنف</span>
+                <input
+                  type="number"
+                  disabled={!catDialog.isNew}
+                  className={`${NUM_CLS} disabled:opacity-70`}
+                  value={catDialog.row.category_no}
+                  onChange={(e) =>
+                    setCatDialog((d) =>
+                      d ? { ...d, row: { ...d.row, category_no: Number(e.target.value) || 0 } } : d,
+                    )
+                  }
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold text-navy">الرقم الاستدلالي القاعدي</span>
+                <input
+                  type="number"
+                  className={NUM_CLS}
+                  value={catDialog.row.base_index}
+                  onChange={(e) =>
+                    setCatDialog((d) =>
+                      d ? { ...d, row: { ...d.row, base_index: Number(e.target.value) || 0 } } : d,
+                    )
+                  }
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="font-semibold text-navy">IFC (DA)</span>
+                <input
+                  type="number"
+                  className={NUM_CLS}
+                  value={catDialog.ifc}
+                  onChange={(e) =>
+                    setCatDialog((d) => (d ? { ...d, ifc: Number(e.target.value) || 0 } : d))
+                  }
+                />
+              </label>
+            </div>
+            <div>
+              <div className="mb-1.5 font-semibold text-navy">الدرجات (د1 → د12)</div>
+              <div className="grid grid-cols-3 gap-2 sm:grid-cols-6">
+                {ECHELONS.map((ek, i) => (
+                  <label key={ek} className="flex flex-col gap-1">
+                    <span className="text-ink-secondary">د{i + 1}</span>
+                    <input
+                      type="number"
+                      className={NUM_CLS}
+                      value={catDialog.row[ek] ?? 0}
+                      onChange={(e) =>
+                        setCatDialog((d) =>
+                          d
+                            ? { ...d, row: { ...d.row, [ek]: Number(e.target.value) || 0 } }
+                            : d,
+                        )
+                      }
+                    />
+                  </label>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+      </Dialog>
     </PageFrame>
   );
 }
