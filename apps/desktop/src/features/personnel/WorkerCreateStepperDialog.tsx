@@ -386,8 +386,8 @@ export function WorkerCreateStepperDialog({
             value={empType}
             onChange={(e) => setEmpType(e.target.value)}
           >
-            <option value="titulaire">{t('personnel.empTypeTitulaire')}</option>
-            <option value="contractuel">{t('personnel.empTypeContractuel')}</option>
+            <option value="titulaire">{t('personnel.typeTitulaire')}</option>
+            <option value="contractuel">{t('personnel.typeContractuel')}</option>
           </Select>
           <TextField
             label={t('personnel.lastNameAr')}
@@ -418,7 +418,7 @@ export function WorkerCreateStepperDialog({
             dir="ltr"
           />
           <TextField
-            label={t('personnel.birthDate')}
+            label={fr ? 'Date de naissance' : 'تاريخ الميلاد'}
             type="date"
             value={birthDate}
             onChange={(e) => setBirthDate(e.target.value)}
@@ -441,7 +441,7 @@ export function WorkerCreateStepperDialog({
             ))}
           </Select>
           <Select
-            label={t('personnel.grade')}
+            label={fr ? 'Grade' : 'الرتبة'}
             value={gradeId}
             onChange={(e) => setGradeId(e.target.value)}
           >
@@ -453,7 +453,7 @@ export function WorkerCreateStepperDialog({
             ))}
           </Select>
           <Select
-            label={t('personnel.category')}
+            label={fr ? 'Catégorie' : 'الصنف'}
             value={String(categoryNo)}
             onChange={(e) => setCategoryNo(Number(e.target.value) || 1)}
           >
@@ -464,7 +464,7 @@ export function WorkerCreateStepperDialog({
             ))}
           </Select>
           <Select
-            label={t('personnel.echelon')}
+            label={fr ? 'Échelon' : 'الدرجة'}
             value={String(echelon)}
             onChange={(e) => setEchelon(Number(e.target.value))}
           >
@@ -475,7 +475,7 @@ export function WorkerCreateStepperDialog({
             ))}
           </Select>
           <Select
-            label={t('personnel.posteSuperieur')}
+            label={fr ? 'Poste supérieur' : 'المنصب العالي'}
             value={posteId}
             onChange={(e) => setPosteId(e.target.value)}
           >
@@ -509,17 +509,17 @@ export function WorkerCreateStepperDialog({
             value={maritalStatus}
             onChange={(e) => setMaritalStatus(e.target.value)}
           >
-            <option value="C">{t('personnel.maritalC')}</option>
-            <option value="M">{t('personnel.maritalM')}</option>
-            <option value="D">{t('personnel.maritalD')}</option>
-            <option value="V">{t('personnel.maritalV')}</option>
+            <option value="C">{t('personnel.maritalSingle')}</option>
+            <option value="M">{t('personnel.maritalMarried')}</option>
+            <option value="D">{t('personnel.maritalDivorced')}</option>
+            <option value="V">{t('personnel.maritalWidowed')}</option>
           </Select>
           <div className="flex items-end pb-1">
             <Checkbox
               checked={spouseWorks}
               disabled={!isMarriedForAllowances(maritalStatus)}
               onChange={(e) => setSpouseWorks(e.target.checked)}
-              label={t('personnel.spouseWorks')}
+              label={fr ? 'Conjoint travaille' : 'الزوج/الزوجة يعمل'}
             />
           </div>
           <TextField
@@ -535,7 +535,7 @@ export function WorkerCreateStepperDialog({
             onChange={(e) => setChildrenOver10(Math.max(0, Number(e.target.value) || 0))}
           />
           <Select
-            label={t('personnel.paymentMethod')}
+            label={t('personnel.paymentBank')}
             value={paymentMethod}
             onChange={(e) => setPaymentMethod(e.target.value)}
           >
@@ -550,7 +550,7 @@ export function WorkerCreateStepperDialog({
               ))}
           </Select>
           <TextField
-            label={t('personnel.accountNumber')}
+            label={t('personnel.bankAccount')}
             value={accountNumber}
             onChange={(e) => setAccountNumber(e.target.value)}
             dir="ltr"
