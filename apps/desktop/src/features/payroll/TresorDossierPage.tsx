@@ -678,8 +678,7 @@ export function TresorDossierPage() {
 
   async function exportTxtFolder() {
     if (!selectedRun) return;
-    const chosenSliceIds = slices.filter((s) => selected[s.id]).map((s) => s.id);
-    if (chosenSliceIds.length === 0) {
+    if (slices.length === 0) {
       setMsg(t('tresor.txtExportEmpty'));
       setMsgTone('error');
       return;
@@ -697,7 +696,6 @@ export function TresorDossierPage() {
         month: selectedRun.month,
         mandatNoStart: mandatNo.trim() || '001',
         incrementPerSlice: true,
-        sliceIds: chosenSliceIds,
       });
       setMsg(
         t(res.messageKey, res.messageParams as Record<string, string | number>),
@@ -1079,7 +1077,7 @@ export function TresorDossierPage() {
             </p>
             <button
               type="button"
-              disabled={busy || !selectedRun || slices.filter((s) => selected[s.id]).length === 0}
+              disabled={busy || !selectedRun || slices.length === 0}
               onClick={() => void exportTxtFolder()}
               className="btn btn-secondary inline-flex h-9 w-full items-center justify-center gap-2 !text-[13.5px] font-semibold disabled:cursor-not-allowed disabled:opacity-60"
             >

@@ -159,9 +159,12 @@ export async function exportTresorTxtFolder(
       });
       if (result.included === 0) continue;
 
-      await writeTextFile(joinPath(folder, result.filename), result.text);
+      // Trésor dossier name: {ordonnateur 6 digits}_{mandat 3 digits}_{year}.txt
+      // (e.g. 107413_001_2027.txt). The shared bankExportFilename drops leading zeros.
+      const fileName = `${config.ordonnateurCode}_${String(mandatNo).replace(/\D/g, '').padStart(3, '0')}_${options.year}.txt`;
+      await writeTextFile(joinPath(folder, fileName), result.text);
       writtenCount += 1;
-      writtenFiles.push(result.filename);
+      writtenFiles.push(fileName);
     }
   } catch (e) {
     return {
