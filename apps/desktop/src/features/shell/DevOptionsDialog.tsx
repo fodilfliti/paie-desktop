@@ -65,7 +65,7 @@ export function DevOptionsDialog({
     {
       key: 'allowBddImport',
       labelAr: 'السماح باستيراد قاعدة البيانات (BDD)',
-      labelFr: 'Autoriser l’import BDD (Paradox / SQL)',
+      labelFr: 'Autoriser l’import BDD (SQL)',
       descAr: 'تفعيل بوابة استيراد البيانات القديمة في لوحة الإدارة',
       descFr: 'Activer l’importation des anciennes bases dans l’administration',
       getEffective: () => isBddImportAllowed(),

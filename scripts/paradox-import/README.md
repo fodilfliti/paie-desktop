@@ -34,7 +34,7 @@ npx tsx scripts/paradox-import/pull.ts --reset-domain=confirm --archive-list=scr
 
 Keeps app logins and `app_settings`. Wipes HR/payroll domain tables.
 
-**App UI:** Paradox button only shows CLI instructions. SQL Server import runs in-app; Paradox does not.
+**App UI:** Paradox import is CLI only. The admin panel does not offer a Paradox source. SQL Server import still runs in-app.
 
 ## What the pull already fixes (no manual repair after a clean pull)
 
