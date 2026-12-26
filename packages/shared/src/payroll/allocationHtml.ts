@@ -1,6 +1,6 @@
 /**
  * HTML for r_allocation — A4 landscape, paginated.
- * Name is the first column (right side in Arabic). Design box matches A4 landscape.
+ * الرقم is the first column, then the worker name. Design box matches A4 landscape.
  */
 import type { AllocationDocument, AllocationRow } from './allocation';
 import { allocationLabels } from './allocation';
@@ -54,6 +54,7 @@ function pageSums(rows: readonly AllocationRow[]) {
 
 function rowHtml(r: AllocationRow): string {
   return `<tr>
+      <td class="n" dir="ltr">${r.lineNo}</td>
       <td class="name">${esc(r.fullName)}<br/><span class="grade">${esc(r.gradeLabel)}</span></td>
       <td class="num" dir="ltr">${r.enfants}</td>
       <td class="num" dir="ltr">${esc(fmtDa(r.primeUnique))}</td>
@@ -61,20 +62,18 @@ function rowHtml(r: AllocationRow): string {
       <td class="num" dir="ltr">${esc(fmtDa(r.majoration))}</td>
       <td class="num" dir="ltr">${esc(fmtDa(r.annuel))}</td>
       <td class="num" dir="ltr">${esc(fmtDa(r.mensuel))}</td>
-      <td class="n" dir="ltr">${r.lineNo}</td>
     </tr>`;
 }
 
 function footHtml(label: string, t: ReturnType<typeof pageSums>): string {
   return `<tfoot>
       <tr>
-        <td class="totlab" colspan="2">${esc(label)}</td>
+        <td class="totlab" colspan="3">${esc(label)}</td>
         <td class="num" dir="ltr">${esc(fmtDa(t.primeUnique))}</td>
         <td class="num" dir="ltr">${esc(fmtDa(t.primeEnfant))}</td>
         <td class="num" dir="ltr">${esc(fmtDa(t.majoration))}</td>
         <td class="num" dir="ltr">${esc(fmtDa(t.annuel))}</td>
         <td class="num" dir="ltr">${esc(fmtDa(t.mensuel))}</td>
-        <td></td>
       </tr>
     </tfoot>`;
 }
@@ -100,6 +99,7 @@ export function buildAllocationHtml(
   const head = `
     <thead>
       <tr>
+        <th>${esc(L.lineNo)}</th>
         <th>${esc(L.fullName)}</th>
         <th>${esc(L.enfants)}</th>
         <th>${esc(L.primeUnique)}</th>
@@ -107,7 +107,6 @@ export function buildAllocationHtml(
         <th>${esc(L.majoration)}</th>
         <th>${esc(L.annuel)}</th>
         <th>${esc(L.mensuel)}</th>
-        <th>${esc(L.lineNo)}</th>
       </tr>
     </thead>`;
 

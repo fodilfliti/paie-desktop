@@ -85,7 +85,7 @@ describe('allocation familiales', () => {
     assert.ok(!html.includes('<table dir="ltr">'));
     const nameAt = html.indexOf(`<th>${ALLOCATION_AR.fullName}</th>`);
     const numAt = html.indexOf(`<th>${ALLOCATION_AR.lineNo}</th>`);
-    assert.ok(nameAt > 0 && numAt > nameAt);
+    assert.ok(numAt > 0 && nameAt > numAt);
     assert.ok(frHtml.includes('Allocations familiales — juillet 2026'));
   });
 
