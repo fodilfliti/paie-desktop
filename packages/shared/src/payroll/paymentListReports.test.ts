@@ -23,6 +23,7 @@ describe('compteEmp list', () => {
           lastName: 'أ',
           firstName: 'ب',
           account: '123',
+          payMode: 'CCP',
           gradeLabel: 'متصرف',
           isContractuel: false,
         },
@@ -31,6 +32,7 @@ describe('compteEmp list', () => {
           lastName: 'ج',
           firstName: 'د',
           account: '456',
+          payMode: 'BDL',
           gradeLabel: 'متصرف',
           isContractuel: false,
         },
@@ -42,6 +44,9 @@ describe('compteEmp list', () => {
     const html = buildCompteEmpHtml(doc!, 'ar');
     assert.ok(html.includes(COMPTE_EMP_AR.title));
     assert.ok(html.includes('123'));
+    assert.ok(html.includes('CCP'));
+    assert.ok(html.includes('BDL'));
+    assert.ok(html.includes(COMPTE_EMP_AR.payMode));
     assert.ok(html.includes('table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }'));
   });
 });

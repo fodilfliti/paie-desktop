@@ -24,6 +24,7 @@ import {
   tresorPayArticlesForKind,
   decompteVariantForFiliere,
   filterByPayrollScope,
+  isActiveForPayroll,
   liveCareerJoinSql,
   matchesBankAsciiChannel,
   matchesWorkerScope,
@@ -220,31 +221,39 @@ export async function runPayrollReport(
       bank_account_enc: string | null;
       grade_name_ar: string | null;
       payment_method_code: string | null;
+      bank_code: string | null;
+      status_code: string | null;
+      career_state: string | null;
     }>(
       `SELECT e.id, e.matricule, e.last_name_ar, e.first_name_ar,
+              e.status_code, e.career_state,
               ${PAY_EMP_COLS_SQL}, ${payFieldSql('bank_account_enc')} AS bank_account_enc,
               pm.code AS payment_method_code,
+              b.code AS bank_code,
               g.name_ar AS grade_name_ar
        FROM employees e
        ${liveCareerJoinSql('e', 'c')}
        ${PAY_SNAP_JOIN_SQL}
        LEFT JOIN ref_grade g ON g.id = ${payFieldSql('grade_id')} AND g.is_deleted=0
        ${PAY_METHOD_JOIN_SQL}
+       ${PAY_BANK_JOIN_SQL}
        WHERE e.is_deleted=0
        ORDER BY g.name_ar, e.last_name_ar`,
     );
     const scoped = filterByPayrollScope(employees, {
       workerScope: options.workerScope,
       paymentChannel: 'all',
-    });
+    }).filter(isActiveForPayroll);
     const rows = await Promise.all(
       scoped.map(async (e) => {
         const accountRaw = await decodeFieldValue(e.bank_account_enc);
+        const payMode = (e.payment_method_code ?? e.bank_code ?? '').trim().toUpperCase();
         return {
           matricule: e.matricule ?? '',
           lastName: (e.last_name_ar ?? '').trim(),
           firstName: (e.first_name_ar ?? '').trim(),
           account: accountRaw === '—' ? '' : accountRaw,
+          payMode,
           gradeLabel: (e.grade_name_ar ?? '').trim() || '—',
           isContractuel:
             (e.filiere_code ?? '').toLowerCase() === 'contractuel' ||

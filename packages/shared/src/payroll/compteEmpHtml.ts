@@ -1,6 +1,7 @@
 /**
  * HTML for r_compte_emp — A4 portrait, grouped by grade, split into pages.
- * Columns follow the official sheet: الرقم | اللقب | الإسم | رقم الحساب | الترقيم.
+ * Columns: الرقم | اللقب | الإسم | طريقة الدفع | رقم الحساب | الترقيم.
+ * طريقة الدفع is the shortcut only (CCP, TRESOR, BDL, …).
  */
 import type { CompteEmpDocument, CompteEmpRow } from './compteEmp';
 import { compteEmpLabels } from './compteEmp';
@@ -74,6 +75,7 @@ export function buildCompteEmpHtml(
         <th>${esc(L.lineNo)}</th>
         <th>${esc(L.lastName)}</th>
         <th>${esc(L.firstName)}</th>
+        <th>${esc(L.payMode)}</th>
         <th>${esc(L.account)}</th>
         <th>${esc(L.matricule)}</th>
       </tr>
@@ -84,6 +86,7 @@ export function buildCompteEmpHtml(
         <td class="n" dir="ltr">${r.lineNo}</td>
         <td>${esc(r.lastName)}</td>
         <td>${esc(r.firstName)}</td>
+        <td class="pay" dir="ltr">${esc(r.payMode)}</td>
         <td class="acc" dir="ltr">${esc(r.account)}</td>
         <td class="mat" dir="ltr">${esc(r.matricule)}</td>
       </tr>`;
@@ -129,7 +132,8 @@ table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
 th, td { border: 1px solid #333; padding: 0.8mm 1.3mm; }
 th { background: #f2f2f2; font-weight: 700; font-size: 9pt; }
 td.n { text-align: center; width: 12mm; }
-td.acc, td.mat { text-align: center; font-variant-numeric: tabular-nums; }
+td.acc, td.mat, td.pay { text-align: center; font-variant-numeric: tabular-nums; }
+td.pay { width: 18mm; font-weight: 700; }
 .page.break { break-after: page; page-break-after: always; }
 tr { break-inside: avoid; page-break-inside: avoid; }
 </style>

@@ -9,6 +9,8 @@ export interface CompteEmpRowInput {
   lastName: string;
   firstName: string;
   account: string;
+  /** Payment shortcut: CCP, TRESOR, or bank code such as BDL. */
+  payMode: string;
   gradeLabel: string;
   isContractuel: boolean;
 }
@@ -19,6 +21,7 @@ export interface CompteEmpRow {
   lastName: string;
   firstName: string;
   account: string;
+  payMode: string;
 }
 
 export interface CompteEmpGroup {
@@ -44,6 +47,7 @@ export const COMPTE_EMP_AR = {
   lastName: 'اللقب',
   firstName: 'الإسم',
   account: 'رقم الحساب',
+  payMode: 'طريقة الدفع',
   matricule: 'الترقيم',
   employeesTitulaire: 'مرسمون',
   employeesContractuel: 'متعاقدون',
@@ -58,6 +62,7 @@ export const COMPTE_EMP_FR = {
   lastName: 'Nom',
   firstName: 'Prénom',
   account: 'N° compte',
+  payMode: 'Mode',
   matricule: 'Matricule',
   employeesTitulaire: 'Titulaires',
   employeesContractuel: 'Contractuels',
@@ -127,6 +132,7 @@ export function buildCompteEmpDocument(opts: {
           lastName: r.lastName,
           firstName: r.firstName,
           account: r.account,
+          payMode: (r.payMode ?? '').trim(),
         };
       }),
     });
