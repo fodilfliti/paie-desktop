@@ -316,8 +316,9 @@ pub async fn silent_print_html(
     html: String,
     printer: Option<String>,
     job_label: String,
+    copies: Option<i32>,
 ) -> Result<SilentPrintResult, String> {
-    crate::webview_print::webview2_silent_print_html(app, html, job_label, printer).await
+    crate::webview_print::webview2_silent_print_html(app, html, job_label, printer, copies).await
 }
 
 /// Interactive preview Print / Ctrl+P: HTML→PDF with `--no-pdf-header-footer`, then

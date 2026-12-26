@@ -25,6 +25,11 @@ import {
   setPaperForKind,
 } from './printPaperPrefs';
 import { filterHtmlPages } from './printPageRange';
+import {
+  clampPrintCopies,
+  PRINT_COPIES_MAX,
+  PRINT_COPIES_MIN,
+} from './printCopyPrefs';
 import type { PrintPageKind } from '@paie/shared';
 import { useFlash } from '../../components/ui';
 
@@ -53,6 +58,7 @@ export function PrintPreviewPage() {
   const [printersLoading, setPrintersLoading] = useState(false);
   const [paper, setPaper] = useState<PrintPageKind | ''>('');
   const [pageRange, setPageRange] = useState('');
+  const [copies, setCopies] = useState(PRINT_COPIES_MIN);
   const previewRef = useRef<HTMLIFrameElement>(null);
   const printingRef = useRef(false);
 
@@ -64,6 +70,7 @@ export function PrintPreviewPage() {
       const added = loadAddedPrinters();
       setPrinter(savedForKind || (added.length === 1 ? added[0]! : ''));
       setPaper(getPaperForKind(p.kind || ''));
+      setCopies(clampPrintCopies(p.copies ?? PRINT_COPIES_MIN));
       document.title = '\u00A0';
       try {
         const clean = `${window.location.pathname}${window.location.hash || '#print'}`;
@@ -169,6 +176,7 @@ export function PrintPreviewPage() {
           kind || payload.title || 'report',
           printer.trim() || null,
           mode,
+          copies,
         );
         const fr = payload.locale === 'fr';
         if (!ok) {
@@ -187,7 +195,7 @@ export function PrintPreviewPage() {
         setPrinting(false);
       }
     },
-    [payload, printer, filteredPages, flash],
+    [payload, printer, filteredPages, flash, copies],
   );
 
   useEffect(() => {
@@ -322,6 +330,31 @@ export function PrintPreviewPage() {
               </span>
             </div>
           ) : null}
+          <div
+            className="print-pages-wrap"
+            title={
+              ar
+                ? 'عدد النسخ للطباعة المباشرة. خيارات الطباعة تستخدم عدد النسخ في نافذة Windows.'
+                : 'Nombre de copies pour l’impression directe. Les options Windows ont leur propre champ.'
+            }
+          >
+            <span className="print-pages-label">{ar ? 'نسخ' : 'Copies'}</span>
+            <input
+              type="number"
+              dir="ltr"
+              min={PRINT_COPIES_MIN}
+              max={PRINT_COPIES_MAX}
+              step={1}
+              className="print-copies-input"
+              value={copies}
+              disabled={printing}
+              onChange={(e) => {
+                setCopies(clampPrintCopies(e.target.value));
+                setPrintError(null);
+              }}
+              aria-label={ar ? 'عدد النسخ' : 'Nombre de copies'}
+            />
+          </div>
           {filteredPages.totalPages > 1 ? (
             <div
               className="print-pages-wrap"
@@ -519,6 +552,26 @@ export function PrintPreviewPage() {
         .print-pages-label {
           color: #e2e8f0;
           white-space: nowrap;
+        }
+        .print-copies-input {
+          box-sizing: border-box;
+          width: 52px;
+          height: 34px;
+          padding: 0 6px;
+          border-radius: 4px;
+          border: 1px solid #64748b;
+          background: #fff;
+          color: #0f172a;
+          font-size: 13px;
+          font-weight: 600;
+          font-family: Consolas, monospace;
+          text-align: center;
+          box-shadow: 0 1px 2px rgba(0, 0, 0, 0.16);
+          outline: none;
+        }
+        .print-copies-input:focus {
+          border-color: #2563eb;
+          box-shadow: 0 0 0 2px rgba(37, 99, 235, 0.35);
         }
         .print-pages-input {
           box-sizing: border-box;

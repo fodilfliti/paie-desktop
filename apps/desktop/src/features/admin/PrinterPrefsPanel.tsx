@@ -23,6 +23,14 @@ import {
   savePaperByKind,
   type PaperByKind,
 } from '../print/printPaperPrefs';
+import {
+  clampPrintCopies,
+  loadCopiesByKind,
+  PRINT_COPIES_MAX,
+  PRINT_COPIES_MIN,
+  saveCopiesByKind,
+  type CopiesByKind,
+} from '../print/printCopyPrefs';
 import type { PrintPageKind } from '@paie/shared';
 
 const GROUP_HEADERS: Record<PrintPrinterGroup, { ar: string; fr: string }> = {
@@ -47,6 +55,16 @@ export function PrinterPrefsPanel({
   const [selectedSystemPrinter, setSelectedSystemPrinter] = useState('');
   const [map, setMap] = useState<PrintersByKind>(() => loadPrintersByKind());
   const [paperMap, setPaperMap] = useState<PaperByKind>(() => loadPaperByKind());
+  const [copiesMap, setCopiesMap] = useState<CopiesByKind>(() => {
+    const saved = loadCopiesByKind();
+    const out: CopiesByKind = {};
+    for (const row of PRINT_PRINTER_KINDS) {
+      if (row.group === 'dossier' || row.group === 'group7') {
+        out[row.kind] = saved[row.kind] ?? PRINT_COPIES_MIN;
+      }
+    }
+    return out;
+  });
   const [loading, setLoading] = useState(false);
   const { flash } = useFlash();
 
@@ -99,10 +117,15 @@ export function PrinterPrefsPanel({
     setPaperMap((prev) => ({ ...prev, [kind]: value }));
   };
 
+  const onCopiesChange = (kind: string, value: string) => {
+    setCopiesMap((prev) => ({ ...prev, [kind]: clampPrintCopies(value) }));
+  };
+
   const onSave = () => {
     try {
       savePrintersByKind(map);
       savePaperByKind(paperMap);
+      saveCopiesByKind(copiesMap);
       flash(t('admin.printerPrefsSaved'));
       onSaved?.();
     } catch (e) {
@@ -118,7 +141,10 @@ export function PrinterPrefsPanel({
     <div className={embedded ? '' : 'rounded-sm border border-strong bg-desk-raised p-4 shadow-sm'}>
       {embedded ? (
         <div className="mb-2 flex flex-wrap items-center justify-between gap-2">
-          <p className="text-[13px] text-ink-secondary">{t('admin.printerPrefsHint')}</p>
+          <div className="min-w-0">
+            <p className="text-[13px] text-ink-secondary">{t('admin.printerPrefsHint')}</p>
+            <p className="mt-0.5 text-[12px] text-ink-muted">{t('admin.printerCopiesHint')}</p>
+          </div>
           <Button icon={Icons.save} variant="primary" type="button" onClick={onSave}>
             {t('admin.printerPrefsSave')}
           </Button>
@@ -131,7 +157,8 @@ export function PrinterPrefsPanel({
               {t('admin.printerPrefsSave')}
             </Button>
           </div>
-          <p className="mb-3 text-[13px] text-ink-secondary">{t('admin.printerPrefsHint')}</p>
+          <p className="mb-1 text-[13px] text-ink-secondary">{t('admin.printerPrefsHint')}</p>
+          <p className="mb-3 text-[12px] text-ink-muted">{t('admin.printerCopiesHint')}</p>
         </>
       )}
       {/* Curated app printers: select from Windows once so previews never run PowerShell */}
@@ -227,6 +254,14 @@ export function PrinterPrefsPanel({
               <div className="border-b border-strong pb-1 text-[12.5px] font-bold text-navy">
                 {ar ? header.ar : header.fr}
               </div>
+              {groupKey !== 'other' ? (
+                <div className="grid grid-cols-[1fr_minmax(10rem,14rem)_minmax(9rem,13rem)_4.25rem] items-center gap-2 text-[11px] font-semibold text-ink-muted">
+                  <span />
+                  <span>{t('admin.printerColPrinter')}</span>
+                  <span>{t('admin.printerColPaper')}</span>
+                  <span className="text-center">{t('admin.printerColCopies')}</span>
+                </div>
+              ) : null}
               {rows.map((row) => {
                 const paperChoices = paperChoicesForKind(row.kind);
                 const currentVal = map[row.kind] ?? '';
@@ -234,13 +269,16 @@ export function PrinterPrefsPanel({
                   currentVal && !addedPrinters.includes(currentVal)
                     ? [currentVal, ...addedPrinters]
                     : addedPrinters;
+                const showCopies = row.group === 'dossier' || row.group === 'group7';
                 return (
                   <div
                     key={row.kind}
                     className={
-                      paperChoices.length > 0
-                        ? 'grid grid-cols-[1fr_minmax(10rem,14rem)_minmax(9rem,13rem)] items-center gap-2'
-                        : 'grid grid-cols-[1fr_minmax(10rem,14rem)] items-center gap-2'
+                      showCopies
+                        ? 'grid grid-cols-[1fr_minmax(10rem,14rem)_minmax(9rem,13rem)_4.25rem] items-center gap-2'
+                        : paperChoices.length > 0
+                          ? 'grid grid-cols-[1fr_minmax(10rem,14rem)_minmax(9rem,13rem)] items-center gap-2'
+                          : 'grid grid-cols-[1fr_minmax(10rem,14rem)] items-center gap-2'
                     }
                   >
                     <span className="flex min-w-0 items-center gap-1.5 text-[13px] font-medium text-ink" title={row.kind}>
@@ -275,6 +313,22 @@ export function PrinterPrefsPanel({
                           </option>
                         ))}
                       </select>
+                    ) : showCopies ? (
+                      <span className="text-[12px] text-ink-muted">—</span>
+                    ) : null}
+                    {showCopies ? (
+                      <input
+                        type="number"
+                        dir="ltr"
+                        min={PRINT_COPIES_MIN}
+                        max={PRINT_COPIES_MAX}
+                        step={1}
+                        className="desk-control h-7 w-full px-1 text-center text-[13px] tabular-nums"
+                        value={copiesMap[row.kind] ?? PRINT_COPIES_MIN}
+                        onChange={(e) => onCopiesChange(row.kind, e.target.value)}
+                        aria-label={t('admin.printerColCopies')}
+                        title={t('admin.printerCopiesHint')}
+                      />
                     ) : null}
                   </div>
                 );

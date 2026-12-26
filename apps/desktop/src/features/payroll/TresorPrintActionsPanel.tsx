@@ -53,6 +53,10 @@ export interface TresorPrintActionsPanelProps {
   reportCount: number;
   group7Count: number;
   hasAnySelection: boolean;
+  previewUseSavedCopies: boolean;
+  onPreviewUseSavedCopiesChange: (on: boolean) => void;
+  autoUseSavedCopies: boolean;
+  onAutoUseSavedCopiesChange: (on: boolean) => void;
   onPreview: () => void;
   onSave: () => void;
   onAutoPrint: () => void;
@@ -79,6 +83,21 @@ export function TresorPrintActionsPanel(p: TresorPrintActionsPanelProps) {
           <Icons.view size={17} aria-hidden />
           {p.busy ? t('tresor.printing') : t('tresor.modePreviewTitle')}
         </button>
+        <label className="flex cursor-pointer items-start gap-2 px-0.5 text-[12.5px] leading-snug text-ink">
+          <input
+            type="checkbox"
+            className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+            checked={p.previewUseSavedCopies}
+            disabled={p.busy}
+            onChange={(e) => p.onPreviewUseSavedCopiesChange(e.target.checked)}
+          />
+          <span>
+            <span className="font-semibold">{t('tresor.previewUseSavedCopies')}</span>
+            <span className="mt-0.5 block text-[12px] font-normal text-ink-secondary">
+              {t('tresor.previewUseSavedCopiesHint')}
+            </span>
+          </span>
+        </label>
         <button
           type="button"
           disabled={previewDisabled}
@@ -137,6 +156,21 @@ export function TresorPrintActionsPanel(p: TresorPrintActionsPanelProps) {
                 </option>
               ))}
             </ToolbarSelect>
+          </label>
+          <label className="flex cursor-pointer items-start gap-2 text-[12.5px] leading-snug text-ink">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
+              checked={p.autoUseSavedCopies}
+              disabled={p.busy}
+              onChange={(e) => p.onAutoUseSavedCopiesChange(e.target.checked)}
+            />
+            <span>
+              <span className="font-semibold">{t('tresor.autoUseSavedCopies')}</span>
+              <span className="mt-0.5 block text-[12px] font-normal text-ink-secondary">
+                {t('tresor.autoUseSavedCopiesHint')}
+              </span>
+            </span>
           </label>
         </div>
 

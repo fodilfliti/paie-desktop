@@ -19,9 +19,10 @@ mod win {
     use tauri::{AppHandle, Manager, Url, WebviewUrl, WebviewWindowBuilder};
     use webview2_com::Microsoft::Web::WebView2::Win32::{
         ICoreWebView2Environment6, ICoreWebView2PrintSettings, ICoreWebView2PrintSettings2,
-        ICoreWebView2_16, COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM,
-        COREWEBVIEW2_PRINT_ORIENTATION, COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE,
-        COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT, COREWEBVIEW2_PRINT_STATUS_SUCCEEDED,
+        ICoreWebView2_16, COREWEBVIEW2_PRINT_COLLATION_COLLATED,
+        COREWEBVIEW2_PRINT_DIALOG_KIND_SYSTEM, COREWEBVIEW2_PRINT_ORIENTATION,
+        COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE, COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT,
+        COREWEBVIEW2_PRINT_STATUS_SUCCEEDED,
     };
     use webview2_com::PrintCompletedHandler;
     use windows::core::{Interface, HSTRING};
@@ -58,11 +59,18 @@ mod win {
         (p.width_in, p.height_in, orient)
     }
 
+    fn clamp_copies(copies: i32) -> i32 {
+        copies.clamp(1, 9)
+    }
+
+    /// Returns print settings and whether WebView2 accepted the copy count.
+    /// When copies > 1 and SetCopies fails, the caller reprints the same job.
     fn print_settings_silent(
         env: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2Environment,
         html: &str,
         printer: Option<&str>,
-    ) -> Result<ICoreWebView2PrintSettings, String> {
+        copies: i32,
+    ) -> Result<(ICoreWebView2PrintSettings, bool), String> {
         let env6: ICoreWebView2Environment6 = env
             .cast()
             .map_err(|e| format!("Environment6: {e}"))?;
@@ -105,28 +113,51 @@ mod win {
             let _ = settings.SetHeaderTitle(&empty);
             let _ = settings.SetFooterUri(&empty);
         }
-        if let Some(name) = printer.map(str::trim).filter(|s| !s.is_empty()) {
-            let settings2: ICoreWebView2PrintSettings2 = settings
-                .cast()
-                .map_err(|e| format!("PrintSettings2: {e}"))?;
-            unsafe {
-                settings2
-                    .SetPrinterName(&HSTRING::from(name))
-                    .map_err(|e| format!("SetPrinterName: {e}"))?;
+        let copies = clamp_copies(copies);
+        let mut copies_applied = copies <= 1;
+        match settings.cast::<ICoreWebView2PrintSettings2>() {
+            Ok(settings2) => {
+                if let Some(name) = printer.map(str::trim).filter(|s| !s.is_empty()) {
+                    unsafe {
+                        settings2
+                            .SetPrinterName(&HSTRING::from(name))
+                            .map_err(|e| format!("SetPrinterName: {e}"))?;
+                    }
+                }
+                if copies > 1 {
+                    match unsafe { settings2.SetCopies(copies) } {
+                        Ok(()) => {
+                            let _ = unsafe {
+                                settings2.SetCollation(COREWEBVIEW2_PRINT_COLLATION_COLLATED)
+                            };
+                            copies_applied = true;
+                        }
+                        Err(_) => {
+                            copies_applied = false;
+                        }
+                    }
+                }
+            }
+            Err(e) => {
+                if printer.map(str::trim).filter(|s| !s.is_empty()).is_some() {
+                    return Err(format!("PrintSettings2: {e}"));
+                }
             }
         }
-        Ok(settings)
+        Ok((settings, copies_applied))
     }
 
-    /// Silent Print to named/default printer — used by Dev auto-print batch.
-    fn print_direct(
+    /// One silent Print. Returns whether the job used the requested copy count.
+    fn print_direct_once(
         window: &tauri::WebviewWindow,
         html: &str,
         printer: Option<&str>,
-    ) -> Result<(), String> {
+        copies: i32,
+        timeout_secs: u64,
+    ) -> Result<bool, String> {
         let html_owned = html.to_string();
         let printer_owned = printer.map(str::to_string);
-        let (tx, rx) = mpsc::channel::<Result<(), String>>();
+        let (tx, rx) = mpsc::channel::<Result<bool, String>>();
 
         window
             .with_webview(move |platform| {
@@ -134,10 +165,11 @@ mod win {
                     let _ = tx.send(Err(e));
                 };
                 let env = platform.environment();
-                let settings = match print_settings_silent(
+                let (settings, copies_applied) = match print_settings_silent(
                     &env,
                     &html_owned,
                     printer_owned.as_deref(),
+                    copies,
                 ) {
                     Ok(s) => s,
                     Err(e) => return send_err(e),
@@ -154,7 +186,9 @@ mod win {
                 let tx2 = tx.clone();
                 let handler = PrintCompletedHandler::create(Box::new(move |hr, status| {
                     let res = match hr {
-                        Ok(()) if status == COREWEBVIEW2_PRINT_STATUS_SUCCEEDED => Ok(()),
+                        Ok(()) if status == COREWEBVIEW2_PRINT_STATUS_SUCCEEDED => {
+                            Ok(copies_applied)
+                        }
                         Ok(()) => Err(format!("Print status={status:?}")),
                         Err(e) => Err(format!("Print: {e}")),
                     };
@@ -168,8 +202,29 @@ mod win {
             })
             .map_err(|e| format!("with_webview: {e}"))?;
 
-        rx.recv_timeout(Duration::from_secs(180))
+        rx.recv_timeout(Duration::from_secs(timeout_secs))
             .map_err(|_| "Print timeout".to_string())?
+    }
+
+    /// Silent Print to named/default printer — used by Dev auto-print and preview direct print.
+    /// Collated copies when WebView2 accepts SetCopies; otherwise the same job is sent again.
+    fn print_direct(
+        window: &tauri::WebviewWindow,
+        html: &str,
+        printer: Option<&str>,
+        copies: i32,
+    ) -> Result<(), String> {
+        let copies = clamp_copies(copies);
+        let timeout_secs = 180u64.saturating_mul(copies as u64).max(180);
+        let applied = print_direct_once(window, html, printer, copies, timeout_secs)?;
+        if applied || copies <= 1 {
+            return Ok(());
+        }
+        // SetCopies failed: reprint the same collated job until the count is reached.
+        for _ in 1..copies {
+            print_direct_once(window, html, printer, 1, 180)?;
+        }
+        Ok(())
     }
 
     fn ps_quote(s: &str) -> String {
@@ -419,6 +474,7 @@ Invoke-CimMethod -InputObject $pr -MethodName SetDefaultPrinter | Out-Null
         html: String,
         job_label: String,
         printer: Option<String>,
+        copies: i32,
     ) -> Result<SilentPrintResult, String> {
         let label = if job_label.trim().is_empty() {
             "job".into()
@@ -443,7 +499,7 @@ Invoke-CimMethod -InputObject $pr -MethodName SetDefaultPrinter | Out-Null
             let body = loaded.body.clone();
             let printer_opt = printer.clone();
             tauri::async_runtime::spawn_blocking(move || {
-                print_direct(&w, &body, printer_opt.as_deref())
+                print_direct(&w, &body, printer_opt.as_deref(), copies)
             })
             .await
             .map_err(|e| format!("join silent print: {e}"))?
@@ -496,14 +552,16 @@ pub async fn webview2_silent_print_html(
     html: String,
     job_label: String,
     printer: Option<String>,
+    copies: Option<i32>,
 ) -> Result<SilentPrintResult, String> {
+    let copies = copies.unwrap_or(1);
     #[cfg(windows)]
     {
-        win::webview2_silent_print_html(app, html, job_label, printer).await
+        win::webview2_silent_print_html(app, html, job_label, printer, copies).await
     }
     #[cfg(not(windows))]
     {
-        let _ = (app, html, printer);
+        let _ = (app, html, printer, copies);
         Ok(SilentPrintResult {
             ok: false,
             job_label,

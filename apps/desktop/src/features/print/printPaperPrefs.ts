@@ -108,9 +108,27 @@ export function applyPaperForm(
 
 /** Map Trésor dossier export file name → report kind (for auto-print). */
 export function kindForTresorFileName(name: string): string {
-  if (/_R1_|R1/.test(name)) return 'paieList';
-  if (/_R2_/.test(name)) return 'tresorRecap';
+  // 03b before 03: both contain R4.
+  if (/03b_R4/.test(name)) return 'tresorBankAvis';
+  if (/03_R4|_R4_/.test(name)) return 'tresorAvis';
+  if (/01_R1|_R1_/.test(name)) return 'paieList';
+  if (/02_R2|_R2_/.test(name)) return 'tresorRecap';
+  if (/04_R5|_R5_/.test(name)) return 'tresorIchar';
+  if (/05_R6|_R6_/.test(name)) return 'tresorChahadat';
+  // Combined CNAS job uses the same kind as the preview bundle.
+  if (/cnas\+detail|CNAS\+تفصيل/.test(name)) return 'cnas';
+  if (/cnas-detail|تفصيل_CNAS|07_R3/.test(name)) return 'cnasDetail';
+  if (/06_R3|سند_CNAS|_cnas/.test(name)) return 'cnas';
+  if (/08_R3|09_R3|_cos|أعمال_اجتماعية/.test(name)) return 'cos';
+  if (/10_IRG|G50/.test(name)) return 'declG50';
   if (/mandat-14100|حوالة-14100/.test(name)) return 'tresorCnas14100';
+  if (/titre-recettes-25|سند_إيرادات-25/.test(name)) return 'tresorCnas25Sanad';
   if (/etat-cotisation-25|بيان_مساهمة-25/.test(name)) return 'tresorCnas25Bayan';
+  if (/tableau-mandats|جدول_الحوالات/.test(name)) return 'tresorHawalaTable';
   return '';
+}
+
+/** True when the CNAS سند and تفصيل were saved as one file. */
+export function isCnasBundleFileName(name: string): boolean {
+  return /cnas\+detail|CNAS\+تفصيل/.test(name);
 }

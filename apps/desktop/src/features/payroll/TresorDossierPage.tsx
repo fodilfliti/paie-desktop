@@ -39,9 +39,17 @@ import {
 import type { DocumentLocale } from '../../types/printTemplate';
 import { loadAddedPrinters } from '../print/printPrinterPrefs';
 import { getPaperForKind } from '../print/printPaperPrefs';
+import {
+  autoCopiesForKind,
+  loadAutoUseSavedCopies,
+  loadPreviewUseSavedCopies,
+  saveAutoUseSavedCopies,
+  savePreviewUseSavedCopies,
+} from '../print/printCopyPrefs';
 import { PrinterPrefsPanel } from '../admin/PrinterPrefsPanel';
 import {
   autoPrintTresorDossier,
+  estimateAutoPrintCopies,
   listSystemPrinters,
   loadSavedDevPrinter,
   loadSavedDevSpecialPrinter,
@@ -269,6 +277,10 @@ export function TresorDossierPage() {
   const [autoPrintSummary, setAutoPrintSummary] = useState('');
   const [specialPrinter, setSpecialPrinter] = useState(() => loadSavedDevSpecialPrinter());
   const [autoPrintByPaper, setAutoPrintByPaper] = useState(false);
+  const [autoUseSavedCopies, setAutoUseSavedCopies] = useState(() => loadAutoUseSavedCopies());
+  const [previewUseSavedCopies, setPreviewUseSavedCopies] = useState(() =>
+    loadPreviewUseSavedCopies(),
+  );
 
   const selectedRun = useMemo(() => {
     const [ys, ms] = runKey.split('-');
@@ -616,6 +628,7 @@ export function TresorDossierPage() {
                 current: p.current,
                 total: p.total,
                 file: p.fileName ?? '',
+                copies: p.copies ?? 1,
               }),
             );
           }
@@ -1063,6 +1076,16 @@ export function TresorDossierPage() {
             reportCount={summaryReportCount}
             group7Count={summaryGroup7Count}
             hasAnySelection={hasAnySelection}
+            previewUseSavedCopies={previewUseSavedCopies}
+            onPreviewUseSavedCopiesChange={(on) => {
+              setPreviewUseSavedCopies(on);
+              savePreviewUseSavedCopies(on);
+            }}
+            autoUseSavedCopies={autoUseSavedCopies}
+            onAutoUseSavedCopiesChange={(on) => {
+              setAutoUseSavedCopies(on);
+              saveAutoUseSavedCopies(on);
+            }}
             onPreview={() => void printPack()}
             onSave={() => void saveFolder()}
             onAutoPrint={startAutoPrint}
@@ -1225,19 +1248,45 @@ export function TresorDossierPage() {
           const chosenSlices = slices.filter((s) => selected[s.id]);
           const scopedReports = applyPrintScope(reports, printScope);
           const chosenReports = REPORT_KEYS.filter((r) => scopedReports[r.key]);
-          const g7List: string[] = [];
+          const g7List: Array<{ name: string; kind: string }> = [];
           if (includeCnas14100 && matchesPrintScope('tresorCnas14100', printScope)) {
-            g7List.push(t('tresor.cnas14100'));
+            g7List.push({ name: t('tresor.cnas14100'), kind: 'tresorCnas14100' });
           }
           if (includeCnas25Sanad && matchesPrintScope('tresorCnas25Sanad', printScope)) {
-            g7List.push(t('tresor.cnas25Sanad'));
+            g7List.push({ name: t('tresor.cnas25Sanad'), kind: 'tresorCnas25Sanad' });
           }
           if (includeCnas25Bayan && matchesPrintScope('tresorCnas25Bayan', printScope)) {
-            g7List.push(t('tresor.cnas25Bayan'));
+            g7List.push({ name: t('tresor.cnas25Bayan'), kind: 'tresorCnas25Bayan' });
           }
           if (includeHawalaTable && matchesPrintScope('tresorHawalaTable', printScope)) {
-            g7List.push(t('tresor.hawalaTable'));
+            g7List.push({ name: t('tresor.hawalaTable'), kind: 'tresorHawalaTable' });
           }
+          const copyTotal = estimateAutoPrintCopies({
+            sliceCount: chosenSlices.length,
+            reports: scopedReports,
+            includeCnas14100: includeCnas14100 && matchesPrintScope('tresorCnas14100', printScope),
+            includeCnas25Sanad:
+              includeCnas25Sanad && matchesPrintScope('tresorCnas25Sanad', printScope),
+            includeCnas25Bayan:
+              includeCnas25Bayan && matchesPrintScope('tresorCnas25Bayan', printScope),
+            includeHawalaTable:
+              includeHawalaTable && matchesPrintScope('tresorHawalaTable', printScope),
+            hawalaTableOnly: chosenSlices.length === 0 || chosenReports.length === 0,
+            useSaved: autoUseSavedCopies,
+          });
+          const cnasBoth =
+            chosenReports.some((r) => r.key === 'includeR3Cnas') &&
+            chosenReports.some((r) => r.key === 'includeR3CnasDetail');
+          const copyMark = (kind: string) => {
+            const n =
+              cnasBoth && (kind === 'cnas' || kind === 'cnasDetail')
+                ? Math.max(
+                    autoCopiesForKind('cnas', autoUseSavedCopies),
+                    autoCopiesForKind('cnasDetail', autoUseSavedCopies),
+                  )
+                : autoCopiesForKind(kind, autoUseSavedCopies);
+            return ` × ${n}`;
+          };
           return (
             <div className="space-y-3 text-[14px] leading-relaxed text-ink">
               <div className="rounded-sm border border-strong bg-desk-chrome p-2.5">
@@ -1285,6 +1334,7 @@ export function TresorDossierPage() {
                         className="rounded-sm border border-desk bg-desk-raised px-2 py-0.5 text-[13px] font-medium text-ink"
                       >
                         {t(r.labelKey)}
+                        {copyMark(r.paperKind)}
                       </span>
                     ))}
                   </div>
@@ -1297,18 +1347,22 @@ export function TresorDossierPage() {
                     {fr ? `Groupe 7 (${g7List.length})` : `المجموعة 7 (${g7List.length})`}
                   </div>
                   <div className="flex flex-wrap gap-1.5">
-                    {g7List.map((name) => (
+                    {g7List.map((item) => (
                       <span
-                        key={name}
+                        key={item.kind}
                         className="rounded-sm border border-desk bg-desk-raised px-2 py-0.5 text-[13px] font-medium text-ink"
                       >
-                        {name}
+                        {item.name}
+                        {copyMark(item.kind)}
                       </span>
                     ))}
                   </div>
                 </div>
               ) : null}
 
+              <p className="text-[13px] font-semibold text-navy">
+                {t('tresor.autoPrintConfirmCopiesTotal', { count: copyTotal })}
+              </p>
               <p className="border-t border-strong pt-2 text-[14px] font-bold text-navy">
                 {t('tresor.autoPrintConfirmAsk')}
               </p>

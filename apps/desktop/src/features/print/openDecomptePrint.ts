@@ -101,6 +101,7 @@ import {
   fr3OverlayHtml,
   stampPrintPageNumbers,
 } from '@paie/shared';
+import { clampPrintCopies, startingPreviewCopies } from './printCopyPrefs';
 
 export type { DocumentLocale };
 
@@ -148,6 +149,8 @@ export interface PrintPayload {
   fr3OverlayKey?: string | null;
   /** Monotonic id so a closing preview cannot wipe a newer payload. */
   seq?: number;
+  /** Starting copies in preview. Direct print uses the value the clerk leaves. */
+  copies?: number;
 }
 
 /** Map print kind → FR3 overlay map key (P0 form-critical). */
@@ -398,12 +401,14 @@ export async function printHtmlForUser(
   jobLabel = 'report',
   printer?: string | null,
   mode: PrintUserMode = 'dialog',
+  copies = 1,
 ): Promise<boolean> {
   const prepared = preparePrintHtml(html, {
     ...prepareOpts,
     overlayOn: false,
   });
   const printerName = printer && printer.trim() ? printer.trim() : null;
+  const copyCount = clampPrintCopies(copies);
   if (isTauriRuntime()) {
     try {
       const { invoke } = await import('@tauri-apps/api/core');
@@ -413,6 +418,7 @@ export async function printHtmlForUser(
           html: prepared,
           jobLabel,
           printer: printerName,
+          copies: copyCount,
         });
         if (res.ok) return true;
       } else {
@@ -647,6 +653,11 @@ async function openTauriPrintWindow(
  */
 export async function openPrintPreview(payload: PrintPayload): Promise<boolean> {
   return enqueuePrint(async () => {
+    const copies =
+      payload.copies != null
+        ? clampPrintCopies(payload.copies)
+        : startingPreviewCopies(payload.kind || '');
+    payload = { ...payload, copies };
     const { title, html } = payload;
     if (isTauriRuntime()) {
       const ok = await openTauriPrintWindow(title, html, payload);
