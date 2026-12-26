@@ -10,7 +10,8 @@ import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
-export const PRELEVEMENTS_ROWS_PER_PAGE = 26;
+/** A4 portrait: header + 9.5pt rows leave room for the total and amount in words. */
+export const PRELEVEMENTS_ROWS_PER_PAGE = 34;
 
 function esc(s: string): string {
   return s
