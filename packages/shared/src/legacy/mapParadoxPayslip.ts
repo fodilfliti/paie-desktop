@@ -37,6 +37,8 @@ export async function mapParadoxPayslip(
     IRG: raw.IRG,
     SS: raw.SS,
     INDICE: raw.INDICE,
+    RETENUES: raw.RETENUES,
+    SOLIDARITE: raw.SOLIDARITE,
   });
 
   const existingId = ctx.getMappedId('payslip', slipLegacyKey);
@@ -107,7 +109,10 @@ export async function mapParadoxPayslip(
 
   const mutuelle = Math.max(0, parseMoney(raw.MUTUELLE));
   const oeuvre = Math.max(0, parseMoney(raw.RETENUES_OS));
-  const otherDed = Math.max(0, parseMoney(raw.RETENUES) + parseMoney(raw.SOLIDARITE));
+  // Paradox RETENUES is absence days (smallint, 0–30), not a dinar deduction.
+  // SOLIDARITE is the monthly money amount shown as اقتطاع ش.
+  const absenceDays = Math.min(30, Math.max(0, Math.round(parseMoney(raw.RETENUES))));
+  const otherDed = Math.max(0, parseMoney(raw.SOLIDARITE));
 
   if (!existingId) {
     ops.push({
@@ -122,7 +127,7 @@ export async function mapParadoxPayslip(
         ${sqlStr(headers.base_salary_enc)}, ${sqlStr(headers.iep_enc)},
         ${sqlStr(headers.gross_enc)}, ${sqlStr(headers.ss_enc)},
         ${sqlStr(headers.taxable_enc)}, ${sqlStr(headers.irg_enc)}, ${sqlStr(headers.net_enc)},
-        NULL, 0, ${mutuelle}, ${oeuvre}, ${otherDed},
+        NULL, ${absenceDays}, ${mutuelle}, ${oeuvre}, ${otherDed},
         ${sqlStr(now)}, ${sqlStr(now)}, 0, 0
       )`,
     });
@@ -135,7 +140,7 @@ export async function mapParadoxPayslip(
         gross_enc=${sqlStr(headers.gross_enc)}, ss_enc=${sqlStr(headers.ss_enc)},
         taxable_enc=${sqlStr(headers.taxable_enc)}, irg_enc=${sqlStr(headers.irg_enc)},
         net_enc=${sqlStr(headers.net_enc)},
-        mutuelle_da=${mutuelle}, oeuvre_social_da=${oeuvre}, other_deduction_da=${otherDed},
+        absence_days=${absenceDays}, mutuelle_da=${mutuelle}, oeuvre_social_da=${oeuvre}, other_deduction_da=${otherDed},
         updated_at=${sqlStr(now)}
       WHERE id=${sqlStr(payslipId)}`,
     });
