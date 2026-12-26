@@ -1,3 +1,4 @@
+import { isPlaceholderGradeName } from '@paie/shared';
 import { queryAll } from '../../db/client';
 
 export interface GradeOption {
@@ -97,6 +98,7 @@ export async function loadGradeOptions(): Promise<GradeOptions> {
   );
   const groups = new Map<string, GradeUsageRow[]>();
   for (const r of rows) {
+    if (isPlaceholderGradeName(r.name_ar)) continue;
     const key = groupKey(r.name_ar) || r.id;
     const arr = groups.get(key);
     if (arr) arr.push(r);

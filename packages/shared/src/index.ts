@@ -118,6 +118,7 @@ export * from './personnel/listTitContHtml';
 export * from './personnel/ficheEmploye';
 export * from './personnel/ficheEmployeHtml';
 export * from './personnel/careerState';
+export * from './personnel/placeholderGrade';
 export * from './personnel/experience';
 export * from './personnel/experienceHtml';
 export * from './personnel/listeAbsence';

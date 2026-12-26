@@ -14,6 +14,7 @@ import {
   TextField,
   useFlash,
 } from '../../components/ui';
+import { isPlaceholderGradeName } from '@paie/shared';
 import { queryAll, runSql } from '../../db/client';
 import { filiereLabel } from '../../lib/labels';
 import { useAuth, type RefTab } from '../auth/types';
@@ -192,9 +193,11 @@ export function ReferencesPage() {
       );
     } else if (activeTab === 'grades') {
       setRows(
-        await queryAll(
-          `SELECT id, code, name_ar, name_fr FROM ref_grade WHERE is_deleted=0 ORDER BY code, name_ar`,
-        ),
+        (
+          await queryAll<{ id: string; code: string | null; name_ar: string; name_fr: string | null }>(
+            `SELECT id, code, name_ar, name_fr FROM ref_grade WHERE is_deleted=0 ORDER BY code, name_ar`,
+          )
+        ).filter((r) => !isPlaceholderGradeName(r.name_ar)),
       );
     } else if (activeTab === 'banks') {
       setRows(

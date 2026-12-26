@@ -17,6 +17,7 @@ import {
   type ParadoxBundle,
   type ParadoxImportStats,
 } from './paradoxTypes';
+import { isPlaceholderGradeName } from '../personnel/placeholderGrade';
 import { newUuidFromLegacy, sqlStr } from './sql';
 import { buildFamilyCountSyncOps } from './syncFamilyCounts';
 import type { CategoryScaleRow } from '../payroll/categoryScale';
@@ -105,6 +106,7 @@ async function ensureRefs(
 
   for (const code of gradeCodes) {
     const name = gradeName(code);
+    if (isPlaceholderGradeName(name)) continue;
     const existingId = hooks.ctxExtras.resolveGradeId(code);
     if (existingId) {
       // Refresh labels (fixes cp850 mojibake from earlier dumps)

@@ -16,6 +16,7 @@ import {
   canPrintWorkAttestation,
   formatLeaveCertNo,
   matchesWorkerScope,
+  isPlaceholderGradeName,
   matchesWorkforceFilter,
   normalizeCareerState,
   type ListByRefKind,
@@ -528,7 +529,7 @@ export async function listPersonnelRefOptions(
     const rows = await queryAll<{ id: string; name_ar: string; name_fr: string | null }>(
       `SELECT id, name_ar, name_fr FROM ref_grade WHERE is_deleted=0 ORDER BY name_ar`,
     );
-    return rows.map((r) => ({
+    return rows.filter((r) => !isPlaceholderGradeName(r.name_ar)).map((r) => ({
       id: r.id,
       label: locale === 'fr' ? r.name_fr || r.name_ar : r.name_ar,
     }));

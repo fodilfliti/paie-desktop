@@ -83,4 +83,35 @@ describe('Paradox refs import', () => {
     const bank = db.prepare(`SELECT code, abr_ar FROM ref_bank`).all() as { code: string; abr_ar: string }[];
     assert.deepEqual(bank.map((b) => ({ ...b })), [{ code: '18', abr_ar: 'ب.ت.م' }]);
   });
+
+  it('does not import the **** placeholder grade', async () => {
+    const db = freshDb();
+    const withStar = bundle();
+    withStar.grades = [
+      { CD_GRADE: '000', GRADE: '****' },
+      { CD_GRADE: '008', GRADE: 'مفتش' },
+    ];
+    await applyParadoxBundle(withStar, {
+      exec: (sql) => {
+        db.exec(sql);
+      },
+      loadMap: () => new Map(),
+      nowIso: () => '2026-12-22T09:00:00.000Z',
+      ctxExtras: {
+        resolveGradeId: () => null,
+        resolveServiceId: () => null,
+        resolveBankId: () => null,
+        resolvePaymentMethodId: () => null,
+        encodeField: (p) => p,
+      },
+    });
+    const grades = db.prepare(`SELECT code, name_ar FROM ref_grade ORDER BY code`).all() as {
+      code: string;
+      name_ar: string;
+    }[];
+    assert.deepEqual(
+      grades.map((g) => ({ ...g })),
+      [{ code: '008', name_ar: 'مفتش' }],
+    );
+  });
 });

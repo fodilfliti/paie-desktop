@@ -33,6 +33,7 @@ export const MIGRATIONS = [
   { version: 32, name: '032_employee_regie', file: '032_employee_regie.sql' },
   { version: 33, name: '033_clean_grade_names', file: '033_clean_grade_names.sql' },
   { version: 34, name: '034_poste_superieur_hidden', file: '034_poste_superieur_hidden.sql' },
+  { version: 35, name: '035_hide_star_grade', file: '035_hide_star_grade.sql' },
 ] as const;
 
 export type MigrationMeta = (typeof MIGRATIONS)[number];
