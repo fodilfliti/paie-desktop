@@ -124,13 +124,18 @@ describe('prelevements OS list', () => {
     assert.equal(doc!.headcount, 1);
     assert.equal(doc!.total, 50);
     const html = buildPrelevementsHtml(doc!, 'ar');
+    const frHtml = buildPrelevementsHtml(doc!, 'fr');
     assert.equal(PRELEVEMENTS_AR.title, 'اقتطاعات الخدمات الاجتماعية');
-    assert.ok(html.includes(PRELEVEMENTS_AR.title));
-    assert.equal((html.match(/اقتطاعات الخدمات الاجتماعية/g) ?? []).length, 1);
+    assert.ok(html.includes(`${PRELEVEMENTS_AR.title} — مارس 2026`));
+    assert.ok(html.includes('الجمهوريــة الجزائريــة الديمقراطيــة الشعبيــة'));
+    assert.ok(html.includes('RÉPUBLIQUE ALGÉRIENNE DÉMOCRATIQUE ET POPULAIRE'));
+    assert.ok(!html.includes('صفحة'));
+    assert.ok(!html.includes('class="meta"'));
     assert.ok(html.includes(PRELEVEMENTS_AR.lastName));
     assert.ok(html.includes(PRELEVEMENTS_AR.firstName));
     assert.ok(html.includes('class="page"'));
     assert.ok(html.includes('table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }'));
+    assert.ok(frHtml.includes('Prélèvements des œuvres sociales — mars 2026'));
   });
 
   it('splits a long deduction list across pages', () => {

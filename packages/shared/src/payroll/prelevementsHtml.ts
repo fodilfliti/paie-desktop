@@ -7,6 +7,7 @@ import type { PrelevementsDocument, PrelevementsRow } from './prelevements';
 import { prelevementsLabels } from './prelevements';
 import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
+import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
 export const PRELEVEMENTS_ROWS_PER_PAGE = 26;
@@ -47,11 +48,15 @@ export function buildPrelevementsHtml(
 ): string {
   const fr = locale === 'fr';
   const L = prelevementsLabels(locale);
-  const republic = fr ? doc.org.republic_fr : doc.org.republic_ar;
+  const republicAr = doc.org.republic_ar;
+  const republicFr = (doc.org.republic_fr || '').trim().toLocaleUpperCase('fr-FR');
   const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
+  const direction = fr ? doc.org.direction_fr : doc.org.direction_ar;
   const office = fr ? doc.org.office_fr : doc.org.office_ar;
+  const period = fr
+    ? `${payrollMonthNameFr(doc.month)} ${doc.year}`
+    : `${payrollMonthNameAr(doc.month)} ${doc.year}`;
   const dir = fr ? 'ltr' : 'rtl';
-  const pageWord = fr ? 'Page' : 'صفحة';
   const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
 
   const pages: PrelevementsRow[][] = [];
@@ -80,16 +85,12 @@ export function buildPrelevementsHtml(
         : '';
       return `<div class="page${last ? '' : ' break'}">
   <header class="hdr">
-    <div class="rep">${esc(republic)}</div>
-    <div class="org">${esc(ministry)}</div>
-    <div class="org">${esc(office)}</div>
-    <div class="org">${esc(L.ordonnateur)} : <span dir="ltr">${esc(doc.ordonnateurCode)}</span></div>
-    <div class="title">${esc(L.title)} — ${esc(doc.periodLabel)}</div>
+    <div class="rep">${esc(republicAr)}</div>
+    <div class="rep-fr" dir="ltr">${esc(republicFr)}</div>
+    <div class="side">${esc(ministry)}<br/>${esc(direction)}<br/>${esc(office)}</div>
+    <div class="ord">${esc(L.ordonnateur)} : <span dir="ltr">${esc(doc.ordonnateurCode)}</span></div>
+    <div class="title">${esc(L.title)} — ${esc(period)}</div>
   </header>
-  <div class="meta">
-    <div><span dir="ltr">${doc.headcount}</span></div>
-    <div>${pageWord} <span dir="ltr">${i + 1} / ${pages.length}</span></div>
-  </div>
   <table>
     <thead>
       <tr>
@@ -117,11 +118,12 @@ export function buildPrelevementsHtml(
 ${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 9.5pt; color: #111; }
-.hdr { text-align: center; margin-bottom: 1.5mm; }
-.hdr .rep { font-size: 13pt; font-weight: 800; }
-.hdr .org { font-size: 9.5pt; font-weight: 700; margin-top: 0.6mm; }
-.hdr .title { font-size: 12pt; font-weight: 800; margin-top: 1.4mm; }
-.meta { display: flex; justify-content: space-between; margin: 1mm 0 2mm; font-size: 9.5pt; font-weight: 700; }
+.hdr { margin-bottom: 2mm; }
+.hdr .rep { text-align: center; font-size: 13pt; font-weight: 800; }
+.hdr .rep-fr { text-align: center; font-size: 9.5pt; font-weight: 700; margin-top: 0.4mm; letter-spacing: 0.02em; }
+.hdr .side { font-size: 9.5pt; font-weight: 700; margin-top: 1.2mm; text-align: ${fr ? 'left' : 'right'}; line-height: 1.35; }
+.hdr .ord { font-size: 10pt; font-weight: 700; margin-top: 1mm; text-align: ${fr ? 'left' : 'right'}; }
+.hdr .title { text-align: center; font-size: 12pt; font-weight: 800; margin-top: 1.4mm; }
 table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
 th, td { border: 1px solid #222; padding: 0.9mm 1.4mm; vertical-align: middle; }
 th { background: #eee; font-weight: 700; font-size: 9pt; }
