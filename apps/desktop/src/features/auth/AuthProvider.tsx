@@ -53,13 +53,16 @@ function pageAllowed(roles: RoleCode[], page: AppPage): boolean {
     if (!showRegulatoryPayrollPages()) return false;
     return roles.some((r) => r === 'admin' || r === 'accountant');
   }
+  // التذكيرات (rappels): admin only — hidden from accountant and personnel.
+  if (page === 'payroll-rappels') {
+    return roles.includes('admin');
+  }
   if (
     page === 'payroll' ||
     page === 'payroll-slip' ||
     page === 'payroll-rendement' ||
     page === 'payroll-decomptes' ||
-    page === 'payroll-tresor' ||
-    page === 'payroll-rappels'
+    page === 'payroll-tresor'
   ) {
     return roles.some((r) => r === 'admin' || r === 'accountant');
   }
