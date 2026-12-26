@@ -8,7 +8,7 @@ import { compteEmpLabels } from './compteEmp';
 import type { DocumentLocale } from './decompteHtml';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
-export const COMPTE_EMP_ROWS_PER_PAGE = 24;
+export const COMPTE_EMP_ROWS_PER_PAGE = 22;
 
 function esc(s: string): string {
   return s
@@ -39,13 +39,13 @@ export function buildCompteEmpHtml(
 ): string {
   const fr = locale === 'fr';
   const L = compteEmpLabels(locale);
-  const republic = fr ? doc.org.republic_fr : doc.org.republic_ar;
+  const republicAr = doc.org.republic_ar;
+  const republicFr = (doc.org.republic_fr || '').trim().toLocaleUpperCase('fr-FR');
   const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
+  const direction = fr ? doc.org.direction_fr : doc.org.direction_ar;
   const office = fr ? doc.org.office_fr : doc.org.office_ar;
-  const place = fr ? doc.org.place_fr : doc.org.place_ar;
   const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
   const dir = fr ? 'ltr' : 'rtl';
-  const pageWord = fr ? 'Page' : 'صفحة';
   const flat = flatten(doc);
 
   const pages: FlatRow[][] = [];
@@ -94,17 +94,14 @@ export function buildCompteEmpHtml(
       closeTable();
       return `<div class="page${last ? '' : ' break'}">
   <header class="hdr">
-    <div class="rep">${esc(republic)}</div>
-    <div class="org">${esc(ministry)}<br/>${esc(office)}<br/>${esc(place)}</div>
+    <div class="rep">${esc(republicAr)}</div>
+    <div class="rep-fr" dir="ltr">${esc(republicFr)}</div>
+    <div class="side">${esc(ministry)}<br/>${esc(direction)}<br/>${esc(office)}</div>
+    <div class="ord">${esc(L.ordonnateur)} : <span dir="ltr">${esc(doc.ordonnateurCode)}</span></div>
     <div class="title">${esc(L.title)}</div>
     <div class="sub">${esc(L.byGrade)}</div>
   </header>
-  <div class="meta">
-    <div>${esc(employees)}</div>
-    <div dir="ltr">${esc(doc.printDate)}</div>
-    <div><span dir="ltr">${doc.headcount}</span></div>
-    <div>${pageWord} <span dir="ltr">${pi + 1} / ${pages.length}</span></div>
-  </div>
+  <div class="meta">${esc(employees)}</div>
   ${body}
 </div>`;
     })
@@ -119,12 +116,14 @@ export function buildCompteEmpHtml(
 ${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 9.5pt; color: #111; }
-.hdr { text-align: center; margin-bottom: 1.5mm; }
-.hdr .rep { font-size: 13pt; font-weight: 700; }
-.hdr .org { font-size: 9.5pt; font-weight: 700; margin-top: 0.8mm; line-height: 1.35; }
-.hdr .title { font-size: 12pt; font-weight: 800; margin-top: 1.6mm; text-decoration: underline; }
-.hdr .sub { font-size: 9.5pt; margin-top: 0.6mm; }
-.meta { display: flex; justify-content: space-between; margin: 1.2mm 0 2mm; font-size: 9.5pt; font-weight: 700; }
+.hdr { margin-bottom: 1.5mm; }
+.hdr .rep { text-align: center; font-size: 13pt; font-weight: 800; }
+.hdr .rep-fr { text-align: center; font-size: 9.5pt; font-weight: 700; margin-top: 0.4mm; letter-spacing: 0.02em; }
+.hdr .side { font-size: 9.5pt; font-weight: 700; margin-top: 1.2mm; text-align: ${fr ? 'left' : 'right'}; line-height: 1.35; }
+.hdr .ord { font-size: 10pt; font-weight: 700; margin-top: 1mm; text-align: ${fr ? 'left' : 'right'}; }
+.hdr .title { text-align: center; font-size: 12pt; font-weight: 800; margin-top: 1.4mm; }
+.hdr .sub { text-align: center; font-size: 9.5pt; margin-top: 0.4mm; }
+.meta { margin: 1mm 0 2mm; font-size: 9.5pt; font-weight: 700; text-align: ${fr ? 'left' : 'right'}; }
 .grade { margin-bottom: 2.2mm; }
 .grade-hdr { margin: 1mm 0; font-size: 10pt; }
 .grade-hdr .lab { margin-inline-end: 2mm; }

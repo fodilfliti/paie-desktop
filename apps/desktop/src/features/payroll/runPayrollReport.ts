@@ -261,7 +261,8 @@ export async function runPayrollReport(
         };
       }),
     );
-    const doc = buildCompteEmpDocument({ rows, org });
+    const meta = await loadTresorMeta();
+    const doc = buildCompteEmpDocument({ rows, org, ordonnateurCode: meta.ordonnateur_code });
     if (!doc) return fail('payroll.printScopeEmpty');
     if (!(await openCompteEmpPrint(doc, locale))) return fail('payroll.printBlocked');
     return ok('payroll.printCompteEmpOpened', { count: doc.headcount });

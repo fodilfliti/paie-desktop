@@ -3,6 +3,7 @@
  * Employees with bank account, grouped by grade.
  */
 import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
+import { MANDAT_AR } from './mandatFr3';
 
 export interface CompteEmpRowInput {
   matricule: string;
@@ -32,6 +33,7 @@ export interface CompteEmpGroup {
 export interface CompteEmpDocument {
   org: OrgHeader;
   printDate: string;
+  ordonnateurCode: string;
   employeesLabel_ar: string;
   employeesLabel_fr: string;
   groups: CompteEmpGroup[];
@@ -40,8 +42,9 @@ export interface CompteEmpDocument {
 }
 
 export const COMPTE_EMP_AR = {
-  title: 'قائمــــة المستخدميـــــــن',
+  title: 'قائمة الحسابات',
   byGrade: '(حسب الرتبة)',
+  ordonnateur: 'آمر بالصرف الثانوي',
   grade: 'الرتبة',
   lineNo: 'الرقم',
   lastName: 'اللقب',
@@ -55,8 +58,9 @@ export const COMPTE_EMP_AR = {
 } as const;
 
 export const COMPTE_EMP_FR = {
-  title: 'Liste des agents',
+  title: 'Liste des comptes',
   byGrade: '(par grade)',
+  ordonnateur: 'Ordonnateur secondaire',
   grade: 'Grade',
   lineNo: 'N°',
   lastName: 'Nom',
@@ -98,6 +102,7 @@ export function buildCompteEmpDocument(opts: {
   rows: CompteEmpRowInput[];
   org?: Partial<OrgHeader>;
   printDate?: string;
+  ordonnateurCode?: string;
 }): CompteEmpDocument | null {
   if (opts.rows.length === 0) return null;
   const org: OrgHeader = { ...DEFAULT_ORG_HEADER, ...opts.org };
@@ -142,6 +147,7 @@ export function buildCompteEmpDocument(opts: {
   return {
     org,
     printDate,
+    ordonnateurCode: opts.ordonnateurCode ?? MANDAT_AR.defaultOrdonnateurCode,
     employeesLabel_ar: mix.ar,
     employeesLabel_fr: mix.fr,
     groups,

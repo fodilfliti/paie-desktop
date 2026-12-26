@@ -17,6 +17,7 @@ import { retargetPageGeometry } from '../print/pageGeometry';
 describe('compteEmp list', () => {
   it('groups by grade and builds HTML', () => {
     const doc = buildCompteEmpDocument({
+      ordonnateurCode: '1005200013020',
       rows: [
         {
           matricule: '1',
@@ -42,12 +43,23 @@ describe('compteEmp list', () => {
     assert.equal(doc!.groups.length, 1);
     assert.equal(doc!.headcount, 2);
     const html = buildCompteEmpHtml(doc!, 'ar');
+    const frHtml = buildCompteEmpHtml(doc!, 'fr');
+    assert.equal(COMPTE_EMP_AR.title, 'قائمة الحسابات');
     assert.ok(html.includes(COMPTE_EMP_AR.title));
+    assert.ok(html.includes('الجمهوريــة الجزائريــة الديمقراطيــة الشعبيــة'));
+    assert.ok(html.includes('RÉPUBLIQUE ALGÉRIENNE DÉMOCRATIQUE ET POPULAIRE'));
+    assert.ok(html.includes('آمر بالصرف الثانوي'));
+    assert.ok(html.includes('1005200013020'));
+    assert.ok(!html.includes('صفحة'));
+    assert.ok(!html.includes(`<span dir="ltr">${doc!.headcount}</span>`));
+    assert.ok(html.includes(doc!.employeesLabel_ar));
     assert.ok(html.includes('123'));
     assert.ok(html.includes('CCP'));
     assert.ok(html.includes('BDL'));
     assert.ok(html.includes(COMPTE_EMP_AR.payMode));
     assert.ok(html.includes('table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }'));
+    assert.ok(frHtml.includes('Liste des comptes'));
+    assert.ok(frHtml.includes('Ordonnateur secondaire'));
   });
 });
 
