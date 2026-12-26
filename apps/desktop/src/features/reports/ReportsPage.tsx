@@ -3,7 +3,7 @@ import { PageFrame } from '../../components/ui';
 import { useAuth, type AppPage } from '../auth/types';
 import { showInNav } from '../../config/navVisibility';
 import { usePayrollReport } from '../payroll/PayrollReportProvider';
-import type { PayrollReportKind } from '../payroll/payrollReports';
+import { isDossierOnlyPayrollReport, type PayrollReportKind } from '../payroll/payrollReports';
 import type { PersonnelReportKind } from '../personnel/personnelReports';
 import { REPORT_CATALOG } from './catalog';
 
@@ -54,7 +54,10 @@ const CATALOG_PAGE: Partial<Record<string, AppPage>> = {
 
 function catalogVisible(id: string): boolean {
   const page = CATALOG_PAGE[id];
-  return !page || showInNav(page);
+  if (page && !showInNav(page)) return false;
+  const kind = CATALOG_TO_KIND[id];
+  if (kind && isDossierOnlyPayrollReport(kind)) return false;
+  return true;
 }
 
 export function ReportsPage() {

@@ -53,6 +53,11 @@ export interface PayrollReportDef {
   fields: ReportFieldId[];
   /** Accountant/admin only (ASCII export) */
   needsAccountant?: boolean;
+  /**
+   * Old app prints this only after choosing one bank and a mandat number.
+   * Hidden from the general print menu; print it from دوسية الخزينة.
+   */
+  dossierOnly?: boolean;
   group: 'print' | 'export';
 }
 
@@ -102,6 +107,7 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
     labelKey: 'payroll.printBatchMandat',
     code: 'T1',
     fields: PRINT_FIELDS,
+    dossierOnly: true,
     group: 'print',
   },
   {
@@ -109,6 +115,7 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
     labelKey: 'payroll.printBatchCnas',
     code: 'CNAS',
     fields: PRINT_FIELDS,
+    dossierOnly: true,
     group: 'print',
   },
   {
@@ -116,6 +123,7 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
     labelKey: 'payroll.printBatchCnasDetail',
     code: 'CNAS',
     fields: PRINT_FIELDS,
+    dossierOnly: true,
     group: 'print',
   },
   {
@@ -123,6 +131,7 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
     labelKey: 'payroll.printBatchCos',
     code: 'COS',
     fields: PRINT_FIELDS,
+    dossierOnly: true,
     group: 'print',
   },
   {
@@ -130,6 +139,7 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
     labelKey: 'payroll.printBatchPaieList',
     code: 'R1',
     fields: PRINT_FIELDS,
+    dossierOnly: true,
     group: 'print',
   },
   {
@@ -137,6 +147,7 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
     labelKey: 'payroll.printBatchPaieGlobal',
     code: 'T1',
     fields: PRINT_FIELDS,
+    dossierOnly: true,
     group: 'print',
   },
   {
@@ -165,6 +176,7 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
     labelKey: 'payroll.printBatchTresorAvis',
     code: 'R4',
     fields: PRINT_FIELDS,
+    dossierOnly: true,
     group: 'print',
   },
   {
@@ -172,6 +184,7 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
     labelKey: 'payroll.printBatchTresorSosial',
     code: 'SOSIAL',
     fields: PRINT_FIELDS,
+    dossierOnly: true,
     group: 'print',
   },
   {
@@ -179,6 +192,7 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
     labelKey: 'payroll.printBatchTresorCnas25',
     code: '25%',
     fields: PRINT_FIELDS,
+    dossierOnly: true,
     group: 'print',
   },
   {
@@ -211,6 +225,11 @@ export function payrollReportDef(kind: PayrollReportKind): PayrollReportDef {
   const def = PAYROLL_REPORTS.find((r) => r.kind === kind);
   if (!def) throw new Error(`Unknown payroll report: ${kind}`);
   return def;
+}
+
+/** Mandat / payment-method documents that belong only to the Trésor dossier. */
+export function isDossierOnlyPayrollReport(kind: string): boolean {
+  return PAYROLL_REPORTS.some((r) => r.kind === kind && r.dossierOnly === true);
 }
 
 export function exportChannelForKind(kind: PayrollReportKind): BankAsciiChannel | null {

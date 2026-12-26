@@ -1067,6 +1067,7 @@ export function PayrollPage() {
                 PAYROLL_REPORTS.filter(
                   (r) =>
                     r.group === 'print' &&
+                    !r.dossierOnly &&
                     (r.kind !== 'print-cnas-detail' || showCnasDetailReport()),
                 ).map((r) => [r.kind, r]),
               );

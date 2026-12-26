@@ -77,6 +77,7 @@ import {
 } from './payrollCalc';
 import {
   exportChannelForKind,
+  isDossierOnlyPayrollReport,
   type PayrollReportKind,
 } from './payrollReports';
 
@@ -200,6 +201,10 @@ export async function runPayrollReport(
 ): Promise<PayrollReportResult> {
   const locale = options.locale;
   savePrintLocale(locale);
+
+  if (isDossierOnlyPayrollReport(kind)) {
+    return fail('payroll.printDossierOnly');
+  }
 
   // P1: employee bank list — no payroll month required
   if (kind === 'print-compte-emp') {

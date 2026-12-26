@@ -326,6 +326,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               const payrollPrint = PAYROLL_REPORTS.filter(
                 (r) =>
                   r.group === 'print' &&
+                  !r.dossierOnly &&
                   (r.kind !== 'print-cnas-detail' || showCnasDetailReport()),
               );
               const printSub: MenuGroup['items'] = [];
