@@ -1,9 +1,11 @@
 /**
- * HTML for r_prelevements — A4 portrait, split into pages.
+ * HTML for r_prelevements — A4 portrait list, split into pages.
+ * Header follows the same office block as the other kept payroll lists.
  */
 import type { PrelevementsDocument, PrelevementsRow } from './prelevements';
 import { prelevementsLabels } from './prelevements';
 import type { DocumentLocale } from './decompteHtml';
+import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
 export const PRELEVEMENTS_ROWS_PER_PAGE = 22;
@@ -31,9 +33,8 @@ function round2(n: number): number {
 function rowHtml(r: PrelevementsRow): string {
   return `<tr>
       <td class="n">${r.lineNo}</td>
-      <td>${esc(r.lastName)}</td>
-      <td>${esc(r.firstName)}</td>
       <td class="mat" dir="ltr">${esc(r.matricule)}</td>
+      <td class="name">${esc(r.fullName)}</td>
       <td class="num" dir="ltr">${esc(fmtDa(r.amount))}</td>
     </tr>`;
 }
@@ -47,10 +48,9 @@ export function buildPrelevementsHtml(
   const republic = fr ? doc.org.republic_fr : doc.org.republic_ar;
   const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
   const office = fr ? doc.org.office_fr : doc.org.office_ar;
-  const place = fr ? doc.org.place_fr : doc.org.place_ar;
   const dir = fr ? 'ltr' : 'rtl';
   const pageWord = fr ? 'Page' : 'صفحة';
-  const pageTotal = fr ? 'Total page' : 'مجموع الصفحة';
+  const words = fr ? doc.amountInWords_fr : doc.amountInWords_ar;
 
   const pages: PrelevementsRow[][] = [];
   for (let i = 0; i < doc.rows.length; i += PRELEVEMENTS_ROWS_PER_PAGE) {
@@ -62,37 +62,44 @@ export function buildPrelevementsHtml(
     .map((chunk, i) => {
       const last = i === pages.length - 1;
       const chunkTotal = round2(chunk.reduce((s, r) => s + r.amount, 0));
-      const footLabel = last ? L.total : pageTotal;
+      const footLabel = last ? L.totalAll : L.total;
       const footAmount = last ? doc.total : chunkTotal;
       const foot =
         chunk.length === 0
           ? ''
           : `<tfoot>
       <tr>
-        <td colspan="4">${esc(footLabel)}</td>
+        <td colspan="3">${esc(footLabel)}</td>
         <td class="num" dir="ltr">${esc(fmtDa(footAmount))}</td>
       </tr>
     </tfoot>`;
+      const wordsLine = last
+        ? `<footer class="foot">${amountWordsLineHtml(L.amountWordsPrefix, words, fr ? 'fr' : 'ar', esc)}</footer>`
+        : '';
       return `<div class="page${last ? '' : ' break'}">
   <header class="hdr">
     <div class="rep">${esc(republic)}</div>
-    <div class="org">${esc(ministry)}\n${esc(office)}\n${esc(place)}</div>
-    <div class="title">${esc(L.title)}</div>
-    <div class="mois">${esc(doc.periodLabel)} — ${pageWord} <span dir="ltr">${i + 1} / ${pages.length}</span></div>
+    <div class="org">${esc(ministry)} — ${esc(office)}</div>
+    <div class="org">${esc(L.ordonnateur)} : <span dir="ltr">${esc(doc.ordonnateurCode)}</span></div>
+    <div class="title">${esc(L.title)} — ${esc(doc.periodLabel)}</div>
   </header>
+  <div class="meta">
+    <div>${doc.headcount}</div>
+    <div>${pageWord} <span dir="ltr">${i + 1} / ${pages.length}</span></div>
+  </div>
   <table>
     <thead>
       <tr>
         <th>${esc(L.lineNo)}</th>
-        <th>${esc(L.lastName)}</th>
-        <th>${esc(L.firstName)}</th>
         <th>${esc(L.matricule)}</th>
+        <th>${esc(L.fullName)}</th>
         <th>${esc(L.amount)}</th>
       </tr>
     </thead>
     <tbody>${chunk.map(rowHtml).join('\n')}</tbody>
     ${foot}
   </table>
+  ${wordsLine}
 </div>`;
     })
     .join('\n');
@@ -106,19 +113,24 @@ export function buildPrelevementsHtml(
 ${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 12pt; color: #111; }
-.hdr { text-align: center; margin-bottom: 3mm; }
-.hdr .rep { font-size: 15pt; font-weight: 700; }
-.hdr .org { font-size: 12pt; font-weight: 700; margin-top: 1.2mm; white-space: pre-line; }
-.hdr .title { font-size: 13.5pt; font-weight: 800; margin-top: 2.5mm; }
-.hdr .mois { font-size: 12.5pt; font-weight: 700; margin-top: 1.5mm; }
-table { width: 100%; border-collapse: collapse; margin-top: 2mm; font-size: 12pt; }
-th, td { border: 1px solid #333; padding: 1.7mm 2mm; }
-th { background: #f2f2f2; font-weight: 700; font-size: 12pt; }
-td.n, td.mat { text-align: center; }
-td.num { text-align: center; font-variant-numeric: tabular-nums; }
-tfoot td { font-weight: 700; background: #f7f7f7; }
+.hdr { text-align: center; margin-bottom: 2mm; }
+.hdr .rep { font-size: 16pt; font-weight: 800; }
+.hdr .org { font-size: 12pt; font-weight: 700; margin-top: 1mm; }
+.hdr .title { font-size: 14pt; font-weight: 800; margin-top: 2mm; }
+.meta { display: flex; justify-content: space-between; margin: 1.5mm 0 2.5mm; font-size: 12pt; font-weight: 700; }
+table { width: 100%; border-collapse: collapse; font-size: 12pt; }
+th, td { border: 1px solid #222; padding: 1.6mm 2mm; vertical-align: middle; }
+th { background: #eee; font-weight: 700; font-size: 12pt; }
+td.n, td.mat, td.num { text-align: center; font-variant-numeric: tabular-nums; }
+td.n { width: 16mm; }
+td.mat { width: 28mm; }
+td.name { text-align: center; font-weight: 600; }
+td.num { width: 36mm; }
+tfoot td { font-weight: 700; background: #f5f5f5; }
+.foot { margin-top: 4mm; font-size: 12pt; font-weight: 700; }
 .page.break { break-after: page; page-break-after: always; }
 tr { break-inside: avoid; page-break-inside: avoid; }
+${AMOUNT_WORDS_CSS}
 </style>
 </head>
 <body>

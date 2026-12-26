@@ -102,7 +102,10 @@ describe('prelevements OS list', () => {
     assert.equal(doc!.headcount, 1);
     assert.equal(doc!.total, 50);
     const html = buildPrelevementsHtml(doc!, 'ar');
+    assert.equal(PRELEVEMENTS_AR.title, 'اقتطاعات الخدمات الاجتماعية');
     assert.ok(html.includes(PRELEVEMENTS_AR.title));
+    assert.equal((html.match(/اقتطاعات الخدمات الاجتماعية/g) ?? []).length, 2);
+    assert.ok(html.includes('الاسم و اللقب'));
     assert.ok(html.includes('class="page"'));
     assert.ok(html.includes('font-size: 12pt'));
   });
@@ -117,6 +120,6 @@ describe('prelevements OS list', () => {
     const doc = buildPrelevementsDocument({ year: 2026, month: 3, rows });
     const html = buildPrelevementsHtml(doc!, 'ar');
     assert.equal((html.match(/class="page/g) ?? []).length, 2);
-    assert.equal((html.match(/>المجموع</g) ?? []).length, 1);
+    assert.equal((html.match(/المجموع الكلي/g) ?? []).length, 1);
   });
 });

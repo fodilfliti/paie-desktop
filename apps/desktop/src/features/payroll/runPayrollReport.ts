@@ -649,12 +649,16 @@ export async function runPayrollReport(
   if (kind === 'print-prelevements') {
     const rows = [];
     for (const slip of scopedSlips) {
+      const worker = await loadWorkerForCalc(slip.employee_id);
       const adj = await loadAdj(slip.id);
       rows.push({
         matricule: slip.matricule ?? '',
         lastName: (slip.last_name_ar ?? '').trim(),
         firstName: (slip.first_name_ar ?? '').trim(),
         amount: adj.oeuvre_social_da,
+        indexNo: worker?.base_index ?? null,
+        degree: worker?.echelon_index ?? null,
+        postePoints: worker?.poste_superieur_index ?? null,
       });
     }
     const doc = buildPrelevementsDocument({ rows, year, month, org });
