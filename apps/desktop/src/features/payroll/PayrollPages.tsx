@@ -1419,11 +1419,12 @@ export function PayrollPage() {
           {
             key: 'print',
             header: t('payroll.printMenu'),
-            width: '110px',
+            width: '52px',
             stopRowClick: true,
             cell: (s) => (
               <ToolbarMenu
                 icon={Icons.print}
+                iconOnly
                 label={t('payroll.printMenu')}
                 disabled={printBusyId === s.id}
                 items={[

@@ -29,6 +29,7 @@ export function ToolbarMenu({
   header,
   title,
   icon: TriggerIcon,
+  iconOnly,
 }: {
   label: string;
   disabled?: boolean;
@@ -37,6 +38,8 @@ export function ToolbarMenu({
   header?: ReactNode;
   title?: string;
   icon?: LucideIcon;
+  /** Compact trigger: icon only, label used as tooltip and aria-label. */
+  iconOnly?: boolean;
 }) {
   const [open, setOpen] = useState(false);
   const [menuPos, setMenuPos] = useState<{ top: number; left?: number; right?: number } | null>(
@@ -121,7 +124,10 @@ export function ToolbarMenu({
         disabled={disabled}
         aria-haspopup="menu"
         aria-expanded={open}
-        className={`btn btn-secondary inline-flex items-center gap-1.5 !px-2 ${open ? '!border-accent !bg-control-hover' : ''}`}
+        aria-label={iconOnly ? (title ?? label) : undefined}
+        className={`btn btn-secondary inline-flex items-center ${
+          iconOnly ? '!px-1.5' : 'gap-1.5 !px-2'
+        } ${open ? '!border-accent !bg-control-hover' : ''}`}
         onClick={() => {
           if (disabled) return;
           setOpen((v) => !v);
@@ -130,10 +136,14 @@ export function ToolbarMenu({
         {TriggerIcon ? (
           <TriggerIcon size={ICON_SIZE.button} aria-hidden className="shrink-0" />
         ) : null}
-        {label}
-        <span className="ms-1 text-[11px] opacity-70" aria-hidden>
-          ▾
-        </span>
+        {iconOnly ? null : (
+          <>
+            {label}
+            <span className="ms-1 text-[11px] opacity-70" aria-hidden>
+              ▾
+            </span>
+          </>
+        )}
       </button>
       {open && menuPos
         ? createPortal(
