@@ -1,9 +1,11 @@
 /**
  * Backup page — any role: destination + auto flags + copy now.
- * Restore / factory / crypto tools: admin / hidden super only.
+ * Standalone: any role may restore another DB file (USB handoff).
+ * Cloud / LAN: restore stays admin-only. Factory / crypto: hidden super.
  */
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { APP_SETTING_KEYS, parseDeployMode, type DeployMode } from '@paie/shared';
 import {
   Button,
   CommandBar,
@@ -15,7 +17,8 @@ import {
   useFlashMsg,
   Icons,
 } from '../../components/ui';
-import { showAdvancedAdminTools } from '../../config/env';
+import { desktopBootstrap, showAdvancedAdminTools } from '../../config/env';
+import { queryAll } from '../../db/client';
 import { useAuth } from '../auth/types';
 import {
   backupAvailable,
@@ -31,6 +34,8 @@ export function AdminBackupPage() {
   const isAdmin = hasRole('admin');
   const showAdvanced = showAdvancedAdminTools(user?.username);
   const { setMsg, setMsgTone } = useFlashMsg();
+  const [deployMode, setDeployMode] = useState<DeployMode | null>(null);
+  const canRestore = isAdmin || deployMode === 'standalone';
   const [backupBusy, setBackupBusy] = useState(false);
   const [restoreOpen, setRestoreOpen] = useState(false);
   const [factoryOpen, setFactoryOpen] = useState(false);
@@ -58,6 +63,20 @@ export function AdminBackupPage() {
   useEffect(() => {
     void refreshFieldCryptoStatus();
   }, [isHiddenSuper]);
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const rows = await queryAll<{ value_plain: string | null }>(
+          `SELECT value_plain FROM app_settings WHERE key=? AND is_deleted=0 LIMIT 1`,
+          [APP_SETTING_KEYS.deployMode],
+        );
+        setDeployMode(parseDeployMode(rows[0]?.value_plain, desktopBootstrap.deployMode));
+      } catch {
+        setDeployMode(desktopBootstrap.deployMode);
+      }
+    })();
+  }, []);
 
   useEffect(() => {
     if (!isHiddenSuper) {
@@ -158,7 +177,7 @@ export function AdminBackupPage() {
   }
 
   async function onRestoreConfirm() {
-    if (!isAdmin) return;
+    if (!canRestore) return;
     setRestoreOpen(false);
     setBackupBusy(true);
     try {
@@ -313,7 +332,9 @@ export function AdminBackupPage() {
           ? t('admin.backupPageSubtitle')
           : isAdmin
             ? t('admin.backupPageSubtitleSimple')
-            : t('admin.autoBackupPageSubtitle')
+            : canRestore
+              ? t('admin.autoBackupPageSubtitleStandalone')
+              : t('admin.autoBackupPageSubtitle')
       }
       command={
         <CommandBar>
@@ -399,7 +420,7 @@ export function AdminBackupPage() {
             ) : null}
           </Section>
 
-          {isAdmin ? (
+          {canRestore ? (
             <Section
               title={t('admin.backupRestore')}
               hint={t('admin.backupHint')}

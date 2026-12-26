@@ -889,6 +889,7 @@
     "backupBrowserOnly": "Sauvegarde disponible uniquement dans l’app bureau",
     "autoBackupPageTitle": "Sauvegarde locale",
     "autoBackupPageSubtitle": "Choisir le dossier et la copie auto à l’ouverture/fermeture — sur ce PC seulement",
+    "autoBackupPageSubtitleStandalone": "Copier la base ou restaurer un autre fichier de base depuis une clé USB — sur ce PC seulement",
     "autoBackupTitle": "Sauvegarde automatique",
     "autoBackupHint": "Copie quotidienne dans OjorDesk-Backup à l’ouverture ou à la fermeture.",
     "autoBackupCurrent": "Dossier choisi : {{path}}",

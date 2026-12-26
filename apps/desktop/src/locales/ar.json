@@ -889,6 +889,7 @@
     "backupBrowserOnly": "النسخ الاحتياطي متاح في تطبيق سطح المكتب فقط",
     "autoBackupPageTitle": "نسخ احتياطي محلي",
     "autoBackupPageSubtitle": "اختر مجلد الوجهة والنسخ التلقائي عند الفتح/الإغلاق — على هذا الجهاز فقط",
+    "autoBackupPageSubtitleStandalone": "انسخ القاعدة أو استعد ملف قاعدة أخرى من USB — على هذا الجهاز فقط",
     "autoBackupTitle": "النسخ التلقائي (في الخلفية)",
     "autoBackupHint": "نسخة يومية في مجلد OjorDesk-Backup عند الفتح أو الإغلاق.",
     "autoBackupCurrent": "المجلد المختار: {{path}}",
