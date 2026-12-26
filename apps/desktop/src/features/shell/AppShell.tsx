@@ -626,6 +626,12 @@ export function AppShell({ children }: { children: ReactNode }) {
                 onClick: () => goPage('admin-backup'),
               },
               {
+                id: 'restore',
+                label: t('menu.restoreDatabase'),
+                icon: Icons.restore,
+                onClick: () => goPage('admin-restore'),
+              },
+              {
                 id: 'org',
                 label: t('menu.orgHeader'),
                 icon: Icons.org,
@@ -670,6 +676,17 @@ export function AppShell({ children }: { children: ReactNode }) {
             icon: Icons.backup,
             items: [],
             onClick: () => goPage('admin-backup'),
+          } satisfies MenuGroup,
+        ]
+      : []),
+    ...(canAccess('admin-restore') && !isAdmin && deployMode === 'standalone'
+      ? [
+          {
+            id: 'restore',
+            label: t('menu.restoreDatabase'),
+            icon: Icons.restore,
+            items: [],
+            onClick: () => goPage('admin-restore'),
           } satisfies MenuGroup,
         ]
       : []),

@@ -1,6 +1,9 @@
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { APP_SETTING_KEYS, parseDeployMode, type DeployMode } from '@paie/shared';
 import { Icons, ICON_SIZE, PageFrame, type LucideIcon } from '../../components/ui';
+import { desktopBootstrap } from '../../config/env';
+import { queryAll } from '../../db/client';
 import { useAuth, type AppPage } from '../auth/types';
 import {
   loadAccountantCanEditPersonnel,
@@ -114,11 +117,28 @@ export function HomePage() {
   const [adminStats, setAdminStats] = useState<AdminHomeStats | null>(null);
   const [acctStats, setAcctStats] = useState<AccountantHomeStats | null>(null);
   const [hrStats, setHrStats] = useState<PersonnelHomeStats | null>(null);
+  const [deployMode, setDeployMode] = useState<DeployMode>(desktopBootstrap.deployMode);
 
   const showAdmin = hasRole('admin');
   const showAcct = hasRole('accountant');
   const showHr = hasRole('personnel');
   const isPayRole = hasRole('admin', 'accountant');
+
+  useEffect(() => {
+    void (async () => {
+      try {
+        const rows = await queryAll<{ value_plain: string | null }>(
+          `SELECT value_plain FROM app_settings WHERE key=? AND is_deleted=0 LIMIT 1`,
+          [APP_SETTING_KEYS.deployMode],
+        );
+        if (rows[0]?.value_plain) {
+          setDeployMode(parseDeployMode(rows[0].value_plain, desktopBootstrap.deployMode));
+        }
+      } catch {
+        /* home still works without the mode */
+      }
+    })();
+  }, []);
 
   useEffect(() => {
     void (async () => {
@@ -193,6 +213,16 @@ export function HomePage() {
             title: t('menu.backupSecurity'),
             icon: Icons.backup,
             page: 'admin-backup' as AppPage,
+          },
+        ]
+      : []),
+    ...(canAccess('admin-restore') && (showAdmin || deployMode === 'standalone')
+      ? [
+          {
+            id: 'restore',
+            title: t('menu.restoreDatabase'),
+            icon: Icons.restore,
+            page: 'admin-restore' as AppPage,
           },
         ]
       : []),

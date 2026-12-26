@@ -1,24 +1,20 @@
 /**
  * Backup page — any role: destination + auto flags + copy now.
- * Standalone: any role may restore another DB file (USB handoff).
- * Cloud / LAN: restore stays admin-only. Factory / crypto: hidden super.
+ * Restore lives on its own page. Factory / crypto: hidden super.
  */
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { APP_SETTING_KEYS, parseDeployMode, type DeployMode } from '@paie/shared';
 import {
   Button,
   CommandBar,
   CommandSep,
   ConfirmDialog,
-  Dialog,
   PageFrame,
   Section,
   useFlashMsg,
   Icons,
 } from '../../components/ui';
-import { desktopBootstrap, showAdvancedAdminTools } from '../../config/env';
-import { queryAll } from '../../db/client';
+import { showAdvancedAdminTools } from '../../config/env';
 import { useAuth } from '../auth/types';
 import {
   backupAvailable,
@@ -34,10 +30,7 @@ export function AdminBackupPage() {
   const isAdmin = hasRole('admin');
   const showAdvanced = showAdvancedAdminTools(user?.username);
   const { setMsg, setMsgTone } = useFlashMsg();
-  const [deployMode, setDeployMode] = useState<DeployMode | null>(null);
-  const canRestore = isAdmin || deployMode === 'standalone';
   const [backupBusy, setBackupBusy] = useState(false);
-  const [restoreOpen, setRestoreOpen] = useState(false);
   const [factoryOpen, setFactoryOpen] = useState(false);
   const [migrateBusy, setMigrateBusy] = useState(false);
   const [e2eeTestBusy, setE2eeTestBusy] = useState(false);
@@ -63,20 +56,6 @@ export function AdminBackupPage() {
   useEffect(() => {
     void refreshFieldCryptoStatus();
   }, [isHiddenSuper]);
-
-  useEffect(() => {
-    void (async () => {
-      try {
-        const rows = await queryAll<{ value_plain: string | null }>(
-          `SELECT value_plain FROM app_settings WHERE key=? AND is_deleted=0 LIMIT 1`,
-          [APP_SETTING_KEYS.deployMode],
-        );
-        setDeployMode(parseDeployMode(rows[0]?.value_plain, desktopBootstrap.deployMode));
-      } catch {
-        setDeployMode(desktopBootstrap.deployMode);
-      }
-    })();
-  }, []);
 
   useEffect(() => {
     if (!isHiddenSuper) {
@@ -167,35 +146,6 @@ export function AdminBackupPage() {
         return;
       }
       setMsg(t('admin.backupOk', { path }));
-      setMsgTone('ok');
-    } catch (e) {
-      setMsg(e instanceof Error ? e.message : String(e));
-      setMsgTone('error');
-    } finally {
-      setBackupBusy(false);
-    }
-  }
-
-  async function onRestoreConfirm() {
-    if (!canRestore) return;
-    setRestoreOpen(false);
-    setBackupBusy(true);
-    try {
-      const { restoreDatabaseFromFile } = await import('./dbBackup');
-      if (!backupAvailable()) {
-        setMsg(t('admin.backupBrowserOnly'));
-        setMsgTone('error');
-        return;
-      }
-      const report = await restoreDatabaseFromFile();
-      if (!report) {
-        setMsg(t('common.cancel'));
-        setMsgTone('ok');
-        return;
-      }
-      setMsg(
-        `${t('admin.restoreOk')} — ${t('admin.restoreAccountsKept', { count: report.keptOwn })} · ${t('admin.restoreAccountsAdded', { count: report.addedOwn })} · ${t('admin.restoreAccountsSkipped', { count: report.skippedDeleted })}`,
-      );
       setMsgTone('ok');
     } catch (e) {
       setMsg(e instanceof Error ? e.message : String(e));
@@ -332,9 +282,7 @@ export function AdminBackupPage() {
           ? t('admin.backupPageSubtitle')
           : isAdmin
             ? t('admin.backupPageSubtitleSimple')
-            : canRestore
-              ? t('admin.autoBackupPageSubtitleStandalone')
-              : t('admin.autoBackupPageSubtitle')
+            : t('admin.autoBackupPageSubtitle')
       }
       command={
         <CommandBar>
@@ -420,18 +368,6 @@ export function AdminBackupPage() {
             ) : null}
           </Section>
 
-          {canRestore ? (
-            <Section
-              title={t('admin.backupRestore')}
-              hint={t('admin.backupHint')}
-              actions={
-                <Button icon={Icons.restore} variant="secondary" disabled={backupBusy} onClick={() => setRestoreOpen(true)}>
-                  {t('admin.backupRestore')}
-                </Button>
-              }
-            />
-          ) : null}
-
           {isHiddenSuper ? (
             <Section title={t('admin.sqlcipherTitle')} hint={t('admin.sqlcipherHint')}>
               {keyringInfo ? (
@@ -512,24 +448,6 @@ export function AdminBackupPage() {
           ) : null}
         </div>
       </div>
-
-      <Dialog
-        open={restoreOpen}
-        title={t('admin.restoreConfirmTitle')}
-        onClose={() => setRestoreOpen(false)}
-        footer={
-          <>
-            <Button icon={Icons.cancel} variant="secondary" onClick={() => setRestoreOpen(false)}>
-              {t('common.cancel')}
-            </Button>
-            <Button icon={Icons.restore} variant="primary" onClick={() => void onRestoreConfirm()}>
-              {t('admin.backupRestore')}
-            </Button>
-          </>
-        }
-      >
-        <p className="text-xs text-ink-secondary">{t('admin.restoreConfirmBody')}</p>
-      </Dialog>
 
       <ConfirmDialog
         open={factoryOpen}

@@ -23,6 +23,7 @@ import {
   AdminUsersPage,
 } from './features/admin/AdminPages';
 import { AdminBackupPage } from './features/admin/AdminBackupPage';
+import { AdminRestorePage } from './features/admin/AdminRestorePage';
 import { AutoBackupHost } from './features/admin/AutoBackupHost';
 import { AdminOrgPage } from './features/admin/AdminOrgPage';
 import { AdminPayrollParamsPage } from './features/admin/AdminPayrollParamsPage';
@@ -104,6 +105,9 @@ function Router() {
       break;
     case 'admin-backup':
       page = <AdminBackupPage />;
+      break;
+    case 'admin-restore':
+      page = <AdminRestorePage />;
       break;
     case 'admin-org':
       page = <AdminOrgPage />;

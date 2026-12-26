@@ -79,6 +79,9 @@ export function AdminHomePage() {
           <Button icon={Icons.backup} variant="secondary" onClick={() => go({ page: 'admin-backup' })}>
             {t('admin.backupNav')}
           </Button>
+          <Button icon={Icons.restore} variant="secondary" onClick={() => go({ page: 'admin-restore' })}>
+            {t('menu.restoreDatabase')}
+          </Button>
           <Button icon={Icons.org} variant="secondary" onClick={() => go({ page: 'admin-org' })}>
             {t('admin.orgNav')}
           </Button>

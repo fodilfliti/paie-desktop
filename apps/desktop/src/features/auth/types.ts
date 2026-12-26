@@ -22,6 +22,7 @@ export type AppPage =
   | 'admin-users'
   | 'admin-settings'
   | 'admin-backup'
+  | 'admin-restore'
   | 'admin-org'
   | 'admin-payroll-params';
 
