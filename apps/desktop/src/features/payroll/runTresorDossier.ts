@@ -70,6 +70,7 @@ import {
   openTresorCnas25BayanPrint,
   openDeclarationG50Print,
   savePrintLocale,
+  withSequentialPrintPreviews,
 } from '../print/openDecomptePrint';
 import {
   bankShortLabel,
@@ -978,7 +979,7 @@ export async function runTresorDossier(
     ) {
       return { ok: false, messageKey: 'tresor.noSlices', tone: 'error' };
     }
-    const okG7 = await printGroup7(built, options);
+    const okG7 = await withSequentialPrintPreviews(() => printGroup7(built, options));
     if (!okG7) {
       return {
         ok: false,
@@ -1007,41 +1008,33 @@ export async function runTresorDossier(
   if (!built.packs) return built;
 
   let printed = 0;
-  for (const pack of built.packs) {
-    const ok = await printSlicePack(pack, options.locale, options.reports);
-    if (!ok) {
-      return {
-        ok: false,
-        messageKey: 'tresor.printBlocked',
-        messageParams: { printed, total: built.packs.length },
-        tone: 'error',
-        packs: built.packs,
-        printedSlices: printed,
-        hawalaTable: built.hawalaTable,
-        cnas14100: built.cnas14100,
-        cnas25Sanad: built.cnas25Sanad,
-        cnas25Bayan: built.cnas25Bayan,
-      };
+  const packs = built.packs;
+  const printResult = await withSequentialPrintPreviews(async () => {
+    for (const pack of packs) {
+      const ok = await printSlicePack(pack, options.locale, options.reports);
+      if (!ok) return { ok: false as const, printed };
+      printed += 1;
     }
-    printed += 1;
-  }
-
-  const extra = built.cnas14100 && options.includeCnas14100 !== false ? 1 : 0;
-  const okG7 = await printGroup7(built, options);
-  if (!okG7) {
+    const okG7 = await printGroup7(built, options);
+    if (!okG7) return { ok: false as const, printed };
+    return { ok: true as const, printed };
+  });
+  if (!printResult.ok) {
     return {
       ok: false,
       messageKey: 'tresor.printBlocked',
-      messageParams: { printed, total: built.packs.length },
+      messageParams: { printed: printResult.printed, total: packs.length },
       tone: 'error',
-      packs: built.packs,
-      printedSlices: printed,
+      packs,
+      printedSlices: printResult.printed,
       hawalaTable: built.hawalaTable,
       cnas14100: built.cnas14100,
       cnas25Sanad: built.cnas25Sanad,
       cnas25Bayan: built.cnas25Bayan,
     };
   }
+  printed = printResult.printed;
+  const extra = built.cnas14100 && options.includeCnas14100 !== false ? 1 : 0;
 
   return {
     ok: true,

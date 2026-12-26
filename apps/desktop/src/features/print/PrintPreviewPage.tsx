@@ -57,23 +57,40 @@ export function PrintPreviewPage() {
   const printingRef = useRef(false);
 
   useEffect(() => {
+    let cancelled = false;
+    const apply = (p: PrintPayload) => {
+      setPayload(p);
+      const savedForKind = getPrinterForKind(p.kind || '');
+      const added = loadAddedPrinters();
+      setPrinter(savedForKind || (added.length === 1 ? added[0]! : ''));
+      setPaper(getPaperForKind(p.kind || ''));
+      document.title = '\u00A0';
+      try {
+        const clean = `${window.location.pathname}${window.location.hash || '#print'}`;
+        window.history.replaceState({}, '', clean);
+      } catch {
+        /* ignore */
+      }
+    };
     const p = loadPrintPayload();
-    if (!p) {
-      setMissing(true);
+    if (p) {
+      apply(p);
       return;
     }
-    setPayload(p);
-    const savedForKind = getPrinterForKind(p.kind || '');
-    const added = loadAddedPrinters();
-    setPrinter(savedForKind || (added.length === 1 ? added[0]! : ''));
-    setPaper(getPaperForKind(p.kind || ''));
-    document.title = '\u00A0';
-    try {
-      const clean = `${window.location.pathname}${window.location.hash || '#print'}`;
-      window.history.replaceState({}, '', clean);
-    } catch {
-      /* ignore */
-    }
+    // Previous preview may still be clearing localStorage as it closes.
+    const timer = window.setTimeout(() => {
+      if (cancelled) return;
+      const again = loadPrintPayload();
+      if (!again) {
+        setMissing(true);
+        return;
+      }
+      apply(again);
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
   }, []);
 
   useEffect(() => {
@@ -193,9 +210,9 @@ export function PrintPreviewPage() {
   }, [onPrint]);
 
   const onClose = useCallback(() => {
-    clearPrintPayload();
+    clearPrintPayload(payload?.seq);
     void closePrintWindow();
-  }, []);
+  }, [payload?.seq]);
 
   const ar = payload?.locale !== 'fr';
   const canOverlay = Boolean(payload?.fr3OverlayKey);

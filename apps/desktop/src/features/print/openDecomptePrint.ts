@@ -146,6 +146,8 @@ export interface PrintPayload {
   kind: string;
   /** FR3 filename for field overlay calibration (P0). */
   fr3OverlayKey?: string | null;
+  /** Monotonic id so a closing preview cannot wipe a newer payload. */
+  seq?: number;
 }
 
 /** Map print kind → FR3 overlay map key (P0 form-critical). */
@@ -258,10 +260,15 @@ export function preparePrintHtml(
   return stampPrintPageNumbers(out);
 }
 
-export function storePrintPayload(payload: PrintPayload): void {
+let printPayloadSeq = 0;
+
+export function storePrintPayload(payload: PrintPayload): number {
+  printPayloadSeq += 1;
+  const seq = printPayloadSeq;
   try {
     const full: PrintPayload = {
       ...payload,
+      seq,
       fr3OverlayKey:
         payload.fr3OverlayKey ?? PRINT_KIND_FR3_OVERLAY[payload.kind] ?? null,
     };
@@ -269,6 +276,7 @@ export function storePrintPayload(payload: PrintPayload): void {
   } catch {
     /* ignore quota */
   }
+  return seq;
 }
 
 export function loadPrintPayload(): PrintPayload | null {
@@ -283,8 +291,18 @@ export function loadPrintPayload(): PrintPayload | null {
   }
 }
 
-export function clearPrintPayload(): void {
+/**
+ * Drop the stored print payload.
+ * Pass the preview's seq so a late close cannot erase a newer report.
+ */
+export function clearPrintPayload(seq?: number): void {
   try {
+    if (seq != null) {
+      const raw = localStorage.getItem(PRINT_PAYLOAD_KEY);
+      if (!raw) return;
+      const parsed = JSON.parse(raw) as PrintPayload;
+      if (typeof parsed?.seq === 'number' && parsed.seq !== seq) return;
+    }
     localStorage.removeItem(PRINT_PAYLOAD_KEY);
   } catch {
     /* ignore */
@@ -416,8 +434,11 @@ function printViaIframe(html: string): boolean {
   return printHtmlViaAboutBlank(html);
 }
 
-/** One print job at a time — next opens only after previous window closes. */
+/** One print job at a time so two previews cannot share the print window. */
 let printQueueTail: Promise<unknown> = Promise.resolve();
+
+/** >0 while Trésor dossier prints previews one after another. */
+let sequentialPrintDepth = 0;
 
 function enqueuePrint<T>(job: () => Promise<T>): Promise<T> {
   const run = printQueueTail.then(job, job);
@@ -479,7 +500,11 @@ async function printViaBrowserWindow(html: string, _title: string): Promise<bool
       /* ignore */
     }
   }, 100);
-  await waitForBrowserPopupClosed(popup);
+  // Trésor dossier prints one preview at a time and waits for close.
+  // Interactive reports return as soon as the preview is on screen.
+  if (sequentialPrintDepth > 0) {
+    await waitForBrowserPopupClosed(popup);
+  }
   return true;
 }
 
@@ -511,16 +536,54 @@ async function waitForTauriWindowGone(
   }
 }
 
+/**
+ * A print window left from a previous job (HMR, crashed wait) blocks the
+ * next preview. Close it before storing the new payload — its close handler
+ * must not run after the new payload is written.
+ */
+async function closeLeftoverPrintWindow(
+  WebviewWindow: TauriWebviewWindowApi,
+): Promise<void> {
+  const existing = await WebviewWindow.getByLabel(PRINT_WINDOW_LABEL);
+  if (!existing) return;
+  try {
+    await existing.close();
+  } catch {
+    /* ignore */
+  }
+  await waitForTauriWindowGone(WebviewWindow, PRINT_WINDOW_LABEL, 8_000);
+}
+
 function isLandscapeHtml(html: string): boolean {
   return /size\s*:\s*[^;}]*landscape/i.test(html);
 }
 
-async function openTauriPrintWindow(title: string, html: string): Promise<boolean> {
+/**
+ * Keep multi-document Trésor prints ordered: each preview stays until closed
+ * before the next document opens. Interactive reports do not use this.
+ */
+export async function withSequentialPrintPreviews<T>(
+  run: () => Promise<T>,
+): Promise<T> {
+  sequentialPrintDepth += 1;
+  try {
+    return await run();
+  } finally {
+    sequentialPrintDepth = Math.max(0, sequentialPrintDepth - 1);
+  }
+}
+
+async function openTauriPrintWindow(
+  title: string,
+  html: string,
+  payload: PrintPayload,
+): Promise<boolean> {
   try {
     const { WebviewWindow } = await import('@tauri-apps/api/webviewWindow');
-    // Do not force-close an open preview — wait so multi-print stays ordered.
-    // Only force-close if abandoned for a long time (label reuse).
-    await waitForTauriWindowGone(WebviewWindow, PRINT_WINDOW_LABEL, 30 * 60 * 1000);
+    // A window still open here is from a previous preview. Close it, then
+    // store the new payload so that close cannot wipe the new report.
+    await closeLeftoverPrintWindow(WebviewWindow);
+    storePrintPayload(payload);
 
     const wide =
       isLandscapeHtml(html) || title.includes('Mandat') || title.includes('حوالة');
@@ -543,23 +606,33 @@ async function openTauriPrintWindow(title: string, html: string): Promise<boolea
     });
     if (!created) return false;
 
-    // Hold the queue until the user closes the preview (print then close).
-    await new Promise<void>((resolve) => {
-      let settled = false;
-      const done = () => {
-        if (settled) return;
-        settled = true;
-        resolve();
-      };
-      try {
-        w.once('tauri://destroyed', done);
-      } catch {
-        /* fall through to poll */
-      }
-      void waitForTauriWindowGone(WebviewWindow, PRINT_WINDOW_LABEL, 30 * 60 * 1000).then(
-        done,
-      );
-    });
+    try {
+      await w.setFocus();
+    } catch {
+      /* ignore */
+    }
+
+    // Interactive reports unlock the options dialog as soon as the preview
+    // is visible. Trésor dossier still waits so the next document does not
+    // replace this one.
+    if (sequentialPrintDepth > 0) {
+      await new Promise<void>((resolve) => {
+        let settled = false;
+        const done = () => {
+          if (settled) return;
+          settled = true;
+          resolve();
+        };
+        try {
+          w.once('tauri://destroyed', done);
+        } catch {
+          /* fall through to poll */
+        }
+        void waitForTauriWindowGone(WebviewWindow, PRINT_WINDOW_LABEL, 30 * 60 * 1000).then(
+          done,
+        );
+      });
+    }
     return true;
   } catch {
     return false;
@@ -567,17 +640,20 @@ async function openTauriPrintWindow(title: string, html: string): Promise<boolea
 }
 
 /**
- * Store payload and open preview. Serialized: concurrent/multi prints wait in order.
- * Resolves only after the preview window is closed (or iframe print is triggered).
+ * Store payload and open preview. Serialized so two jobs cannot share the
+ * print window. Interactive calls resolve when the preview is on screen;
+ * Trésor dossier wraps prints in withSequentialPrintPreviews and waits
+ * until each preview closes.
  */
 export async function openPrintPreview(payload: PrintPayload): Promise<boolean> {
   return enqueuePrint(async () => {
-    storePrintPayload(payload);
     const { title, html } = payload;
     if (isTauriRuntime()) {
-      const ok = await openTauriPrintWindow(title, html);
+      const ok = await openTauriPrintWindow(title, html, payload);
       if (ok) return true;
     }
+    // Browser / iframe fallback still reads the payload from localStorage.
+    storePrintPayload(payload);
     if (await printViaBrowserWindow(html, title)) return true;
     return printViaIframe(html);
   });
