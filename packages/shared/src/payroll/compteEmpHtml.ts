@@ -1,10 +1,12 @@
 /**
- * HTML for r_compte_emp — A4 portrait, groups by grade.
+ * HTML for r_compte_emp — A4 portrait, grouped by grade, split into pages.
  */
-import type { CompteEmpDocument } from './compteEmp';
+import type { CompteEmpDocument, CompteEmpRow } from './compteEmp';
 import { compteEmpLabels } from './compteEmp';
 import type { DocumentLocale } from './decompteHtml';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
+
+export const COMPTE_EMP_ROWS_PER_PAGE = 20;
 
 function esc(s: string): string {
   return s
@@ -12,6 +14,21 @@ function esc(s: string): string {
     .replace(/</g, '&lt;')
     .replace(/>/g, '&gt;')
     .replace(/"/g, '&quot;');
+}
+
+interface FlatRow extends CompteEmpRow {
+  gradeLabel: string;
+  gradeStart: boolean;
+}
+
+function flatten(doc: CompteEmpDocument): FlatRow[] {
+  const out: FlatRow[] = [];
+  for (const g of doc.groups) {
+    g.rows.forEach((r, i) => {
+      out.push({ ...r, gradeLabel: g.gradeLabel, gradeStart: i === 0 });
+    });
+  }
+  return out;
 }
 
 export function buildCompteEmpHtml(
@@ -26,22 +43,30 @@ export function buildCompteEmpHtml(
   const place = fr ? doc.org.place_fr : doc.org.place_ar;
   const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
   const dir = fr ? 'ltr' : 'rtl';
+  const pageWord = fr ? 'Page' : 'صفحة';
+  const flat = flatten(doc);
 
-  const body = doc.groups
-    .map((g) => {
-      const rows = g.rows
-        .map(
-          (r) => `<tr>
-        <td class="n">${r.lineNo}</td>
-        <td>${esc(r.lastName)}</td>
-        <td>${esc(r.firstName)}</td>
-        <td class="acc">${esc(r.account)}</td>
-        <td class="mat">${esc(r.matricule)}</td>
-      </tr>`,
-        )
-        .join('\n');
-      return `<section class="grade">
-  <div class="grade-hdr"><span class="lab">${esc(L.grade)}</span> <strong>${esc(g.gradeLabel)}</strong></div>
+  const pages: FlatRow[][] = [];
+  for (let i = 0; i < flat.length; i += COMPTE_EMP_ROWS_PER_PAGE) {
+    pages.push(flat.slice(i, i + COMPTE_EMP_ROWS_PER_PAGE));
+  }
+  if (pages.length === 0) pages.push([]);
+
+  const pagesHtml = pages
+    .map((chunk, pi) => {
+      const last = pi === pages.length - 1;
+      let body = '';
+      let openGrade = '';
+      const closeTable = () => {
+        if (openGrade) body += `</tbody></table></section>`;
+      };
+      for (const r of chunk) {
+        if (r.gradeLabel !== openGrade) {
+          closeTable();
+          openGrade = r.gradeLabel;
+          const cont = !r.gradeStart ? (fr ? ' (suite)' : ' (تابع)') : '';
+          body += `<section class="grade">
+  <div class="grade-hdr"><span class="lab">${esc(L.grade)}</span> <strong>${esc(r.gradeLabel)}${cont}</strong></div>
   <table>
     <thead>
       <tr>
@@ -52,9 +77,32 @@ export function buildCompteEmpHtml(
         <th>${esc(L.matricule)}</th>
       </tr>
     </thead>
-    <tbody>${rows}</tbody>
-  </table>
-</section>`;
+    <tbody>`;
+        }
+        body += `<tr>
+        <td class="n">${r.lineNo}</td>
+        <td>${esc(r.lastName)}</td>
+        <td>${esc(r.firstName)}</td>
+        <td class="acc" dir="ltr">${esc(r.account)}</td>
+        <td class="mat" dir="ltr">${esc(r.matricule)}</td>
+      </tr>`;
+      }
+      closeTable();
+      return `<div class="page${last ? '' : ' break'}">
+  <header class="hdr">
+    <div class="rep">${esc(republic)}</div>
+    <div class="org">${esc(ministry)}\n${esc(office)}\n${esc(place)}</div>
+    <div class="title">${esc(L.title)}</div>
+    <div>${esc(L.byGrade)}</div>
+  </header>
+  <div class="meta">
+    <div>${esc(employees)}</div>
+    <div dir="ltr">${esc(doc.printDate)}</div>
+    <div>${doc.headcount}</div>
+    <div>${pageWord} <span dir="ltr">${pi + 1} / ${pages.length}</span></div>
+  </div>
+  ${body}
+</div>`;
     })
     .join('\n');
 
@@ -66,35 +114,27 @@ export function buildCompteEmpHtml(
 <style>
 ${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
-body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 11pt; color: #111; }
-.hdr { text-align: center; margin-bottom: 4mm; }
-.hdr .rep { font-size: calc(16pt + 4px); font-weight: 700; }
-.hdr .org { font-size: 12pt; font-weight: 700; margin-top: 2mm; white-space: pre-line; }
-.hdr .title { font-size: 14pt; font-weight: 800; margin-top: 4mm; text-decoration: underline; }
-.meta { display: flex; justify-content: space-between; margin: 3mm 0; font-size: 10pt; }
-.grade { margin-bottom: 5mm; page-break-inside: avoid; }
-.grade-hdr { margin: 2mm 0; font-size: 12pt; }
+body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 12pt; color: #111; }
+.hdr { text-align: center; margin-bottom: 2.5mm; }
+.hdr .rep { font-size: 15pt; font-weight: 700; }
+.hdr .org { font-size: 12pt; font-weight: 700; margin-top: 1.2mm; white-space: pre-line; }
+.hdr .title { font-size: 14.5pt; font-weight: 800; margin-top: 2.5mm; text-decoration: underline; }
+.meta { display: flex; justify-content: space-between; margin: 2mm 0 3mm; font-size: 12pt; font-weight: 700; }
+.grade { margin-bottom: 3.5mm; }
+.grade-hdr { margin: 1.5mm 0; font-size: 13pt; }
 .grade-hdr .lab { margin-inline-end: 2mm; }
-table { width: 100%; border-collapse: collapse; font-size: 10pt; }
+table { width: 100%; border-collapse: collapse; font-size: 12pt; }
 th, td { border: 1px solid #333; padding: 1.5mm 2mm; }
 th { background: #f2f2f2; font-weight: 700; }
-td.n { text-align: center; width: 12mm; }
-td.acc, td.mat { font-family: "Courier New", monospace; text-align: center; }
+td.n { text-align: center; width: 14mm; }
+td.acc, td.mat { text-align: center; font-variant-numeric: tabular-nums; }
+.page.break { break-after: page; page-break-after: always; }
+tr { break-inside: avoid; page-break-inside: avoid; }
 </style>
 </head>
 <body>
-  <header class="hdr">
-    <div class="rep">${esc(republic)}</div>
-    <div class="org">${esc(ministry)}\n${esc(office)}\n${esc(place)}</div>
-    <div class="title">${esc(L.title)}</div>
-    <div>${esc(L.byGrade)}</div>
-  </header>
-  <div class="meta">
-    <div>${esc(employees)}</div>
-    <div>${esc(doc.printDate)}</div>
-    <div>${doc.headcount}</div>
-  </div>
-  ${body}
+  ${printPaperHintHtml(locale, 'a4-portrait')}
+  ${pagesHtml}
 </body>
 </html>`;
 }

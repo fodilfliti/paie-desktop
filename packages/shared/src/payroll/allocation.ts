@@ -1,5 +1,5 @@
 /**
- * المنح العائلية — r_allocation.fr3 (A3 landscape).
+ * المنح العائلية — r_allocation.fr3 (landscape list, paginated).
  * Amounts from engine: AF / salaire unique / majoration.
  */
 import { DEFAULT_ORG_HEADER, type OrgHeader } from '../config/orgHeader';
