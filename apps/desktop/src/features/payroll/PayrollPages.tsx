@@ -58,6 +58,7 @@ import {
   decodeFieldValue,
   loadRendementMensuel,
   loadWorkerForCalc,
+  payslipPrintIdentity,
   mapWorkerCalcRow,
   parseDa,
   persistPayslipCalc,
@@ -1943,6 +1944,7 @@ export function PayslipDetailPage() {
       const rend = await loadRendementMensuel(meta.employee_id, meta.year, meta.month);
       const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
       const org = await loadOrgHeader();
+      const id = payslipPrintIdentity(worker, printLocale);
       const doc = buildDecompteDocument({
         calc,
         year: meta.year,
@@ -1951,8 +1953,11 @@ export function PayslipDetailPage() {
         employee: {
           matricule: meta.matricule ?? '',
           fullName: `${meta.last_name_ar ?? ''} ${meta.first_name_ar ?? ''}`.trim(),
-          gradeLabel: worker.grade_name_ar,
-          categoryNo: worker.category_no,
+          gradeLabel: id.gradeLabel,
+          categoryNo: id.categoryNo,
+          indexPoints: id.baseIndex,
+          functionLabel: id.posteLabel ?? id.gradeLabel,
+          maritalStatus: id.maritalStatus,
           filiere: decompteVariantForFiliere(worker.filiere_code),
         },
       });
@@ -1981,6 +1986,7 @@ export function PayslipDetailPage() {
       const rend = await loadRendementMensuel(meta.employee_id, meta.year, meta.month);
       const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
       const org = await loadOrgHeader();
+      const id = payslipPrintIdentity(worker, printLocale);
       const doc = buildBulletinDocument({
         calc,
         year: meta.year,
@@ -1989,13 +1995,16 @@ export function PayslipDetailPage() {
         employee: {
           matricule: meta.matricule ?? '',
           fullName: `${meta.last_name_ar ?? ''} ${meta.first_name_ar ?? ''}`.trim(),
-          maritalStatus: worker.marital_status,
-          childrenCount: worker.children_count,
-          gradeLabel: worker.grade_name_ar,
-          categoryNo: worker.category_no,
-          baseIndex: worker.base_index,
-          echelonIndex: worker.echelon_index,
-          paymentMethod: worker.payment_method_code,
+          maritalStatus: id.maritalStatus,
+          childrenCount: id.childrenCount,
+          gradeLabel: id.gradeLabel,
+          posteLabel: id.posteLabel,
+          postePoints: id.postePoints,
+          categoryNo: id.categoryNo,
+          baseIndex: id.baseIndex,
+          echelon: id.echelon,
+          echelonIndex: id.echelonIndex,
+          paymentMethod: id.paymentMethod,
           bankAccount: await decodeFieldValue(worker.bank_account_enc ?? null),
         },
       });

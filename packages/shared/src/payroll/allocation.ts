@@ -17,6 +17,7 @@ export interface AllocationRowInput {
   isContractuel: boolean;
   indexNo?: number | null;
   degree?: string | number | null;
+  postePoints?: number | null;
 }
 
 export interface AllocationRow {

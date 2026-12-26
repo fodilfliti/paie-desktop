@@ -22,8 +22,10 @@ export interface BulletinEmployeeInfo {
   childrenCount?: number | null;
   gradeLabel?: string | null;
   posteLabel?: string | null;
+  postePoints?: number | null;
   categoryNo?: number | null;
   baseIndex?: number | null;
+  echelon?: number | null;
   echelonIndex?: number | null;
   paymentMethod?: string | null;
   bankAccount?: string | null;

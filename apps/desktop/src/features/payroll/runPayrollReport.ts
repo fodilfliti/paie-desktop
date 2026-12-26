@@ -66,6 +66,7 @@ import {
   decodeFieldValue,
   loadRendementMensuel,
   loadWorkerForCalc,
+  payslipPrintIdentity,
   PAY_BANK_COLS_SQL,
   PAY_BANK_JOIN_SQL,
   PAY_EMP_COLS_SQL,
@@ -340,6 +341,7 @@ export async function runPayrollReport(
       const adj = await loadAdj(slip.id);
       const rend = await loadRendementMensuel(slip.employee_id, year, month);
       const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, { rendementMensuel: rend });
+      const id = payslipPrintIdentity(worker, locale);
       docs.push(
         buildDecompteDocument({
           calc,
@@ -349,8 +351,11 @@ export async function runPayrollReport(
           employee: {
             matricule: slip.matricule ?? '',
             fullName: `${slip.last_name_ar ?? ''} ${slip.first_name_ar ?? ''}`.trim(),
-            gradeLabel: worker.grade_name_ar,
-            categoryNo: worker.category_no,
+            gradeLabel: id.gradeLabel,
+            categoryNo: id.categoryNo,
+            indexPoints: id.baseIndex,
+            functionLabel: id.posteLabel ?? id.gradeLabel,
+            maritalStatus: id.maritalStatus,
             filiere: decompteVariantForFiliere(worker.filiere_code),
           },
         }),
@@ -373,18 +378,22 @@ export async function runPayrollReport(
       const adj = await loadAdj(slip.id);
       const rend = await loadRendementMensuel(slip.employee_id, year, month);
       const calc = await calcForPayslipPreferArchive(slip.id, worker, adj, { rendementMensuel: rend });
+      const id = payslipPrintIdentity(worker, locale);
       items.push({
         calc,
         employee: {
           matricule: slip.matricule ?? '',
           fullName: `${slip.last_name_ar ?? ''} ${slip.first_name_ar ?? ''}`.trim(),
-          maritalStatus: worker.marital_status,
-          childrenCount: worker.children_count,
-          gradeLabel: worker.grade_name_ar,
-          categoryNo: worker.category_no,
-          baseIndex: worker.base_index,
-          echelonIndex: worker.echelon_index,
-          paymentMethod: worker.payment_method_code,
+          maritalStatus: id.maritalStatus,
+          childrenCount: id.childrenCount,
+          gradeLabel: id.gradeLabel,
+          posteLabel: id.posteLabel,
+          postePoints: id.postePoints,
+          categoryNo: id.categoryNo,
+          baseIndex: id.baseIndex,
+          echelon: id.echelon,
+          echelonIndex: id.echelonIndex,
+          paymentMethod: id.paymentMethod,
           bankAccount: await decodeFieldValue(worker.bank_account_enc ?? null),
         },
       });
@@ -623,6 +632,7 @@ export async function runPayrollReport(
   }
 
   if (kind === 'print-allocation') {
+    const meta = await loadTresorMeta();
     const rows = [];
     for (const slip of scopedSlips) {
       const worker = await loadWorkerForCalc(slip.employee_id);
@@ -638,15 +648,25 @@ export async function runPayrollReport(
         primeEnfant: calc.af,
         majoration: calc.majoration,
         isContractuel: isContractuel(slip),
+        indexNo: worker.base_index,
+        degree: worker.echelon_index,
+        postePoints: worker.poste_superieur_index ?? null,
       });
     }
-    const doc = buildAllocationDocument({ rows, year, month, org });
+    const doc = buildAllocationDocument({
+      rows,
+      year,
+      month,
+      org,
+      ordonnateurCode: meta.ordonnateur_code,
+    });
     if (!doc) return fail('payroll.printScopeEmpty');
     if (!(await openAllocationPrint(doc, locale))) return fail('payroll.printBlocked');
     return ok('payroll.printAllocationOpened', { count: doc.headcount });
   }
 
   if (kind === 'print-prelevements') {
+    const meta = await loadTresorMeta();
     const rows = [];
     for (const slip of scopedSlips) {
       const worker = await loadWorkerForCalc(slip.employee_id);
@@ -661,7 +681,13 @@ export async function runPayrollReport(
         postePoints: worker?.poste_superieur_index ?? null,
       });
     }
-    const doc = buildPrelevementsDocument({ rows, year, month, org });
+    const doc = buildPrelevementsDocument({
+      rows,
+      year,
+      month,
+      org,
+      ordonnateurCode: meta.ordonnateur_code,
+    });
     if (!doc) return fail('payroll.printScopeEmpty');
     if (!(await openPrelevementsPrint(doc, locale))) return fail('payroll.printBlocked');
     return ok('payroll.printPrelevementsOpened', { count: doc.headcount });

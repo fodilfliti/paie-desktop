@@ -5,6 +5,7 @@
 import type { DecompteDocument } from './decompte';
 import { FR3_ADM, fr3CatalogForVariant } from './decompteFr3';
 import { normalizeAmountWordsLabel } from './amountWordsLine';
+import { printMaritalLabel } from './printIdentity';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
 export type DocumentLocale = 'ar' | 'fr';
@@ -131,7 +132,7 @@ function docPageHtml(doc: DecompteDocument, locale: DocumentLocale, pageBreak: b
       <td class="el">${esc(wagesOf)}</td>
       <td class="ev name">${dash(emp.fullName)}</td>
       <td class="el">${esc(marital)}</td>
-      <td class="ev">${dash(emp.maritalStatus)}</td>
+      <td class="ev">${dash(printMaritalLabel(emp.maritalStatus, locale))}</td>
     </tr>
     <tr>
       <td class="el">${esc(grade)}</td>
@@ -141,15 +142,15 @@ function docPageHtml(doc: DecompteDocument, locale: DocumentLocale, pageBreak: b
     </tr>
     <tr>
       <td class="el">${esc(catNew)}</td>
-      <td class="ev"><span class="sm">${esc(category)}</span> ${dash(emp.categoryNo)}</td>
+      <td class="ev"><span class="sm">${esc(category)}</span> <span dir="ltr">${dash(emp.categoryNo)}</span></td>
       <td class="el">${esc(indexPts)}</td>
-      <td class="ev">${dash(emp.indexPoints)}</td>
+      <td class="ev"><span dir="ltr">${dash(emp.indexPoints)}</span></td>
     </tr>
     <tr>
       <td class="el">${esc(catOld)}</td>
-      <td class="ev"><span class="sm">${esc(category)}</span> ${dash(emp.categoryOld)}</td>
+      <td class="ev"><span class="sm">${esc(category)}</span> <span dir="ltr">${dash(emp.categoryOld)}</span></td>
       <td class="el">${esc(indexPts)}</td>
-      <td class="ev">${dash(emp.indexPointsOld)}</td>
+      <td class="ev"><span dir="ltr">${dash(emp.indexPointsOld)}</span></td>
     </tr>
   </table>
 

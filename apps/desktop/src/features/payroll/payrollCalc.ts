@@ -43,6 +43,8 @@ export interface WorkerCalcRow {
   filiere_code: string | null;
   employment_type?: string | null;
   payment_method_code?: string | null;
+  payment_name_ar?: string | null;
+  payment_name_fr?: string | null;
   marital_status: string | null;
   is_handicapped: number | null;
   status_code?: string | null;
@@ -52,6 +54,7 @@ export interface WorkerCalcRow {
   echelon_index: number | null;
   base_index: number | null;
   poste_superieur_index: number | null;
+  poste_name_ar?: string | null;
   regie_da?: number | null;
   grade_name_ar: string | null;
   bank_account_enc?: string | null;
@@ -181,11 +184,17 @@ SELECT e.id,
        ${payFieldSql('bank_account_enc')} AS bank_account_enc,
        e.status_code, e.career_state,
        pm.code AS payment_method_code,
+       pm.name_ar AS payment_name_ar,
+       pm.name_fr AS payment_name_fr,
        ${payFieldSql('category_no')} AS category_no,
        ${payFieldSql('echelon')} AS echelon,
        ${payFieldSql('echelon_index')} AS echelon_index,
        ${payFieldSql('base_index')} AS base_index,
        ${payFieldSql('poste_superieur_index')} AS poste_superieur_index,
+       (SELECT p.name_ar FROM ref_poste_superieur p
+         WHERE p.is_deleted=0 AND IFNULL(p.is_hidden,0)=0
+           AND p.points = ${payFieldSql('poste_superieur_index')}
+         LIMIT 1) AS poste_name_ar,
        g.name_ar AS grade_name_ar,
        s.base_index AS scale_base_index,
        s.e1 AS scale_e1, s.e2 AS scale_e2, s.e3 AS scale_e3, s.e4 AS scale_e4,
@@ -237,6 +246,8 @@ export function mapWorkerCalcRow(row: WorkerCalcSqlRow): WorkerCalcRow {
     filiere_code: row.filiere_code,
     employment_type: row.employment_type,
     payment_method_code: row.payment_method_code,
+    payment_name_ar: row.payment_name_ar ?? null,
+    payment_name_fr: row.payment_name_fr ?? null,
     marital_status: row.marital_status,
     is_handicapped: row.is_handicapped,
     status_code: row.status_code,
@@ -246,6 +257,7 @@ export function mapWorkerCalcRow(row: WorkerCalcSqlRow): WorkerCalcRow {
     echelon_index: row.echelon_index,
     base_index: row.base_index,
     poste_superieur_index: row.poste_superieur_index,
+    poste_name_ar: row.poste_name_ar ?? null,
     regie_da: row.regie_da ?? 0,
     grade_name_ar: row.grade_name_ar,
     bank_account_enc: row.bank_account_enc,
@@ -561,4 +573,42 @@ export async function recalcWorkerSlipsInOpenMonths(
     }
   }
   return count;
+}
+
+/** Identity block for bulletin / décompte prints, from confirmed pay data. */
+export function payslipPrintIdentity(
+  worker: WorkerCalcRow,
+  locale: 'ar' | 'fr',
+): {
+  maritalStatus: string | null;
+  childrenCount: number | null;
+  gradeLabel: string | null;
+  posteLabel: string | null;
+  postePoints: number | null;
+  categoryNo: number | null;
+  baseIndex: number | null;
+  echelon: number | null;
+  echelonIndex: number | null;
+  paymentMethod: string | null;
+} {
+  const payment =
+    (locale === 'fr' ? worker.payment_name_fr : worker.payment_name_ar)?.trim() ||
+    worker.payment_method_code?.trim() ||
+    null;
+  const postePoints =
+    worker.poste_superieur_index != null && worker.poste_superieur_index > 0
+      ? worker.poste_superieur_index
+      : null;
+  return {
+    maritalStatus: worker.marital_status,
+    childrenCount: worker.children_count,
+    gradeLabel: worker.grade_name_ar,
+    posteLabel: postePoints != null ? (worker.poste_name_ar ?? String(postePoints)) : null,
+    postePoints,
+    categoryNo: worker.category_no,
+    baseIndex: worker.base_index,
+    echelon: worker.echelon,
+    echelonIndex: worker.echelon_index,
+    paymentMethod: payment,
+  };
 }

@@ -1,5 +1,6 @@
 /**
- * HTML for r_allocation — A4 landscape, split into readable pages.
+ * HTML for r_allocation — A4 landscape, paginated.
+ * Column order follows the official sheet (name on the left, الرقم on the right).
  * Design box matches the default paper so preview does not zoom the type down.
  */
 import type { AllocationDocument, AllocationRow } from './allocation';
@@ -11,8 +12,8 @@ import {
   printPaperHintHtml,
 } from '../print/pageGeometry';
 
-/** Two-line rows (name + grade) at 12pt on A4 landscape, with room for the total. */
-export const ALLOCATION_ROWS_PER_PAGE = 9;
+/** Two-line rows (name + grade) at official list size on A4 landscape. */
+export const ALLOCATION_ROWS_PER_PAGE = 14;
 
 function esc(s: string): string {
   return s
@@ -53,14 +54,14 @@ function pageSums(rows: readonly AllocationRow[]) {
 
 function rowHtml(r: AllocationRow): string {
   return `<tr>
-      <td class="n">${r.lineNo}</td>
       <td class="name">${esc(r.fullName)}<br/><span class="grade">${esc(r.gradeLabel)}</span></td>
-      <td class="num">${r.enfants}</td>
+      <td class="num" dir="ltr">${r.enfants}</td>
       <td class="num" dir="ltr">${esc(fmtDa(r.primeUnique))}</td>
       <td class="num" dir="ltr">${esc(fmtDa(r.primeEnfant))}</td>
       <td class="num" dir="ltr">${esc(fmtDa(r.majoration))}</td>
       <td class="num" dir="ltr">${esc(fmtDa(r.annuel))}</td>
       <td class="num" dir="ltr">${esc(fmtDa(r.mensuel))}</td>
+      <td class="n" dir="ltr">${r.lineNo}</td>
     </tr>`;
 }
 
@@ -70,14 +71,13 @@ function footHtml(
 ): string {
   return `<tfoot>
       <tr>
-        <td></td>
-        <td>${esc(label)}</td>
-        <td></td>
+        <td class="totlab" colspan="2">${esc(label)}</td>
         <td class="num" dir="ltr">${esc(fmtDa(t.primeUnique))}</td>
         <td class="num" dir="ltr">${esc(fmtDa(t.primeEnfant))}</td>
         <td class="num" dir="ltr">${esc(fmtDa(t.majoration))}</td>
         <td class="num" dir="ltr">${esc(fmtDa(t.annuel))}</td>
         <td class="num" dir="ltr">${esc(fmtDa(t.mensuel))}</td>
+        <td></td>
       </tr>
     </tfoot>`;
 }
@@ -99,7 +99,6 @@ export function buildAllocationHtml(
   const head = `
     <thead>
       <tr>
-        <th>${esc(L.lineNo)}</th>
         <th>${esc(L.fullName)}</th>
         <th>${esc(L.enfants)}</th>
         <th>${esc(L.primeUnique)}</th>
@@ -107,6 +106,7 @@ export function buildAllocationHtml(
         <th>${esc(L.majoration)}</th>
         <th>${esc(L.annuel)}</th>
         <th>${esc(L.mensuel)}</th>
+        <th>${esc(L.lineNo)}</th>
       </tr>
     </thead>`;
 
@@ -118,17 +118,17 @@ export function buildAllocationHtml(
       return `<div class="page${last ? '' : ' break'}">
   <header class="hdr">
     <div class="rep">${esc(republic)}</div>
-    <div class="org">${esc(ministry)} — ${esc(office)}</div>
-    <div class="org">${esc(L.ordonnateur)} : ${esc(doc.ordonnateurCode)}</div>
-    <div class="org">${esc(L.engagement)} ${doc.year}</div>
-    <div class="org">${esc(L.title)} — ${esc(doc.periodLabel)}</div>
+    <div class="side">${esc(ministry)}<br/>${esc(office)}</div>
+    <div class="org">${esc(L.ordonnateur)} : <span dir="ltr">${esc(doc.ordonnateurCode)}</span></div>
+    <div class="org">${esc(L.engagement)} <span dir="ltr">${doc.year}</span></div>
+    <div class="title">${esc(L.title)} — ${esc(doc.periodLabel)}</div>
   </header>
   <div class="meta">
     <div>${esc(employees)}</div>
     <div>${esc(L.sheet)}</div>
     <div>${pageWord} <span dir="ltr">${i + 1} / ${pages.length}</span></div>
   </div>
-  <table>
+  <table dir="ltr">
     ${head}
     <tbody>${chunk.map(rowHtml).join('\n')}</tbody>
     ${chunk.length > 0 ? footHtml(label, totals) : ''}
@@ -141,22 +141,26 @@ export function buildAllocationHtml(
 <html lang="${locale}" dir="${dir}">
 <head>
 <meta charset="utf-8"/>
-<title>${esc(L.title)}</title>
+<title></title>
 <style>
 ${pageGeometryCss('a4-landscape', A4_LANDSCAPE_PRINTABLE)}
 * { box-sizing: border-box; }
-body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 12pt; color: #111; }
-.hdr { text-align: center; margin-bottom: 2mm; }
-.hdr .rep { font-size: 16pt; font-weight: 800; }
-.hdr .org { font-size: 12pt; font-weight: 700; margin-top: 1mm; }
-.meta { display: flex; flex-wrap: wrap; gap: 2mm 8mm; justify-content: space-between; margin: 1.5mm 0 2.5mm; font-size: 12pt; font-weight: 700; }
-table { width: 100%; border-collapse: collapse; font-size: 12pt; }
-th, td { border: 1px solid #222; padding: 1.4mm 1.6mm; vertical-align: middle; }
-th { background: #eee; font-weight: 700; font-size: 11pt; }
+body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 9.5pt; color: #111; }
+.hdr { text-align: center; margin-bottom: 1.5mm; }
+.hdr .rep { font-size: 13pt; font-weight: 800; }
+.hdr .side { font-size: 9.5pt; font-weight: 700; margin-top: 1mm; text-align: ${fr ? 'left' : 'right'}; line-height: 1.35; }
+.hdr .org { font-size: 10pt; font-weight: 700; margin-top: 0.8mm; }
+.hdr .title { font-size: 12pt; font-weight: 800; margin-top: 1.2mm; }
+.meta { display: flex; flex-wrap: wrap; gap: 2mm 8mm; justify-content: space-between; margin: 1mm 0 2mm; font-size: 9.5pt; font-weight: 700; }
+table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+th, td { border: 1px solid #222; padding: 0.8mm 1.1mm; vertical-align: middle; }
+th { background: #eee; font-weight: 700; font-size: 9pt; text-align: center; }
 td.num, td.n { text-align: center; font-variant-numeric: tabular-nums; }
-td.name { text-align: center; font-weight: 600; }
-.grade { font-size: 10.5pt; font-weight: 400; }
-tfoot td { font-weight: 700; background: #f5f5f5; font-size: 12pt; }
+td.n { width: 12mm; font-weight: 700; }
+td.name { text-align: center; font-weight: 600; direction: ${dir}; }
+.grade { font-size: 8.5pt; font-weight: 400; }
+tfoot td { font-weight: 700; background: #f5f5f5; font-size: 9.5pt; text-align: center; }
+tfoot td.totlab { text-align: ${fr ? 'left' : 'right'}; }
 .page.break { break-after: page; page-break-after: always; }
 tr { break-inside: avoid; page-break-inside: avoid; }
 </style>

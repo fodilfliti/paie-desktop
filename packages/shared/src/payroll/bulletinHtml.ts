@@ -5,6 +5,7 @@
 import type { BulletinDocument } from './bulletin';
 import { BULLETIN_AR, BULLETIN_FR, bulletinLabels } from './bulletinFr3';
 import type { DocumentLocale } from './decompteHtml';
+import { printMaritalLabel } from './printIdentity';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
 function esc(s: string): string {
@@ -23,6 +24,16 @@ function fmtDa(n: number): string {
 function dash(v: string | number | null | undefined): string {
   if (v === null || v === undefined || v === '') return '';
   return esc(String(v));
+}
+
+function ltr(v: string | number | null | undefined): string {
+  const text = dash(v);
+  return text ? `<span dir="ltr">${text}</span>` : '';
+}
+
+function postePointsLabel(points: number | null | undefined): string {
+  if (points == null || !Number.isFinite(points) || points <= 0) return '';
+  return ltr(points);
 }
 
 function docPageHtml(doc: BulletinDocument, locale: DocumentLocale, pageBreak: boolean): string {
@@ -73,33 +84,37 @@ function docPageHtml(doc: BulletinDocument, locale: DocumentLocale, pageBreak: b
     </tr>
     <tr>
       <td class="el">${esc(L.marital)}</td>
-      <td class="ev">${dash(emp.maritalStatus)}</td>
+      <td class="ev">${dash(printMaritalLabel(emp.maritalStatus, locale))}</td>
       <td class="el">${esc(L.childrenCount)}</td>
-      <td class="ev">${dash(emp.childrenCount)}</td>
+      <td class="ev">${ltr(emp.childrenCount)}</td>
     </tr>
     <tr>
       <td class="el">${esc(L.grade)}</td>
       <td class="ev">${dash(emp.gradeLabel)}</td>
       <td class="el">${esc(L.catIndex)}</td>
-      <td class="ev">${dash(emp.categoryNo)}${emp.baseIndex != null ? ` / ${emp.baseIndex}` : ''}</td>
+      <td class="ev">${
+        emp.categoryNo == null && emp.baseIndex == null
+          ? ''
+          : `<span dir="ltr">${dash(emp.categoryNo)}${emp.baseIndex != null ? ` / ${dash(emp.baseIndex)}` : ''}</span>`
+      }</td>
     </tr>
     <tr>
       <td class="el">${esc(L.posteSup)}</td>
       <td class="ev">${dash(emp.posteLabel)}</td>
       <td class="el">${esc(L.indexPoints)}</td>
-      <td class="ev">${dash(emp.baseIndex)}</td>
+      <td class="ev">${postePointsLabel(emp.postePoints)}</td>
     </tr>
     <tr>
       <td class="el">${esc(L.echelon)}</td>
-      <td class="ev">${dash(emp.echelonIndex)}</td>
+      <td class="ev">${ltr(emp.echelon)}</td>
       <td class="el">${esc(L.indexPoints)}</td>
-      <td class="ev">${dash(emp.echelonIndex)}</td>
+      <td class="ev">${ltr(emp.echelonIndex)}</td>
     </tr>
     <tr>
       <td class="el">${esc(L.paymentMode)}</td>
       <td class="ev">${dash(emp.paymentMethod)}</td>
       <td class="el">${esc(L.accountNo)}</td>
-      <td class="ev">${dash(emp.bankAccount)}</td>
+      <td class="ev">${ltr(emp.bankAccount)}</td>
     </tr>
   </table>
 

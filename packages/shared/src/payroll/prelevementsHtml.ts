@@ -1,6 +1,7 @@
 /**
  * HTML for r_prelevements — A4 portrait list, split into pages.
- * Header follows the same office block as the other kept payroll lists.
+ * Columns follow the official sheet: الرقم | الترقيم | اللقب | الإسم | المبلغ المقتطع.
+ * Title stays the short name the office asked to print.
  */
 import type { PrelevementsDocument, PrelevementsRow } from './prelevements';
 import { prelevementsLabels } from './prelevements';
@@ -8,7 +9,7 @@ import type { DocumentLocale } from './decompteHtml';
 import { AMOUNT_WORDS_CSS, amountWordsLineHtml } from './amountWordsLine';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
-export const PRELEVEMENTS_ROWS_PER_PAGE = 22;
+export const PRELEVEMENTS_ROWS_PER_PAGE = 26;
 
 function esc(s: string): string {
   return s
@@ -32,9 +33,10 @@ function round2(n: number): number {
 
 function rowHtml(r: PrelevementsRow): string {
   return `<tr>
-      <td class="n">${r.lineNo}</td>
+      <td class="n" dir="ltr">${r.lineNo}</td>
       <td class="mat" dir="ltr">${esc(r.matricule)}</td>
-      <td class="name">${esc(r.fullName)}</td>
+      <td class="name">${esc(r.lastName)}</td>
+      <td class="name">${esc(r.firstName)}</td>
       <td class="num" dir="ltr">${esc(fmtDa(r.amount))}</td>
     </tr>`;
 }
@@ -69,7 +71,7 @@ export function buildPrelevementsHtml(
           ? ''
           : `<tfoot>
       <tr>
-        <td colspan="3">${esc(footLabel)}</td>
+        <td colspan="4">${esc(footLabel)}</td>
         <td class="num" dir="ltr">${esc(fmtDa(footAmount))}</td>
       </tr>
     </tfoot>`;
@@ -79,12 +81,13 @@ export function buildPrelevementsHtml(
       return `<div class="page${last ? '' : ' break'}">
   <header class="hdr">
     <div class="rep">${esc(republic)}</div>
-    <div class="org">${esc(ministry)} — ${esc(office)}</div>
+    <div class="org">${esc(ministry)}</div>
+    <div class="org">${esc(office)}</div>
     <div class="org">${esc(L.ordonnateur)} : <span dir="ltr">${esc(doc.ordonnateurCode)}</span></div>
     <div class="title">${esc(L.title)} — ${esc(doc.periodLabel)}</div>
   </header>
   <div class="meta">
-    <div>${doc.headcount}</div>
+    <div><span dir="ltr">${doc.headcount}</span></div>
     <div>${pageWord} <span dir="ltr">${i + 1} / ${pages.length}</span></div>
   </div>
   <table>
@@ -92,7 +95,8 @@ export function buildPrelevementsHtml(
       <tr>
         <th>${esc(L.lineNo)}</th>
         <th>${esc(L.matricule)}</th>
-        <th>${esc(L.fullName)}</th>
+        <th>${esc(L.lastName)}</th>
+        <th>${esc(L.firstName)}</th>
         <th>${esc(L.amount)}</th>
       </tr>
     </thead>
@@ -108,26 +112,26 @@ export function buildPrelevementsHtml(
 <html lang="${locale}" dir="${dir}">
 <head>
 <meta charset="utf-8"/>
-<title>${esc(L.title)}</title>
+<title></title>
 <style>
 ${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
-body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 12pt; color: #111; }
-.hdr { text-align: center; margin-bottom: 2mm; }
-.hdr .rep { font-size: 16pt; font-weight: 800; }
-.hdr .org { font-size: 12pt; font-weight: 700; margin-top: 1mm; }
-.hdr .title { font-size: 14pt; font-weight: 800; margin-top: 2mm; }
-.meta { display: flex; justify-content: space-between; margin: 1.5mm 0 2.5mm; font-size: 12pt; font-weight: 700; }
-table { width: 100%; border-collapse: collapse; font-size: 12pt; }
-th, td { border: 1px solid #222; padding: 1.6mm 2mm; vertical-align: middle; }
-th { background: #eee; font-weight: 700; font-size: 12pt; }
+body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 9.5pt; color: #111; }
+.hdr { text-align: center; margin-bottom: 1.5mm; }
+.hdr .rep { font-size: 13pt; font-weight: 800; }
+.hdr .org { font-size: 9.5pt; font-weight: 700; margin-top: 0.6mm; }
+.hdr .title { font-size: 12pt; font-weight: 800; margin-top: 1.4mm; }
+.meta { display: flex; justify-content: space-between; margin: 1mm 0 2mm; font-size: 9.5pt; font-weight: 700; }
+table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+th, td { border: 1px solid #222; padding: 0.9mm 1.4mm; vertical-align: middle; }
+th { background: #eee; font-weight: 700; font-size: 9pt; }
 td.n, td.mat, td.num { text-align: center; font-variant-numeric: tabular-nums; }
-td.n { width: 16mm; }
-td.mat { width: 28mm; }
+td.n { width: 14mm; }
+td.mat { width: 24mm; }
 td.name { text-align: center; font-weight: 600; }
-td.num { width: 36mm; }
+td.num { width: 32mm; }
 tfoot td { font-weight: 700; background: #f5f5f5; }
-.foot { margin-top: 4mm; font-size: 12pt; font-weight: 700; }
+.foot { margin-top: 3mm; font-size: 9.5pt; font-weight: 700; }
 .page.break { break-after: page; page-break-after: always; }
 tr { break-inside: avoid; page-break-inside: avoid; }
 ${AMOUNT_WORDS_CSS}

@@ -9,6 +9,9 @@ import { buildAllocationDocument, ALLOCATION_AR } from './allocation';
 import { ALLOCATION_ROWS_PER_PAGE, buildAllocationHtml } from './allocationHtml';
 import { buildPrelevementsDocument, PRELEVEMENTS_AR } from './prelevements';
 import { PRELEVEMENTS_ROWS_PER_PAGE, buildPrelevementsHtml } from './prelevementsHtml';
+import { buildBulletinDocument } from './bulletin';
+import { buildBulletinHtml } from './bulletinHtml';
+import { calculatePayslipReference } from './engine';
 import { retargetPageGeometry } from '../print/pageGeometry';
 
 describe('compteEmp list', () => {
@@ -39,6 +42,7 @@ describe('compteEmp list', () => {
     const html = buildCompteEmpHtml(doc!, 'ar');
     assert.ok(html.includes(COMPTE_EMP_AR.title));
     assert.ok(html.includes('123'));
+    assert.ok(html.includes('table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }'));
   });
 });
 
@@ -64,7 +68,10 @@ describe('allocation familiales', () => {
     assert.equal(doc!.rows[0]!.annuel, 18000);
     const html = buildAllocationHtml(doc!, 'ar');
     assert.ok(html.includes(ALLOCATION_AR.title));
-    assert.ok(html.includes('font-size: 12pt'));
+    assert.ok(html.includes('table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }'));
+    const nameAt = html.indexOf(ALLOCATION_AR.fullName);
+    const numAt = html.indexOf(`>${ALLOCATION_AR.lineNo}<`);
+    assert.ok(nameAt > 0 && numAt > nameAt);
   });
 
   it('splits a long list across pages and keeps the grand total on the last page', () => {
@@ -104,10 +111,11 @@ describe('prelevements OS list', () => {
     const html = buildPrelevementsHtml(doc!, 'ar');
     assert.equal(PRELEVEMENTS_AR.title, 'اقتطاعات الخدمات الاجتماعية');
     assert.ok(html.includes(PRELEVEMENTS_AR.title));
-    assert.equal((html.match(/اقتطاعات الخدمات الاجتماعية/g) ?? []).length, 2);
-    assert.ok(html.includes('الاسم و اللقب'));
+    assert.equal((html.match(/اقتطاعات الخدمات الاجتماعية/g) ?? []).length, 1);
+    assert.ok(html.includes(PRELEVEMENTS_AR.lastName));
+    assert.ok(html.includes(PRELEVEMENTS_AR.firstName));
     assert.ok(html.includes('class="page"'));
-    assert.ok(html.includes('font-size: 12pt'));
+    assert.ok(html.includes('table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }'));
   });
 
   it('splits a long deduction list across pages', () => {
@@ -121,5 +129,48 @@ describe('prelevements OS list', () => {
     const html = buildPrelevementsHtml(doc!, 'ar');
     assert.equal((html.match(/class="page/g) ?? []).length, 2);
     assert.equal((html.match(/المجموع الكلي/g) ?? []).length, 1);
+  });
+});
+
+describe('bulletin identity', () => {
+  it('prints marital status, degree and poste points instead of raw codes', () => {
+    const calc = calculatePayslipReference({
+      pointCategorie: 821,
+      pointEchelon: 452,
+      categoryNo: 14,
+      filiere: 'technique',
+      childrenCount: 5,
+      childrenOver10: 4,
+      married: true,
+      single: false,
+      spouseUnemployed: false,
+    });
+    const doc = buildBulletinDocument({
+      calc,
+      year: 2027,
+      month: 1,
+      employee: {
+        matricule: '030780',
+        fullName: 'الطيب عبدالقادر',
+        maritalStatus: 'M',
+        childrenCount: 5,
+        gradeLabel: 'مفتش',
+        categoryNo: 14,
+        baseIndex: 821,
+        echelon: 11,
+        echelonIndex: 452,
+        posteLabel: 'مسؤول الشبكات',
+        postePoints: 235,
+        paymentMethod: 'حساب بريدي جاري',
+      },
+    });
+    const html = buildBulletinHtml(doc, 'ar');
+    assert.ok(html.includes('متزوج'));
+    assert.ok(!html.includes('>M<'));
+    assert.ok(html.includes('>11<'));
+    assert.ok(html.includes('235'));
+    assert.ok(html.includes('452'));
+    assert.ok(html.includes('14 / 821'));
+    assert.ok(html.includes('حساب بريدي جاري'));
   });
 });

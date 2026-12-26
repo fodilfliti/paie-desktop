@@ -1,12 +1,13 @@
 /**
  * HTML for r_compte_emp — A4 portrait, grouped by grade, split into pages.
+ * Columns follow the official sheet: الرقم | اللقب | الإسم | رقم الحساب | الترقيم.
  */
 import type { CompteEmpDocument, CompteEmpRow } from './compteEmp';
 import { compteEmpLabels } from './compteEmp';
 import type { DocumentLocale } from './decompteHtml';
 import { pageGeometryCss, printPaperHintHtml } from '../print/pageGeometry';
 
-export const COMPTE_EMP_ROWS_PER_PAGE = 20;
+export const COMPTE_EMP_ROWS_PER_PAGE = 24;
 
 function esc(s: string): string {
   return s
@@ -80,7 +81,7 @@ export function buildCompteEmpHtml(
     <tbody>`;
         }
         body += `<tr>
-        <td class="n">${r.lineNo}</td>
+        <td class="n" dir="ltr">${r.lineNo}</td>
         <td>${esc(r.lastName)}</td>
         <td>${esc(r.firstName)}</td>
         <td class="acc" dir="ltr">${esc(r.account)}</td>
@@ -91,14 +92,14 @@ export function buildCompteEmpHtml(
       return `<div class="page${last ? '' : ' break'}">
   <header class="hdr">
     <div class="rep">${esc(republic)}</div>
-    <div class="org">${esc(ministry)}\n${esc(office)}\n${esc(place)}</div>
+    <div class="org">${esc(ministry)}<br/>${esc(office)}<br/>${esc(place)}</div>
     <div class="title">${esc(L.title)}</div>
-    <div>${esc(L.byGrade)}</div>
+    <div class="sub">${esc(L.byGrade)}</div>
   </header>
   <div class="meta">
     <div>${esc(employees)}</div>
     <div dir="ltr">${esc(doc.printDate)}</div>
-    <div>${doc.headcount}</div>
+    <div><span dir="ltr">${doc.headcount}</span></div>
     <div>${pageWord} <span dir="ltr">${pi + 1} / ${pages.length}</span></div>
   </div>
   ${body}
@@ -110,23 +111,24 @@ export function buildCompteEmpHtml(
 <html lang="${locale}" dir="${dir}">
 <head>
 <meta charset="utf-8"/>
-<title>${esc(L.title)}</title>
+<title></title>
 <style>
 ${pageGeometryCss('a4-portrait')}
 * { box-sizing: border-box; }
-body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 12pt; color: #111; }
-.hdr { text-align: center; margin-bottom: 2.5mm; }
-.hdr .rep { font-size: 15pt; font-weight: 700; }
-.hdr .org { font-size: 12pt; font-weight: 700; margin-top: 1.2mm; white-space: pre-line; }
-.hdr .title { font-size: 14.5pt; font-weight: 800; margin-top: 2.5mm; text-decoration: underline; }
-.meta { display: flex; justify-content: space-between; margin: 2mm 0 3mm; font-size: 12pt; font-weight: 700; }
-.grade { margin-bottom: 3.5mm; }
-.grade-hdr { margin: 1.5mm 0; font-size: 13pt; }
+body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 9.5pt; color: #111; }
+.hdr { text-align: center; margin-bottom: 1.5mm; }
+.hdr .rep { font-size: 13pt; font-weight: 700; }
+.hdr .org { font-size: 9.5pt; font-weight: 700; margin-top: 0.8mm; line-height: 1.35; }
+.hdr .title { font-size: 12pt; font-weight: 800; margin-top: 1.6mm; text-decoration: underline; }
+.hdr .sub { font-size: 9.5pt; margin-top: 0.6mm; }
+.meta { display: flex; justify-content: space-between; margin: 1.2mm 0 2mm; font-size: 9.5pt; font-weight: 700; }
+.grade { margin-bottom: 2.2mm; }
+.grade-hdr { margin: 1mm 0; font-size: 10pt; }
 .grade-hdr .lab { margin-inline-end: 2mm; }
-table { width: 100%; border-collapse: collapse; font-size: 12pt; }
-th, td { border: 1px solid #333; padding: 1.5mm 2mm; }
-th { background: #f2f2f2; font-weight: 700; }
-td.n { text-align: center; width: 14mm; }
+table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
+th, td { border: 1px solid #333; padding: 0.8mm 1.3mm; }
+th { background: #f2f2f2; font-weight: 700; font-size: 9pt; }
+td.n { text-align: center; width: 12mm; }
 td.acc, td.mat { text-align: center; font-variant-numeric: tabular-nums; }
 .page.break { break-after: page; page-break-after: always; }
 tr { break-inside: avoid; page-break-inside: avoid; }
