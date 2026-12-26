@@ -1,11 +1,11 @@
 /**
  * HTML for r_allocation — A4 landscape, paginated.
- * Column order follows the official sheet (name on the left, الرقم on the right).
- * Design box matches the default paper so preview does not zoom the type down.
+ * Name is the first column (right side in Arabic). Design box matches A4 landscape.
  */
 import type { AllocationDocument, AllocationRow } from './allocation';
 import { allocationLabels } from './allocation';
 import type { DocumentLocale } from './decompteHtml';
+import { payrollMonthNameAr, payrollMonthNameFr } from './payrollMonthNames';
 import {
   A4_LANDSCAPE_PRINTABLE,
   pageGeometryCss,
@@ -65,10 +65,7 @@ function rowHtml(r: AllocationRow): string {
     </tr>`;
 }
 
-function footHtml(
-  label: string,
-  t: ReturnType<typeof pageSums>,
-): string {
+function footHtml(label: string, t: ReturnType<typeof pageSums>): string {
   return `<tfoot>
       <tr>
         <td class="totlab" colspan="2">${esc(label)}</td>
@@ -88,13 +85,17 @@ export function buildAllocationHtml(
 ): string {
   const fr = locale === 'fr';
   const L = allocationLabels(locale);
-  const republic = fr ? doc.org.republic_fr : doc.org.republic_ar;
+  const republicAr = doc.org.republic_ar;
+  const republicFr = (doc.org.republic_fr || '').trim().toLocaleUpperCase('fr-FR');
   const ministry = fr ? doc.org.ministry_fr : doc.org.ministry_ar;
+  const direction = fr ? doc.org.direction_fr : doc.org.direction_ar;
   const office = fr ? doc.org.office_fr : doc.org.office_ar;
   const employees = fr ? doc.employeesLabel_fr : doc.employeesLabel_ar;
+  const period = fr
+    ? `${payrollMonthNameFr(doc.month)} ${doc.year}`
+    : `${payrollMonthNameAr(doc.month)} ${doc.year}`;
   const dir = fr ? 'ltr' : 'rtl';
   const pages = chunkRows(doc.rows, ALLOCATION_ROWS_PER_PAGE);
-  const pageWord = fr ? 'Page' : 'صفحة';
 
   const head = `
     <thead>
@@ -117,18 +118,14 @@ export function buildAllocationHtml(
       const label = last ? L.totalAll : L.total;
       return `<div class="page${last ? '' : ' break'}">
   <header class="hdr">
-    <div class="rep">${esc(republic)}</div>
-    <div class="side">${esc(ministry)}<br/>${esc(office)}</div>
-    <div class="org">${esc(L.ordonnateur)} : <span dir="ltr">${esc(doc.ordonnateurCode)}</span></div>
-    <div class="org">${esc(L.engagement)} <span dir="ltr">${doc.year}</span></div>
-    <div class="title">${esc(L.title)} — ${esc(doc.periodLabel)}</div>
+    <div class="rep">${esc(republicAr)}</div>
+    <div class="rep-fr" dir="ltr">${esc(republicFr)}</div>
+    <div class="side">${esc(ministry)}<br/>${esc(direction)}<br/>${esc(office)}</div>
+    <div class="ord">${esc(L.ordonnateur)} : <span dir="ltr">${esc(doc.ordonnateurCode)}</span></div>
+    <div class="title">${esc(L.title)} — ${esc(period)}</div>
   </header>
-  <div class="meta">
-    <div>${esc(employees)}</div>
-    <div>${esc(L.sheet)}</div>
-    <div>${pageWord} <span dir="ltr">${i + 1} / ${pages.length}</span></div>
-  </div>
-  <table dir="ltr">
+  <div class="meta">${esc(employees)}</div>
+  <table>
     ${head}
     <tbody>${chunk.map(rowHtml).join('\n')}</tbody>
     ${chunk.length > 0 ? footHtml(label, totals) : ''}
@@ -146,18 +143,19 @@ export function buildAllocationHtml(
 ${pageGeometryCss('a4-landscape', A4_LANDSCAPE_PRINTABLE)}
 * { box-sizing: border-box; }
 body { margin: 0; font-family: Arial, "Noto Naskh Arabic", sans-serif; font-size: 9.5pt; color: #111; }
-.hdr { text-align: center; margin-bottom: 1.5mm; }
-.hdr .rep { font-size: 13pt; font-weight: 800; }
-.hdr .side { font-size: 9.5pt; font-weight: 700; margin-top: 1mm; text-align: ${fr ? 'left' : 'right'}; line-height: 1.35; }
-.hdr .org { font-size: 10pt; font-weight: 700; margin-top: 0.8mm; }
-.hdr .title { font-size: 12pt; font-weight: 800; margin-top: 1.2mm; }
-.meta { display: flex; flex-wrap: wrap; gap: 2mm 8mm; justify-content: space-between; margin: 1mm 0 2mm; font-size: 9.5pt; font-weight: 700; }
+.hdr { margin-bottom: 1.5mm; }
+.hdr .rep { text-align: center; font-size: 13pt; font-weight: 800; }
+.hdr .rep-fr { text-align: center; font-size: 9.5pt; font-weight: 700; margin-top: 0.4mm; letter-spacing: 0.02em; }
+.hdr .side { font-size: 9.5pt; font-weight: 700; margin-top: 1.2mm; text-align: ${fr ? 'left' : 'right'}; line-height: 1.35; }
+.hdr .ord { font-size: 10pt; font-weight: 700; margin-top: 1mm; text-align: ${fr ? 'left' : 'right'}; }
+.hdr .title { text-align: center; font-size: 12pt; font-weight: 800; margin-top: 1.4mm; }
+.meta { margin: 1mm 0 2mm; font-size: 9.5pt; font-weight: 700; text-align: ${fr ? 'left' : 'right'}; }
 table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }
 th, td { border: 1px solid #222; padding: 0.8mm 1.1mm; vertical-align: middle; }
 th { background: #eee; font-weight: 700; font-size: 9pt; text-align: center; }
 td.num, td.n { text-align: center; font-variant-numeric: tabular-nums; }
 td.n { width: 12mm; font-weight: 700; }
-td.name { text-align: center; font-weight: 600; direction: ${dir}; }
+td.name { text-align: ${fr ? 'left' : 'right'}; font-weight: 600; }
 .grade { font-size: 8.5pt; font-weight: 400; }
 tfoot td { font-weight: 700; background: #f5f5f5; font-size: 9.5pt; text-align: center; }
 tfoot td.totlab { text-align: ${fr ? 'left' : 'right'}; }

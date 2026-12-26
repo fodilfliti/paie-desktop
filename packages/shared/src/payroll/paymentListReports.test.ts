@@ -56,6 +56,7 @@ describe('allocation familiales', () => {
     const doc = buildAllocationDocument({
       year: 2026,
       month: 7,
+      ordonnateurCode: '1005200013020',
       rows: [
         {
           fullName: 'اختبار',
@@ -72,11 +73,20 @@ describe('allocation familiales', () => {
     assert.equal(doc!.rows[0]!.mensuel, 1500);
     assert.equal(doc!.rows[0]!.annuel, 18000);
     const html = buildAllocationHtml(doc!, 'ar');
-    assert.ok(html.includes(ALLOCATION_AR.title));
+    const frHtml = buildAllocationHtml(doc!, 'fr');
+    assert.ok(html.includes(`${ALLOCATION_AR.title} — جويلية 2026`));
+    assert.ok(html.includes('الجمهوريــة الجزائريــة الديمقراطيــة الشعبيــة'));
+    assert.ok(html.includes('RÉPUBLIQUE ALGÉRIENNE DÉMOCRATIQUE ET POPULAIRE'));
+    assert.ok(html.includes('1005200013020'));
+    assert.ok(!html.includes(ALLOCATION_AR.sheet));
+    assert.ok(!html.includes(ALLOCATION_AR.engagement));
+    assert.ok(!html.includes('صفحة'));
     assert.ok(html.includes('table { width: 100%; border-collapse: collapse; font-size: 9.5pt; }'));
-    const nameAt = html.indexOf(ALLOCATION_AR.fullName);
-    const numAt = html.indexOf(`>${ALLOCATION_AR.lineNo}<`);
+    assert.ok(!html.includes('<table dir="ltr">'));
+    const nameAt = html.indexOf(`<th>${ALLOCATION_AR.fullName}</th>`);
+    const numAt = html.indexOf(`<th>${ALLOCATION_AR.lineNo}</th>`);
     assert.ok(nameAt > 0 && numAt > nameAt);
+    assert.ok(frHtml.includes('Allocations familiales — juillet 2026'));
   });
 
   it('splits a long list across pages and keeps the grand total on the last page', () => {
