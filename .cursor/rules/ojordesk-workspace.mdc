@@ -1,0 +1,16 @@
+---
+description: How to work in OjorDesk from the parent paie workspace. Always apply so a new chat finds the app, DB, and docs.
+alwaysApply: true
+---
+
+# OjorDesk workspace
+
+- Product: **OjorDesk**. Code and git root: `paie-desktop/`. Do not treat parent `paie` (Delphi / `paie_new` / `Paie_old`) as the app.
+- Start: `paie-desktop/OJOR_DESK_CONTEXT.md`, `AGENTS.md`, `README.md`, `DESIGN.md`.
+- Run from `paie-desktop/`: `npm run ojor -- app` (Tauri). Browser UI: `npm run ojor -- web` (sql.js, often empty). Real data is the Tauri DB.
+- Live DB: `%APPDATA%\dz.wilaya.ojordesk\ojordesk.db`. Close OjorDesk before replacing or importing it.
+- Build gate: `npx vite build` in `paie-desktop/apps/desktop`.
+- UI strings: `apps/desktop/src/locales/ar.json` **and** `fr.json`. Arabic RTL default.
+- Roles: `personnel` (RH), `accountant`, `admin`, hidden super. Accountant edits workers only if `accountant_can_edit_personnel` (default **on**). Accountant never edits absences / leaves / sick (`canEditAttendance`).
+- Payroll reads confirmed pay data via `employee_payroll_snapshot` / `payFieldSql`. A new pay field goes in `PAY_FIELD_DEFS` and snapshot columns — never raw `e.<field>` in payroll SQL.
+- Explore with codebase-memory on `paie-desktop` only. Follow `.cursor/skills/ojordesk-workflow/SKILL.md` and `.cursor/skills/windows-desktop-ui/SKILL.md`.

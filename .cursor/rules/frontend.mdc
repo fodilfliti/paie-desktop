@@ -18,4 +18,4 @@ alwaysApply: false
 - API: `src/services/apiClient.ts` only (HMAC).
 - i18n: Arabic RTL default, French LTR.
 - **User errors / empty states:** follow project skill `.cursor/skills/actionable-errors/SKILL.md` — every flash must say what failed, what to do, and where to go (AR+FR). Prefer specific `messageKey`s over generic empty.
-- Print deferred — types only until print phase.
+- Print is live. Follow the workspace print rule; do not add a second print path.

@@ -1,0 +1,28 @@
+---
+description: Clerk UX already decided for workers list, sidebar, grades, career, and payroll export. Keep these paths; do not reopen the old dialogs.
+alwaysApply: true
+---
+
+# Personnel list, sidebar, payroll export
+
+## Workers list (الموظفون)
+
+- Row click, **فتح**, and double-click **select the worker and fill the right sidebar**. They do not open **عرض الملف** or the edit stepper.
+- Full dossier: sidebar **عرض الملف** (`WorkerProfileDialog`). Edit: sidebar **تعديل الملف**.
+- Career / post / grade / échelon changes stay on the **sidebar career dialogs** (`WorkerCareerDialog`). The edit stepper shows career read-only.
+- List open button label is only **فتح** / **Ouvrir** (`common.open`).
+
+## Grades and postes
+
+- Grade dropdowns use `loadGradeOptions()` + `SearchableSelect` (stepper, career dialog, career tab, report filter). Do not bind raw duplicate `ref_grade` rows.
+- Keep the cleaner Arabic name, strip tatweel, group by corps then rank.
+- Postes: current points stay visible; old 215/165/75 stay hidden (`is_hidden`). Do not recreate `repair-poste-from-icr.ts`.
+
+## Readable worker panes
+
+- **عرض الملف** and both sidebars (`PersonnelPages` detail, `WorkerQuickEditPage`) use `InfoCard` / `InfoRow` on `bg-desk-sunken`. Label column tinted, strong borders. No white-on-white field grids.
+
+## Payroll ASCII export
+
+- Monthly CCP / Trésor / Banques **TXT export lives on دوسية الخزينة** (`exportTresorTxtFolder`).
+- Do **not** put Export ▾ back on **شهر الرواتب** or in the payroll MenuBar. Rendement / décomptes keep their own export menus.

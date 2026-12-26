@@ -11,4 +11,4 @@ alwaysApply: false
 - Point value seeded at **45** DA.
 - Normalize payslip lines — no `bonus_1` columns.
 - Tomorrow: enrich grades/categories/banks from SQL Server bak.
-- Print out of scope for calc phase.
+- Monthly bank TXT export is on the Trésor dossier, not the payroll list.

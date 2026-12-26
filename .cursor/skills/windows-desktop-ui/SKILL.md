@@ -35,30 +35,38 @@ Login: compact dialog — **no gradients**.
 - Latin: Segoe UI; Arabic: Tajawal/Cairo
 - Role accents as thin indicators only (teal accountant / amber admin / green HR)
 - **Paie workspace:** monthly / rendement / decomptes share one title + `TabStrip` (`PaieWorkspaceTabs`); no Back-to-payroll chrome between them; payslip detail stays a drill-in with Back
+- **Worker file / sidebar:** `InfoCard` + `InfoRow` on `bg-desk-sunken` — tinted label column, strong section borders
 
 ## Shared components
 
-`apps/desktop/src/components/ui/` — Button, TextField (typed), Select, Checkbox, CommandBar, TabStrip, DataGrid, Dialog, ReportOptionsDialog, PageFrame, SplitPane, MenuBar, ToolbarMenu, FlashProvider
+`apps/desktop/src/components/ui/` — Button, TextField (typed), Select, SearchableSelect, Checkbox, CommandBar, TabStrip, DataGrid, Dialog, ReportOptionsDialog, PageFrame, SplitPane, MenuBar, ToolbarMenu, FlashProvider
 
 ## Dual entry: print / export / reports
 
-When adding a payroll (or later rendement) report action:
+When adding a payroll report action:
 
 1. **Register** it once in `features/payroll/payrollReports.ts` (`kind` + `fields` preset).
 2. **Runner** in `runPayrollReport.ts` (load run by month → filter → print/export).
-3. **Two UI entry points** that both call `openPayrollReport(kind)`:
+3. Print entry points that both call `openPayrollReport(kind)`:
    - **MenuBar → Paie** (header dropdown) — works from any page
-   - **Payroll CommandBar** `ToolbarMenu` Print ▾ / Export ▾ — prefills current month + list filters
-4. Options UI is always `ReportOptionsDialog` (flexible fields: month, payment channel, worker scope, locale, bordereau, …). Do **not** invent a second popup or hardcode `window.prompt`.
+   - **Payroll CommandBar** `ToolbarMenu` **Print ▾** — prefills current month + list filters
+4. Monthly CCP / Trésor / Banques **TXT** export is on **دوسية الخزينة**, not on شهر الرواتب and not in the payroll MenuBar.
+5. Rendement / décomptes keep their own Export ▾.
+6. Options UI is always `ReportOptionsDialog` (flexible fields: month, payment channel, worker scope, locale, bordereau, …). Do **not** invent a second popup or hardcode `window.prompt`.
+
+## Workers list
+
+Row click, **فتح**, and double-click select the worker and fill the right sidebar. **عرض الملف** stays a sidebar button.
 
 ## Forbidden
 
-Gradients, `rounded-2xl` marketing cards, pill clusters, left sidebar nav, mixed AR/FR labels, `window.prompt` for primary flows
+Gradients, `rounded-2xl` marketing cards, pill clusters, left sidebar nav, mixed AR/FR labels, `window.prompt` for primary flows, white-on-white worker panes
 
 ## Checklist
 
-- [ ] Menu bar navigation (no sidebar)
-- [ ] Print/export: MenuBar **and** CommandBar → same `ReportOptionsDialog`
+- [ ] Menu bar navigation (no left nav sidebar)
+- [ ] Print: MenuBar **and** CommandBar → same `ReportOptionsDialog`
+- [ ] Payroll TXT export stays on the Trésor dossier
 - [ ] Strings via i18n
 - [ ] Typed inputs + light validation
 - [ ] RBAC unchanged

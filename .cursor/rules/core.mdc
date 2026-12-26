@@ -13,7 +13,7 @@ alwaysApply: true
 - Never blind-copy legacy SQL Server/Paradox schemas; extract logic/seeds only into a modern 3NF model.
 - Encrypt sensitive payroll/bank fields and avatar binaries before outbox or HTTP.
 - Default UI language Arabic RTL; French LTR supported via i18n.
-- Phase focus: **calc engine + models + schema**. Precision print/forms/PDF/images are later (legacy ground-truth).
+- Print is live (WebView2). Keep calc/models correct; print reports follow the workspace print rule.
 - Keep secrets out of git (`.env`, keyring only). No hardcoded production passwords.
 - HR “users” usually means **workers** (`employees`), not app login accounts (`users`).
 - Monorepo: `apps/desktop`, `apps/server`, `packages/shared`; `src-tauri` stays at root for now (may move later).

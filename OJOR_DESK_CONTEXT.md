@@ -40,8 +40,8 @@ paie-desktop/
 4. Encrypt **full-row sync envelopes** (AES-GCM) before outbox/HTTP; local money/bank `*_enc` fields remain for local at-rest.
 5. Sync API must use **HMAC-SHA256** + timestamp.
 6. Default language **Arabic RTL**; French LTR supported.
-7. Roles: `admin` | `accountant` | `personnel` (+ hidden super admin, **local-only** — not cloud-synced). **Deploy mode + sync URL + sync_auto:** only hidden super may change in Admin UI; live modes auto-enable sync. Regular admin sees mode read-only. **Accountant worker CRUD** is off by default; Admin may enable `accountant_can_edit_personnel` (synced `app_settings`).
-8. **Print/forms/PDF deferred** — focus calc, models, schema, seeds.
+7. Roles: `admin` | `accountant` | `personnel` (+ hidden super admin, **local-only** — not cloud-synced). **Deploy mode + sync URL + sync_auto:** only hidden super may change in Admin UI; live modes auto-enable sync. Regular admin sees mode read-only. **Accountant worker CRUD** defaults **on** (`accountant_can_edit_personnel`). Accountant still cannot edit absences / leaves / sick.
+8. **Print is live** — WebView2 preview/print; follow workspace print rules (no localhost headers, shared `pageGeometryCss`).
 9. No `source_note` / doc-only DB columns.
 10. Secrets stay out of git (use `.env` from `.env.example`).
 
@@ -92,7 +92,7 @@ Backup: Admin → deployment settings (Tauri). Field crypto: **optional** (`app_
 - Payroll slip detail + accountant adjustments (jours / mutuelle / OS / الحسم) shipped — migration `006`.
 - **Print:** تفصيل الحساب (adm/tec/cont) from payslip — `decompte.ts` + print button.
 - **Export:** CCP / Trésor / Banques ASCII `.txt` or Excel `.xls` (monthly + PRI) — format picker in export dialog / rendement menu.
-- **Print/export dual entry:** MenuBar **Paie** + Payroll **Print/Export ▾** both open `ReportOptionsDialog` (month, channel, locale, bordereau per report). Rendement same pattern with **quarter** fields (`rendementReports.ts`). See `payrollReports.ts` + `PayrollReportProvider`.
+- **Print dual entry:** MenuBar **Paie** + Payroll **Print ▾** both open `ReportOptionsDialog`. Monthly CCP / Trésor / Banques **TXT** export is on **دوسية الخزينة**, not the payroll list. Rendement same print pattern with **quarter** fields (`rendementReports.ts`). See `payrollReports.ts` + `PayrollReportProvider`.
 - **Personnel dual entry:** MenuBar **Personnel** + worker detail **Print ▾** + catalog HR → `openPersonnelReport` (Phase A+B: attestation / expérience / lists / fiche / absences / congé).
 - **A3 paie list:** screen page box 400×277mm; print `@page` A3 landscape + 10mm (FR3); on-screen A3 hint.
 - **DB:** Tauri SQLCipher + OS keyring (`rusqlite`); browser sql.js unencrypted. Migrations through **014**.
