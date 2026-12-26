@@ -1,7 +1,7 @@
 {
   "name": "@paie/desktop",
   "private": true,
-  "version": "0.2.6",
+  "version": "0.2.7",
   "description": "OjorDesk desktop UI",
   "type": "module",
   "scripts": {
