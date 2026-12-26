@@ -39,31 +39,41 @@ export function ToolbarMenu({
   icon?: LucideIcon;
 }) {
   const [open, setOpen] = useState(false);
-  const [shiftX, setShiftX] = useState(0);
+  const [menuPos, setMenuPos] = useState<{ top: number; left?: number; right?: number } | null>(
+    null,
+  );
   const [openSubId, setOpenSubId] = useState<string | null>(null);
   const [flyoutPos, setFlyoutPos] = useState<{ top: number; left?: number; right?: number } | null>(
     null,
   );
   const rootRef = useRef<HTMLDivElement>(null);
+  const btnRef = useRef<HTMLButtonElement>(null);
   const menuRef = useRef<HTMLDivElement>(null);
   const flyoutRef = useRef<HTMLDivElement>(null);
 
   useLayoutEffect(() => {
-    if (!open) {
-      setShiftX(0);
+    if (!open || !btnRef.current) {
+      setMenuPos(null);
       return;
     }
-    const el = menuRef.current;
-    if (!el) return;
-    const rect = el.getBoundingClientRect();
+    const r = btnRef.current.getBoundingClientRect();
+    const rtl = rootRef.current ? getComputedStyle(rootRef.current).direction === 'rtl' : true;
+    const menuH = menuRef.current?.offsetHeight ?? 120;
     const pad = 8;
-    let dx = 0;
-    if (rect.left < pad) {
-      dx = pad - rect.left;
-    } else if (rect.right > window.innerWidth - pad) {
-      dx = window.innerWidth - pad - rect.right;
+    let top = r.bottom + 2;
+    if (top + menuH > window.innerHeight - pad) {
+      top = Math.max(pad, r.top - menuH - 2);
     }
-    setShiftX(dx);
+    let left = rtl ? undefined : r.left;
+    let right = rtl ? window.innerWidth - r.right : undefined;
+    const menuW = menuRef.current?.offsetWidth ?? 220;
+    if (!rtl && left != null && left + menuW > window.innerWidth - pad) {
+      left = Math.max(pad, window.innerWidth - pad - menuW);
+    }
+    if (rtl && right != null && right + menuW > window.innerWidth - pad) {
+      right = Math.max(pad, window.innerWidth - pad - menuW);
+    }
+    setMenuPos({ top, left, right });
   }, [open, items.length]);
 
   useEffect(() => {
@@ -73,7 +83,13 @@ export function ToolbarMenu({
     }
     function onDoc(e: MouseEvent) {
       const target = e.target as Node;
-      if (rootRef.current?.contains(target) || flyoutRef.current?.contains(target)) return;
+      if (
+        rootRef.current?.contains(target) ||
+        menuRef.current?.contains(target) ||
+        flyoutRef.current?.contains(target)
+      ) {
+        return;
+      }
       setOpen(false);
     }
     function onKey(e: KeyboardEvent) {
@@ -99,6 +115,7 @@ export function ToolbarMenu({
   return (
     <div ref={rootRef} className="relative shrink-0">
       <button
+        ref={btnRef}
         type="button"
         title={title ?? label}
         disabled={disabled}
@@ -118,12 +135,18 @@ export function ToolbarMenu({
           ▾
         </span>
       </button>
-      {open && (
+      {open && menuPos
+        ? createPortal(
         <div
           ref={menuRef}
           role="menu"
-          style={shiftX ? { transform: `translateX(${shiftX}px)` } : undefined}
-          className="absolute start-0 top-full z-50 mt-0.5 max-h-[70vh] min-w-[220px] overflow-y-auto border border-strong bg-desk-raised py-0.5 shadow-menu"
+          style={{
+            position: 'fixed',
+            top: menuPos.top,
+            left: menuPos.left,
+            right: menuPos.right,
+          }}
+          className="z-[60] max-h-[70vh] min-w-[220px] overflow-y-auto border border-strong bg-desk-raised py-0.5 shadow-menu"
         >
           {header != null && (
             <div className="border-b border-desk px-2 py-1.5">{header}</div>
@@ -182,8 +205,10 @@ export function ToolbarMenu({
               </button>
             );
           })}
-        </div>
-      )}
+        </div>,
+            document.body,
+          )
+        : null}
       {open && openItem?.submenu && flyoutPos
         ? createPortal(
             <div

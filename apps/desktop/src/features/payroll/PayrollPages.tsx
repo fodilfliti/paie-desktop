@@ -33,16 +33,10 @@ import { usePayrollReport } from './PayrollReportProvider';
 import { PAYROLL_REPORTS, type PayrollReportKind } from './payrollReports';
 import {
   loadPrintLocale,
-  openBulletinPrint,
-  openDecomptePrint,
   savePrintLocale,
 } from '../print/openDecomptePrint';
-import { loadOrgHeader } from '../print/loadOrgHeader';
 import type { DocumentLocale } from '../../types/printTemplate';
 import {
-  buildBulletinDocument,
-  buildDecompteDocument,
-  decompteVariantForFiliere,
   DEFAULT_PAYROLL_SCOPE,
   filterByPayrollScope,
   isActiveForPayroll,
@@ -53,12 +47,12 @@ import {
 } from '@paie/shared';
 import { PendingPayBanner } from './PendingPayBanner';
 import { pickDefaultPayrollRun } from './runPayrollReport';
+import { printWorkerSlip, type WorkerSlipPrintKind } from './printWorkerSlip';
 import {
   calcForWorker,
   decodeFieldValue,
   loadRendementMensuel,
   loadWorkerForCalc,
-  payslipPrintIdentity,
   mapWorkerCalcRow,
   parseDa,
   persistPayslipCalc,
@@ -170,6 +164,8 @@ export function PayrollPage() {
   const [removeSlipId, setRemoveSlipId] = useState<string | null>(null);
   /** Dev: source month for copying œuvres sociales / absence days onto this month. */
   const [devCopySourceRunId, setDevCopySourceRunId] = useState('');
+  const [printBusyId, setPrintBusyId] = useState<string | null>(null);
+  const [printLocale] = useState<DocumentLocale>(() => loadPrintLocale('ar'));
 
   const runId = nav.runId ?? '';
   // Focus mode disabled for now: navigating from detail to list should show the full list.
@@ -411,6 +407,41 @@ export function PayrollPage() {
     // Keep the opened worker highlighted in this list.
     go({ page: 'payroll', runId, workerId: s.employee_id });
     void openSlipWindow(go, { runId, payslipId: s.id, workerId: s.employee_id });
+  }
+
+  async function printListSlip(s: SlipRow, kind: WorkerSlipPrintKind) {
+    if (!current) return;
+    setPrintBusyId(s.id);
+    try {
+      const adj = await loadAdjForEmployee(s.employee_id);
+      const draft = adjDraft[s.id];
+      if (draft?.absence_days != null) adj.absence_days = draft.absence_days;
+      if (draft?.oeuvre_social_da != null) adj.oeuvre_social_da = draft.oeuvre_social_da;
+      if (draft?.other_deduction_da != null) adj.other_deduction_da = draft.other_deduction_da;
+      const result = await printWorkerSlip({
+        kind,
+        employeeId: s.employee_id,
+        year: current.year,
+        month: current.month,
+        adj,
+        locale: printLocale,
+        matricule: s.matricule ?? '',
+        fullName: `${s.last_name_ar ?? ''} ${s.first_name_ar ?? ''}`.trim(),
+      });
+      if (result === 'missing') {
+        flash(t('payroll.workerMissing'), 'error');
+        return;
+      }
+      if (result === 'blocked') {
+        flash(t('payroll.printBlocked'), 'error');
+        return;
+      }
+      flash(kind === 'bulletin' ? t('payroll.printBulletinOpened') : t('payroll.printOpened'));
+    } catch (e) {
+      flash(e instanceof Error ? e.message : String(e), 'error');
+    } finally {
+      setPrintBusyId(null);
+    }
   }
 
   function adjFieldValue(
@@ -1131,17 +1162,6 @@ export function PayrollPage() {
               });
             })()}
           />
-          {canCalc && (
-            <ToolbarMenu icon={Icons.export}
-              label={t('payroll.exportMenu')}
-              items={PAYROLL_REPORTS.filter((r) => r.group === 'export').map((r) => ({
-                id: r.kind,
-                label: t(r.labelKey),
-                hint: r.code,
-                onClick: () => openReport(r.kind),
-              }))}
-            />
-          )}
           {focusWorkerId && !focusedSlip && canCalc && !immutable && runId && (
             <>
               <CommandSep />
@@ -1394,6 +1414,33 @@ export function PayrollPage() {
               <Button icon={Icons.open} variant="link" onClick={() => openSlip(s)}>
                 {t('common.open')}
               </Button>
+            ),
+          },
+          {
+            key: 'print',
+            header: t('payroll.printMenu'),
+            width: '110px',
+            stopRowClick: true,
+            cell: (s) => (
+              <ToolbarMenu
+                icon={Icons.print}
+                label={t('payroll.printMenu')}
+                disabled={printBusyId === s.id}
+                items={[
+                  {
+                    id: 'bulletin',
+                    label: t('payroll.printBulletin'),
+                    icon: Icons.print,
+                    onClick: () => void printListSlip(s, 'bulletin'),
+                  },
+                  {
+                    id: 'decompte',
+                    label: t('payroll.printDecompte'),
+                    icon: Icons.print,
+                    onClick: () => void printListSlip(s, 'decompte'),
+                  },
+                ]}
+              />
             ),
           },
           ...(canCalc && !immutable
@@ -1932,88 +1979,29 @@ export function PayslipDetailPage() {
     void goToMonth(viewYear, month);
   }
 
-  async function printDecompte() {
+  async function printSlipDoc(kind: WorkerSlipPrintKind) {
     if (!meta?.employee_id || !meta.year || !meta.month || emptyMonth) return;
     setBusy(true);
     try {
-      const worker = await loadWorkerForCalc(meta.employee_id);
-      if (!worker) {
+      const result = await printWorkerSlip({
+        kind,
+        employeeId: meta.employee_id,
+        year: meta.year,
+        month: meta.month,
+        adj,
+        locale: printLocale,
+        matricule: meta.matricule ?? '',
+        fullName: `${meta.last_name_ar ?? ''} ${meta.first_name_ar ?? ''}`.trim(),
+      });
+      if (result === 'missing') {
         flash(t('payroll.workerMissing'), 'error');
         return;
       }
-      const rend = await loadRendementMensuel(meta.employee_id, meta.year, meta.month);
-      const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
-      const org = await loadOrgHeader();
-      const id = payslipPrintIdentity(worker, printLocale);
-      const doc = buildDecompteDocument({
-        calc,
-        year: meta.year,
-        month: meta.month,
-        org,
-        employee: {
-          matricule: meta.matricule ?? '',
-          fullName: `${meta.last_name_ar ?? ''} ${meta.first_name_ar ?? ''}`.trim(),
-          gradeLabel: id.gradeLabel,
-          categoryNo: id.categoryNo,
-          indexPoints: id.baseIndex,
-          functionLabel: id.posteLabel ?? id.gradeLabel,
-          maritalStatus: id.maritalStatus,
-          filiere: decompteVariantForFiliere(worker.filiere_code),
-        },
-      });
-      const ok = await openDecomptePrint(doc, printLocale);
-      if (!ok) {
+      if (result === 'blocked') {
         flash(t('payroll.printBlocked'), 'error');
         return;
       }
-      flash(t('payroll.printOpened'));
-    } catch (e) {
-      flash(e instanceof Error ? e.message : String(e), 'error');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function printBulletin() {
-    if (!meta?.employee_id || !meta.year || !meta.month || emptyMonth) return;
-    setBusy(true);
-    try {
-      const worker = await loadWorkerForCalc(meta.employee_id);
-      if (!worker) {
-        flash(t('payroll.workerMissing'), 'error');
-        return;
-      }
-      const rend = await loadRendementMensuel(meta.employee_id, meta.year, meta.month);
-      const calc = calcForWorker(worker, adj, { rendementMensuel: rend });
-      const org = await loadOrgHeader();
-      const id = payslipPrintIdentity(worker, printLocale);
-      const doc = buildBulletinDocument({
-        calc,
-        year: meta.year,
-        month: meta.month,
-        org,
-        employee: {
-          matricule: meta.matricule ?? '',
-          fullName: `${meta.last_name_ar ?? ''} ${meta.first_name_ar ?? ''}`.trim(),
-          maritalStatus: id.maritalStatus,
-          childrenCount: id.childrenCount,
-          gradeLabel: id.gradeLabel,
-          posteLabel: id.posteLabel,
-          postePoints: id.postePoints,
-          categoryNo: id.categoryNo,
-          baseIndex: id.baseIndex,
-          echelon: id.echelon,
-          echelonIndex: id.echelonIndex,
-          paymentMethod: id.paymentMethod,
-          bankAccount: await decodeFieldValue(worker.bank_account_enc ?? null),
-        },
-      });
-      const ok = await openBulletinPrint(doc, printLocale);
-      if (!ok) {
-        flash(t('payroll.printBlocked'), 'error');
-        return;
-      }
-      flash(t('payroll.printBulletinOpened'));
+      flash(kind === 'bulletin' ? t('payroll.printBulletinOpened') : t('payroll.printOpened'));
     } catch (e) {
       flash(e instanceof Error ? e.message : String(e), 'error');
     } finally {
@@ -2265,10 +2253,10 @@ export function PayslipDetailPage() {
                 <option value="ar">ع</option>
                 <option value="fr">FR</option>
               </ToolbarSelect>
-              <Button icon={Icons.print} variant="secondary" disabled={busy} onClick={() => void printBulletin()}>
+              <Button icon={Icons.print} variant="secondary" disabled={busy} onClick={() => void printSlipDoc('bulletin')}>
                 {t('payroll.printBulletin')}
               </Button>
-              <Button icon={Icons.print} variant="secondary" disabled={busy} onClick={() => void printDecompte()}>
+              <Button icon={Icons.print} variant="secondary" disabled={busy} onClick={() => void printSlipDoc('decompte')}>
                 {t('payroll.printDecompte')}
               </Button>
             </>

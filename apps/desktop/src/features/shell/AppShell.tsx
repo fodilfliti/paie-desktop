@@ -377,15 +377,6 @@ export function AppShell({ children }: { children: ReactNode }) {
               }
 
               const exportSub: MenuGroup['items'] = [];
-              if (canPayrollReports && canExportAscii) {
-                for (const r of PAYROLL_REPORTS.filter((r) => r.group === 'export')) {
-                  exportSub.push(
-                    reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
-                      openPayrollReport(r.kind),
-                    ),
-                  );
-                }
-              }
               if (canRendementReports) {
                 const priExport = RENDEMENT_REPORTS.filter(
                   (r) =>

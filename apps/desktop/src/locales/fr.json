@@ -310,7 +310,7 @@
     "attendanceDeleted": "Enregistrement supprimé",
     "attendanceDeleteConfirm": "Supprimer cet enregistrement ? Cette action ne peut pas être annulée depuis cette liste.",
     "empty": "Aucun résultat",
-    "selectHint": "Sélectionnez un agent. « Ouvrir » ou le double-clic affiche le dossier.",
+    "selectHint": "Sélectionnez un agent ou cliquez « Ouvrir » pour afficher ses données dans le panneau latéral.",
     "backList": "← Personnel",
     "tabIdentity": "Identité",
     "tabCareer": "Carrière",

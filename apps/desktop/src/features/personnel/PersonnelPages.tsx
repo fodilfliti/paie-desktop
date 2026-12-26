@@ -631,7 +631,6 @@ export function PersonnelListPage() {
             onOpen={(r) => {
               setSelectedId(r.id);
               go({ page: 'personnel', workerId: r.id });
-              setProfileOpen(true);
             }}
             empty={t('personnel.empty')}
             columns={[
@@ -678,7 +677,6 @@ export function PersonnelListPage() {
                     onClick={() => {
                       setSelectedId(r.id);
                       go({ page: 'personnel', workerId: r.id });
-                      setProfileOpen(true);
                     }}
                   >
                     {t('common.open')}
