@@ -10,6 +10,7 @@ import { buildAttestationDocument, ATTESTATION_AR } from './attestation';
 import { buildAttestationHtml } from './attestationHtml';
 import { buildListTitContDocument, LIST_TIT_CONT_AR } from './listTitCont';
 import { buildListTitContHtml } from './listTitContHtml';
+import { PERSONNEL_LIST_ROWS_PER_PAGE } from './personnelListPages';
 import { buildFicheEmployeDocument, FICHE_EMPLOYE_AR } from './ficheEmploye';
 import { buildFicheEmployeHtml } from './ficheEmployeHtml';
 import { buildExperienceDocument, EXPERIENCE_AR } from './experience';
@@ -90,6 +91,30 @@ describe('personnel HTML builders', () => {
     const html = buildListTitContHtml(doc!, 'ar');
     expect(html).toContain(LIST_TIT_CONT_AR.titleTitulaire);
     expect(html).toContain('علي');
+    expect(html).toContain('class="page"');
+    expect(html).not.toContain('class="meta"');
+    expect(html).not.toContain(doc!.printDate);
+  });
+
+  it('splits a long titulaire list into A4 pages without count or print date', () => {
+    const rows = Array.from({ length: PERSONNEL_LIST_ROWS_PER_PAGE + 3 }, (_, i) => ({
+      matricule: String(1000 + i),
+      lastName: `لقب${i}`,
+      firstName: `اسم${i}`,
+      gradeLabel: 'تقني',
+      serviceLabel: 'مصلحة',
+      hireDate: '2015-01-01',
+    }));
+    const doc = buildListTitContDocument({
+      kind: 'contractuel',
+      rows,
+      printDate: '2026/12/26',
+    });
+    expect(doc).not.toBeNull();
+    const html = buildListTitContHtml(doc!, 'ar');
+    expect(html.match(/class="page(?: break)?"/g)?.length).toBe(2);
+    expect(html).not.toContain('class="meta"');
+    expect(html).not.toContain('2026/12/26');
   });
 
   it('builds fiche employé HTML', () => {
@@ -159,7 +184,11 @@ describe('personnel HTML builders', () => {
         },
       ],
     });
-    expect(buildListeAbsenceHtml(abs!, 'ar')).toContain(LISTE_ABSENCE_AR.title);
+    const absHtml = buildListeAbsenceHtml(abs!, 'ar');
+    expect(absHtml).toContain(LISTE_ABSENCE_AR.title);
+    expect(absHtml).toContain('class="page"');
+    expect(absHtml).not.toContain('class="meta"');
+    expect(absHtml).not.toContain(abs!.printDate);
 
     const conge = buildCongeDocument({
       input: {

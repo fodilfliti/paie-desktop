@@ -45,4 +45,4 @@ Follow `.cursor/skills/windows-desktop-ui/SKILL.md` and `.cursor/skills/actionab
 
 ## 5. Finish
 
-Verify the screen the clerk uses. Build before commit. Git root is `paie-desktop`. Do not commit `.env`, `*.db`, keys, or `dist/`.
+Verify the screen the clerk uses. Build before commit. Git root is `paie-desktop`. Do not commit `.env`, `*.db`, keys, or `dist/`. If the user is still sending small follow-up fixes on the same task, wait — do not push until that batch is finished.

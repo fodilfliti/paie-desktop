@@ -41,6 +41,7 @@ import { loadAddedPrinters } from '../print/printPrinterPrefs';
 import { getPaperForKind } from '../print/printPaperPrefs';
 import {
   autoCopiesForKind,
+  getCopiesForKind,
   loadAutoUseSavedCopies,
   loadPreviewUseSavedCopies,
   saveAutoUseSavedCopies,
@@ -141,6 +142,18 @@ function specialPaperTag(paperKind: string): string | null {
   return null;
 }
 
+function ReportCopyBadge({ count, label }: { count: number; label: string }) {
+  return (
+    <span
+      className="pointer-events-none absolute -end-2 -top-2 z-10 inline-flex h-5 min-w-5 items-center justify-center rounded-full bg-[var(--accent)] px-1 text-[11px] font-bold tabular-nums text-white shadow-sm ring-2 ring-desk-raised"
+      title={label}
+      aria-label={label}
+    >
+      {count}
+    </span>
+  );
+}
+
 /** Auto-print paper filter. Does not change the Reports checkboxes. */
 type PrintScope = TresorPrintScope;
 
@@ -173,7 +186,8 @@ const SUB_CARD = 'rounded-sm border border-desk bg-desk p-2.5';
 
 export function TresorDossierPage() {
   const { t, i18n } = useTranslation();
-  const { go } = useAuth();
+  const { go, hasRole, isHiddenSuper } = useAuth();
+  const canEditIdentitySettings = hasRole('admin') || isHiddenSuper;
   const savedSel = useMemo(() => loadTresorDossierSelection(), []);
   const savedParams = useMemo(() => loadTresorPrintParams(), []);
   const [runs, setRuns] = useState<{ id: string; year: number; month: number }[]>(
@@ -255,12 +269,14 @@ export function TresorDossierPage() {
   ];
 
   async function openIdentitySettings() {
+    if (!canEditIdentitySettings) return;
     const meta = await loadTresorMeta();
     setIdVisDraft({ ...meta.identity_visibility });
     setIdVisOpen(true);
   }
 
   async function saveIdentitySettings() {
+    if (!canEditIdentitySettings) return;
     setIdVisBusy(true);
     try {
       await saveTresorIdentityVisibility(idVisDraft);
@@ -743,7 +759,6 @@ export function TresorDossierPage() {
     includeCnas25Sanad ||
     includeCnas25Bayan ||
     includeHawalaTable;
-
   function startAutoPrint() {
     const special = specialPrinter.trim();
     requestAutoPrint(Boolean(special) && special !== printer.trim());
@@ -772,13 +787,15 @@ export function TresorDossierPage() {
           >
             {uiLocale === 'fr' ? 'Imprimantes & papier' : 'إعدادات الطابعات والورق'}
           </Button>
-          <Button icon={Icons.settings}
-            variant="secondary"
-            disabled={busy}
-            onClick={() => void openIdentitySettings()}
-          >
-            {t('tresor.identitySettings')}
-          </Button>
+          {canEditIdentitySettings ? (
+            <Button icon={Icons.settings}
+              variant="secondary"
+              disabled={busy}
+              onClick={() => void openIdentitySettings()}
+            >
+              {t('tresor.identitySettings')}
+            </Button>
+          ) : null}
         </CommandBar>
       }
     >
@@ -934,19 +951,27 @@ export function TresorDossierPage() {
               </div>
             </div>
             <p className="mb-2 text-[12px] text-ink-muted">{t('tresor.reportsHint')}</p>
-            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-1.5">
+            <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
               {REPORT_KEYS.map(({ key, labelKey, paperKind }) => {
                 const isOn = !!reports[key];
                 const specialTag = specialPaperTag(paperKind);
+                const copyCount = autoUseSavedCopies ? getCopiesForKind(paperKind) : 1;
+                const copyBadge = copyCount > 1;
                 return (
                   <label
                     key={key}
-                    className={`flex cursor-pointer items-center gap-2 rounded-sm border px-2.5 py-1.5 text-[13px] transition-colors ${
+                    className={`relative flex cursor-pointer items-center gap-2 rounded-sm border px-2.5 py-1.5 text-[13px] transition-colors ${
                       isOn
                         ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-navy'
                         : 'border-desk bg-desk-raised text-ink hover:bg-[var(--control-hover)]'
                     }`}
                   >
+                    {copyBadge ? (
+                      <ReportCopyBadge
+                        count={copyCount}
+                        label={t('tresor.reportCopyBadge', { count: copyCount })}
+                      />
+                    ) : null}
                     <input
                       type="checkbox"
                       className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
@@ -1006,7 +1031,7 @@ export function TresorDossierPage() {
               </Button>
             </div>
           </div>
-          <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-1.5">
+          <div className="grid grid-cols-[repeat(auto-fill,minmax(220px,1fr))] gap-3">
             {(
               [
                 [includeCnas14100, setIncludeCnas14100, 'tresor.cnas14100', 'tresorCnas14100'],
@@ -1016,16 +1041,24 @@ export function TresorDossierPage() {
               ] as const
             ).map(([checked, setChecked, labelKey, paperKind]) => {
               const specialTag = specialPaperTag(paperKind);
+              const copyCount = autoUseSavedCopies ? getCopiesForKind(paperKind) : 1;
+              const copyBadge = copyCount > 1;
               return (
                 <label
                   key={labelKey}
                   title={t(labelKey)}
-                  className={`flex cursor-pointer items-center gap-2 rounded-sm border px-2.5 py-1.5 text-[13px] transition-colors ${
+                  className={`relative flex cursor-pointer items-center gap-2 rounded-sm border px-2.5 py-1.5 text-[13px] transition-colors ${
                     checked
                       ? 'border-[var(--accent)] bg-[var(--accent-soft)] font-semibold text-navy'
                       : 'border-desk bg-desk-raised text-ink hover:bg-[var(--control-hover)]'
                   }`}
                 >
+                  {copyBadge ? (
+                    <ReportCopyBadge
+                      count={copyCount}
+                      label={t('tresor.reportCopyBadge', { count: copyCount })}
+                    />
+                  ) : null}
                   <input
                     type="checkbox"
                     className="h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
@@ -1112,7 +1145,7 @@ export function TresorDossierPage() {
         </div>
       </div>
       <Dialog
-        open={idVisOpen}
+        open={idVisOpen && canEditIdentitySettings}
         title={t('tresor.identitySettingsTitle')}
         wide
         onClose={() => {

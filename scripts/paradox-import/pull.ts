@@ -26,7 +26,11 @@ import {
   type ParadoxRefFonctionRow,
   type ParadoxRefGradeRow,
   type ParadoxRefServiceRow,
+  employeeIdsOnParadoxRosterService,
+  planSqlPersonnelServiceOverlay,
+  stripServiceTatweel,
 } from '../../packages/shared/src/legacy/index.ts';
+import { fetchSqlPersonnelServices } from '../legacy-import/fetchSqlPersonnelServices.ts';
 import { MIGRATIONS } from '../../packages/shared/src/db/migrationsMeta.ts';
 import { snapshotFromLiveSql } from '../../packages/shared/src/payroll/payData.ts';
 import { createCliEncodeField } from '../legacy-import/encodeFieldForCli.ts';
@@ -582,6 +586,73 @@ async function main() {
     console.log('Excluded archived from latest month', {
       slipsRemoved: excludedArchivedLatest,
     });
+  }
+
+  // Paradox CD_SERVICE is المرسمين / متعاقدين. Real المصلحة is SQL personnel service_emp.
+  try {
+    const sqlRows = fetchSqlPersonnelServices();
+    if (sqlRows.length === 0) {
+      throw new Error('SQL personnel returned no service rows');
+    }
+    const empRes = db.exec(
+      `SELECT e.id, e.last_name_ar, e.first_name_ar, e.last_name_fr, e.first_name_fr,
+              e.cnas_number, s.name_ar AS service_label
+       FROM employees e
+       LEFT JOIN ref_service s ON s.id = e.service_id AND s.is_deleted = 0
+       WHERE e.is_deleted = 0`,
+    );
+    const employees = (empRes[0]?.values ?? []).map((row) => {
+      const [id, lastAr, firstAr, lastFr, firstFr, cnas, serviceLabel] = row as (string | null)[];
+      return {
+        id: String(id),
+        last_name_ar: lastAr,
+        first_name_ar: firstAr,
+        last_name_fr: lastFr,
+        first_name_fr: firstFr,
+        cnas_number: cnas,
+        service_label: serviceLabel,
+      };
+    });
+    const plan = planSqlPersonnelServiceOverlay(employees, sqlRows);
+    const overlayedIds = new Set(plan.map((p) => p.employeeId));
+    const clearIds = employeeIdsOnParadoxRosterService(employees, overlayedIds);
+    const serviceIdByLabel = new Map<string, string>();
+    const svcRes = db.exec(`SELECT id, name_ar, name_fr FROM ref_service WHERE is_deleted=0`);
+    if (svcRes[0]) {
+      for (const row of svcRes[0].values) {
+        const [id, ar, fr] = row as (string | null)[];
+        if (ar) serviceIdByLabel.set(stripServiceTatweel(ar), String(id));
+        if (fr) serviceIdByLabel.set(stripServiceTatweel(fr), String(id));
+      }
+    }
+    const nowSvc = new Date().toISOString();
+    let overlayed = 0;
+    for (const item of plan) {
+      const serviceId = serviceIdByLabel.get(item.serviceLabel);
+      if (!serviceId) continue;
+      db.run(`UPDATE employees SET service_id=?, updated_at=?, is_synced=0 WHERE id=?`, [
+        serviceId,
+        nowSvc,
+        item.employeeId,
+      ]);
+      overlayed += 1;
+    }
+    for (const id of clearIds) {
+      db.run(`UPDATE employees SET service_id=NULL, updated_at=?, is_synced=0 WHERE id=?`, [
+        nowSvc,
+        id,
+      ]);
+    }
+    console.log('Office service overlay from SQL personnel', {
+      sqlRows: sqlRows.length,
+      overlayed,
+      clearedRoster: clearIds.length,
+    });
+  } catch (err) {
+    console.warn(
+      'Office service overlay skipped (SQL personnel unavailable). المصلحة may still show Paradox roster buckets.',
+      err instanceof Error ? err.message : err,
+    );
   }
 
   // Confirmed payroll snapshot = freshly imported Paradox data (otherwise every imported

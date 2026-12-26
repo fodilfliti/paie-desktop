@@ -5,6 +5,7 @@ import { Icons, ICON_SIZE, PageFrame, type LucideIcon } from '../../components/u
 import { desktopBootstrap } from '../../config/env';
 import { queryAll } from '../../db/client';
 import { useAuth, type AppPage } from '../auth/types';
+import { openBackupDialog, openRestoreDialog } from '../admin/backupDialogs';
 import {
   loadAccountantCanEditPersonnel,
   useAccountantPersonnelEditFlag,
@@ -212,7 +213,7 @@ export function HomePage() {
             id: 'backup',
             title: t('menu.backupSecurity'),
             icon: Icons.backup,
-            page: 'admin-backup' as AppPage,
+            onClick: () => openBackupDialog(),
           },
         ]
       : []),
@@ -222,7 +223,7 @@ export function HomePage() {
             id: 'restore',
             title: t('menu.restoreDatabase'),
             icon: Icons.restore,
-            page: 'admin-restore' as AppPage,
+            onClick: () => openRestoreDialog(),
           },
         ]
       : []),

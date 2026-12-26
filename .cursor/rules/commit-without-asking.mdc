@@ -1,0 +1,44 @@
+---
+description: Commit finished work in paie-desktop; wait on small follow-up fixes before push
+alwaysApply: true
+---
+
+# Commit finished work without asking
+
+The user does not want many loose changes left to review. When a task is finished in `paie-desktop`, commit it yourself. Do not ask first.
+
+## When to commit
+
+- Do **not** commit or push after every small edit or single-file tweak.
+- Commit and push only when a substantial batch of work has accumulated (e.g. a multi-file feature or several completed changes) or when the user explicitly asks to push.
+- Always verify the build passes (`npx vite build` in `paie-desktop/apps/desktop`) before committing.
+
+## Small follow-up fixes — wait before push
+
+If the user is still refining the same task with small follow-ups (icon only, padding, wording, a one-file UI tweak):
+
+- Treat the work as **unfinished**.
+- Do **not** push after that small fix. The next message may change the UI again.
+- Do **not** commit each tiny follow-up either.
+- Keep applying the fixes locally.
+- Commit and push only after the user is done with that batch, or after a clearly finished larger batch. The pushed result may differ from the earlier intermediate state.
+
+A push should send finished work, not an in-progress snapshot that the next request will replace.
+
+## How
+
+1. Run `git status --short` in `paie-desktop` (the git root is `paie-desktop`, not the parent `paie` folder).
+2. Before staging, check for secrets and local-only files. Do not commit real `.env` files, `*.db` / `*.sqlite`, keys (`*.pem`, `*.key`, `*.p12`, `*.pfx`), tokens, or build output (`dist/`, `release/`, `node_modules/`). Example templates (`*.example`) are fine.
+3. `git add -A`, then commit with a short imperative message that says what changed, using a body for multiple items.
+4. Push to `origin` on the current branch (`master`). Never force-push. Never rewrite history.
+5. In the final reply, mention the commit hash and the branch, in one line.
+
+## If something blocks
+
+- If a push is rejected or blocked by a review or approval step, do not try to bypass it or push to a different remote. Report the block and the commit hash, and let the user decide.
+- If the build fails, do not commit. Fix it first, or tell the user what is failing.
+
+## Do not
+
+- Do not ask "should I commit?" at the end of a task. Just do it and report the hash.
+- Do not commit scratch debugging scripts you created in this session without saying so in the reply.

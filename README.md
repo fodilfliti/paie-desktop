@@ -300,7 +300,7 @@ Files: `packages/shared/db/migrations/`
 | Deploy / sync / org | `app_settings` inside the DB (`deploy.*`, sync URL, `device_id`, `institution_id`, `org.*`, …) | Yes with DB |
 | OS keyring | Windows Credential Manager — service **`dz.wilaya.ojordesk`**, accounts **`db_master_key`** + **`e2ee_master_key`** (`src-tauri/src/db/mod.rs`) | Yes for the **same Windows user** (NSIS does not touch Credential Manager) |
 | UI prefs | WebView `localStorage` (`paie.lang`, `ojordesk.backup.*`) | Same user profile — not in `.db` |
-| Manual / auto backups | Epic **B**: `OjorDesk-Backup\ojordesk-YYYY-MM-DD.db` under chosen root | Independent of install dir |
+| Manual / auto backups | Epic **B**: choose `OjorDesk-Backup`. Auto copies: `OjorDesk-Backup\YYYY\ojordesk-YYYY-MM-DD.db` (same day overwrite). Button / USB saves: `ojordesk-YYYY-MM-DD-17H25min.db`. Closed-month archives use the payroll year, e.g. January 2027 → `2027\mois-clotures\` | Independent of install dir |
 
 **Breaking if changed:** `productName` / `identifier` (`tauri.conf.json`), keyring service/account names, or AppData folder name → orphaned DB or new random keys. Treat as a migration project, not a casual rename.
 
@@ -412,7 +412,7 @@ Use this when shipping a **new OjorDesk version** onto a PC that already has dat
 
 7. Start OjorDesk → migrations run automatically on the existing DB → log in with existing app logins.
 8. **Verify:** worker/payslip counts match; open one payslip (amounts decrypt); Admin → sync / deploy settings still present if you use cloud or `lan_hub`; keyring status OK (DB + E2EE) for `ojor_super` / Admin crypto panel.
-9. **If broken:** restore from `OjorDesk-Backup\ojordesk-YYYY-MM-DD.db` **on the same PC / same Windows user** (keys still in Credential Manager). Admin → استعادة. Do **not** factory-reset unless intentional wipe.
+9. **If broken:** restore from `OjorDesk-Backup\YYYY\ojordesk-YYYY-MM-DD.db` or a button save `ojordesk-YYYY-MM-DD-17H25min.db` **on the same PC / same Windows user** (keys still in Credential Manager). Admin → استعادة. Do **not** factory-reset unless intentional wipe.
 
 ### Standalone USB vs cloud after update
 

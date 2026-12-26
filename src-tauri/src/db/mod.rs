@@ -99,6 +99,15 @@ fn db_path(app: &AppHandle) -> Result<PathBuf, String> {
     Ok(dir.join(DB_FILE))
 }
 
+/// Folder that holds the live DB (`%APPDATA%\dz.wilaya.ojordesk`).
+#[tauri::command]
+pub fn db_app_data_dir(app: AppHandle) -> Result<String, String> {
+    let dest = db_path(&app)?;
+    dest.parent()
+        .map(|p| p.to_string_lossy().into_owned())
+        .ok_or_else(|| "app data dir".into())
+}
+
 fn json_to_sql(v: &JsonValue) -> SqlValue {
     match v {
         JsonValue::Null => SqlValue::Null,
@@ -287,7 +296,38 @@ pub fn backup_probe_targets(app: AppHandle) -> Result<BackupProbe, String> {
     Ok(BackupProbe { documents, drives })
 }
 
-/// Delete older dated `ojordesk-YYYY-MM-DD.db` files; keep the newest `keep` by name.
+fn is_year_folder_name(name: &str) -> bool {
+    name.len() == 4 && name.chars().all(|c| c.is_ascii_digit())
+}
+
+fn is_dated_backup_name(name: &str) -> bool {
+    // Auto copies only: ojordesk-YYYY-MM-DD.db
+    // Manual button copies keep 17H25min in the name and are not pruned here.
+    name.starts_with("ojordesk-")
+        && name.ends_with(".db")
+        && name.len() == "ojordesk-YYYY-MM-DD.db".len()
+}
+
+fn collect_dated_backups(folder: &std::path::Path, dated: &mut Vec<PathBuf>) -> Result<(), String> {
+    let entries = std::fs::read_dir(folder).map_err(|e| format!("read_dir: {e}"))?;
+    for entry in entries.flatten() {
+        let path = entry.path();
+        let name = entry.file_name();
+        let name = name.to_string_lossy();
+        if path.is_dir() && is_year_folder_name(&name) {
+            collect_dated_backups(&path, dated)?;
+            continue;
+        }
+        if is_dated_backup_name(&name) {
+            dated.push(path);
+        }
+    }
+    Ok(())
+}
+
+/// Delete older auto copies `ojordesk-YYYY-MM-DD.db`; keep the newest `keep` by name.
+/// Manual button copies (`ojordesk-YYYY-MM-DD-17H25min.db`) stay until the clerk deletes them.
+/// Looks in the backup root (older copies) and in year folders such as `2027`.
 #[tauri::command]
 pub fn backup_prune_dated(dir: String, keep: u32) -> Result<u32, String> {
     let keep = keep.max(1) as usize;
@@ -296,18 +336,7 @@ pub fn backup_prune_dated(dir: String, keep: u32) -> Result<u32, String> {
         return Ok(0);
     }
     let mut dated: Vec<PathBuf> = Vec::new();
-    let entries = std::fs::read_dir(folder).map_err(|e| format!("read_dir: {e}"))?;
-    for entry in entries.flatten() {
-        let name = entry.file_name();
-        let name = name.to_string_lossy();
-        // ojordesk-YYYY-MM-DD.db
-        if name.starts_with("ojordesk-")
-            && name.ends_with(".db")
-            && name.len() == "ojordesk-YYYY-MM-DD.db".len()
-        {
-            dated.push(entry.path());
-        }
-    }
+    collect_dated_backups(folder, &mut dated)?;
     dated.sort_by(|a, b| b.file_name().cmp(&a.file_name()));
     let mut removed = 0u32;
     for path in dated.into_iter().skip(keep) {
@@ -319,6 +348,8 @@ pub fn backup_prune_dated(dir: String, keep: u32) -> Result<u32, String> {
 }
 
 /// Consistent snapshot via `VACUUM INTO` (safe while DB is open).
+/// Writes the snapshot next to the live DB first, then copies it to `dest_path`.
+/// Direct `VACUUM INTO` onto a USB / FAT stick often fails with a disk I/O error.
 /// Async command so Tauri runs it off the main UI thread.
 #[tauri::command]
 pub async fn db_backup(
@@ -335,16 +366,35 @@ pub async fn db_backup(
             std::fs::create_dir_all(parent).map_err(|e| format!("create dest dir: {e}"))?;
         }
     }
-    // Remove existing target so VACUUM INTO does not fail on overwrite.
-    if std::path::Path::new(&dest).exists() {
-        std::fs::remove_file(&dest).map_err(|e| format!("remove existing backup: {e}"))?;
+
+    let live = db_path(&app)?;
+    let tmp_dir = live
+        .parent()
+        .ok_or_else(|| "app data dir".to_string())?;
+    let tmp = tmp_dir.join(format!("ojordesk.backup-tmp-{}.db", chrono_like_stamp()));
+    if tmp.exists() {
+        std::fs::remove_file(&tmp).map_err(|e| format!("remove temp backup: {e}"))?;
     }
-    let escaped = dest.replace('\'', "''");
-    with_conn(&state, &app, |conn| {
-        conn.execute_batch(&format!("VACUUM INTO '{escaped}';"))
+    let tmp_sql = tmp.to_string_lossy().replace('\'', "''").replace('\\', "/");
+    let vacuum_res = with_conn(&state, &app, |conn| {
+        conn.execute_batch(&format!("VACUUM INTO '{tmp_sql}';"))
             .map_err(|e| format!("VACUUM INTO: {e}"))?;
         Ok(())
-    })
+    });
+    if let Err(e) = vacuum_res {
+        let _ = std::fs::remove_file(&tmp);
+        return Err(e);
+    }
+
+    if std::path::Path::new(&dest).exists() {
+        if let Err(e) = std::fs::remove_file(&dest) {
+            let _ = std::fs::remove_file(&tmp);
+            return Err(format!("remove existing backup: {e}"));
+        }
+    }
+    let copy_res = std::fs::copy(&tmp, &dest).map_err(|e| format!("copy backup: {e}"));
+    let _ = std::fs::remove_file(&tmp);
+    copy_res.map(|_| ())
 }
 
 /// Result of keeping this PC's accounts after a restore.
@@ -357,6 +407,8 @@ pub struct AccountMergeReport {
     pub added_own: u32,
     /// Deleted in the restored DB: left deleted, not re-added.
     pub skipped_deleted: u32,
+    /// Absolute path of the copy of this PC's previous DB.
+    pub safety_copy_path: String,
 }
 
 /// Merge this PC's accounts (`own` = pre-restore copy) into the restored DB (`restored`).
@@ -485,12 +537,14 @@ fn insert_user_roles(conn: &Connection, user_id: &str, role_ids: &[String]) -> R
 }
 
 /// Replace live DB with a backup file, then keep this PC's accounts (see `merge_accounts_keep_own`).
-/// A safety copy of the previous DB is always written first (`ojordesk.pre-restore-*.db`).
+/// A safety copy of the previous DB is always written first.
+/// `safety_path` is the findable copy shown to the user; if empty, the copy stays next to the live DB.
 #[tauri::command]
 pub fn db_restore(
     app: AppHandle,
     state: State<'_, DbState>,
     source_path: String,
+    safety_path: Option<String>,
 ) -> Result<AccountMergeReport, String> {
     let source = source_path.trim();
     if source.is_empty() {
@@ -512,7 +566,23 @@ pub fn db_restore(
     let stamp = chrono_like_stamp();
     let mut own_copy: Option<PathBuf> = None;
     if dest.exists() {
-        let safety = dest.with_extension(format!("pre-restore-{stamp}.db"));
+        let requested = safety_path
+            .as_deref()
+            .map(str::trim)
+            .filter(|p| !p.is_empty())
+            .map(PathBuf::from);
+        let safety = match requested {
+            Some(path) => {
+                if let Some(parent) = path.parent() {
+                    if !parent.as_os_str().is_empty() {
+                        std::fs::create_dir_all(parent)
+                            .map_err(|e| format!("create safety dir: {e}"))?;
+                    }
+                }
+                path
+            }
+            None => dest.with_extension(format!("pre-restore-{stamp}.db")),
+        };
         std::fs::copy(&dest, &safety).map_err(|e| format!("safety copy: {e}"))?;
         own_copy = Some(safety);
     }
@@ -524,7 +594,7 @@ pub fn db_restore(
     let conn = open_connection(&dest, &key)?;
 
     // Keep this PC's accounts: merge them into the restored DB before it is used.
-    let report = match &own_copy {
+    let mut report = match &own_copy {
         Some(path) => {
             let own = open_connection(path, &key).map_err(|e| {
                 format!("{e} (copie de sécurité: {})", path.display())
@@ -535,6 +605,9 @@ pub fn db_restore(
         }
         None => AccountMergeReport::default(),
     };
+    if let Some(path) = &own_copy {
+        report.safety_copy_path = path.to_string_lossy().into_owned();
+    }
 
     let mut guard = state
         .conn
@@ -581,4 +654,29 @@ fn chrono_like_stamp() -> String {
         .map(|d| d.as_secs())
         .unwrap_or(0);
     format!("{secs}")
+}
+
+/// Local Windows clock for backup file names, e.g. `2026-12-26-17H25min`.
+/// With seconds: `2026-12-26-17H25min43s` (restore safety copy).
+#[tauri::command]
+pub fn local_backup_stamp(with_seconds: Option<bool>) -> String {
+    #[cfg(windows)]
+    {
+        let t = unsafe { windows::Win32::System::SystemInformation::GetLocalTime() };
+        if with_seconds.unwrap_or(false) {
+            return format!(
+                "{:04}-{:02}-{:02}-{:02}H{:02}min{:02}s",
+                t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute, t.wSecond
+            );
+        }
+        return format!(
+            "{:04}-{:02}-{:02}-{:02}H{:02}min",
+            t.wYear, t.wMonth, t.wDay, t.wHour, t.wMinute
+        );
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = with_seconds;
+        chrono_like_stamp()
+    }
 }

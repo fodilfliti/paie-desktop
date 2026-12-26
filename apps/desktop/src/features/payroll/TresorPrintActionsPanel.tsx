@@ -157,21 +157,6 @@ export function TresorPrintActionsPanel(p: TresorPrintActionsPanelProps) {
               ))}
             </ToolbarSelect>
           </label>
-          <label className="flex cursor-pointer items-start gap-2 text-[12.5px] leading-snug text-ink">
-            <input
-              type="checkbox"
-              className="mt-0.5 h-3.5 w-3.5 shrink-0 accent-[var(--accent)]"
-              checked={p.autoUseSavedCopies}
-              disabled={p.busy}
-              onChange={(e) => p.onAutoUseSavedCopiesChange(e.target.checked)}
-            />
-            <span>
-              <span className="font-semibold">{t('tresor.autoUseSavedCopies')}</span>
-              <span className="mt-0.5 block text-[12px] font-normal text-ink-secondary">
-                {t('tresor.autoUseSavedCopiesHint')}
-              </span>
-            </span>
-          </label>
         </div>
 
         <div
@@ -225,11 +210,37 @@ export function TresorPrintActionsPanel(p: TresorPrintActionsPanelProps) {
           )}
         </div>
 
+        <div
+          className={`mt-2.5 rounded-sm border-2 px-2.5 py-2 ${
+            p.autoUseSavedCopies
+              ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+              : 'border-strong bg-desk-chrome'
+          }`}
+        >
+          <label className="flex cursor-pointer items-start gap-2 text-[13px] leading-snug text-ink">
+            <input
+              type="checkbox"
+              className="mt-0.5 h-4 w-4 shrink-0 accent-[var(--accent)]"
+              checked={p.autoUseSavedCopies}
+              disabled={p.busy}
+              onChange={(e) => p.onAutoUseSavedCopiesChange(e.target.checked)}
+            />
+            <span className="min-w-0">
+              <span className="block font-bold text-navy">{t('tresor.autoUseSavedCopies')}</span>
+              <span className="mt-0.5 block text-[12px] font-medium text-ink">
+                {p.autoUseSavedCopies
+                  ? t('tresor.autoCopiesNowSaved')
+                  : t('tresor.autoCopiesNowOne')}
+              </span>
+            </span>
+          </label>
+        </div>
+
         <button
           type="button"
           disabled={autoDisabled}
           onClick={p.onAutoPrint}
-          className="btn btn-primary mt-2.5 inline-flex h-10 w-full items-center justify-center gap-2 !text-[14px] font-semibold disabled:cursor-not-allowed disabled:opacity-60"
+          className="btn btn-primary mt-1.5 inline-flex h-10 w-full items-center justify-center gap-2 !text-[14px] font-semibold disabled:cursor-not-allowed disabled:opacity-60"
         >
           <Icons.print size={17} aria-hidden />
           {p.busy ? t('tresor.autoPrinting') : t('tresor.actionAutoStart')}

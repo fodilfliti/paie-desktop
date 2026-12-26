@@ -1,6 +1,6 @@
 [package]
 name = "ojor-desk"
-version = "0.2.5"
+version = "0.2.6"
 description = "OjorDesk — Algerian public-sector local-first payroll"
 authors = ["OjorDesk"]
 edition = "2021"
@@ -33,7 +33,7 @@ keyring = "3"
 getrandom = "0.2"
 # Interactive print: WebView2 PrintToPdf with ShouldPrintHeaderAndFooter=false
 webview2-com = "0.38"
-windows = { version = "0.61", features = [] }
+windows = { version = "0.61", features = ["Win32_Foundation", "Win32_System_SystemInformation"] }
 
 [profile.release]
 panic = "abort"

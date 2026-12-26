@@ -22,6 +22,7 @@ export * from './mapParadoxDependent';
 export * from './mapParadoxPayslip';
 export * from './mapParadoxDecompte';
 export * from './applyParadoxBundle';
+export * from './sqlPersonnelService';
 export * from './archiveEmployeesByMatricule';
 export * from './excludeArchivedFromLatestMonth';
 export * from './splitArabicFullName';

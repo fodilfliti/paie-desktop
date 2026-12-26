@@ -27,10 +27,8 @@ import {
 import {
   desktopBootstrap,
   canOverrideDeployModeInUi,
-  showAdvancedAdminTools,
 } from '../../config/env';
 import { queryAll, runSql } from '../../db/client';
-import { LegacyImportPanel } from '../admin/legacy-import/LegacyImportPanel';
 import { hashPassword } from '../auth/password';
 import { useAuth } from '../auth/types';
 import { matchesWorkerSearch } from '../../lib/workerSearch';
@@ -60,47 +58,7 @@ const ROLE_IDS = {
 
 type RolePick = keyof typeof ROLE_IDS;
 
-export function AdminHomePage() {
-  const { t } = useTranslation();
-  const { go, user } = useAuth();
-  const showAdvanced = showAdvancedAdminTools(user?.username);
-  return (
-    <PageFrame
-      title={t('admin.title')}
-      subtitle={t('admin.subtitle')}
-      command={
-        <CommandBar>
-          <Button icon={Icons.users} variant="primary" onClick={() => go({ page: 'admin-users' })}>
-            {t('admin.appLogins')}
-          </Button>
-          <Button icon={Icons.network} variant="secondary" onClick={() => go({ page: 'admin-settings' })}>
-            {t('admin.deploy')}
-          </Button>
-          <Button icon={Icons.backup} variant="secondary" onClick={() => go({ page: 'admin-backup' })}>
-            {t('admin.backupNav')}
-          </Button>
-          <Button icon={Icons.restore} variant="secondary" onClick={() => go({ page: 'admin-restore' })}>
-            {t('menu.restoreDatabase')}
-          </Button>
-          <Button icon={Icons.org} variant="secondary" onClick={() => go({ page: 'admin-org' })}>
-            {t('admin.orgNav')}
-          </Button>
-          <Button icon={Icons.payroll} variant="secondary" onClick={() => go({ page: 'admin-payroll-params' })}>
-            {t('admin.payrollParamsNav')}
-          </Button>
-        </CommandBar>
-      }
-    >
-      <div className="min-h-0 flex-1 overflow-auto">
-        {showAdvanced ? (
-          <LegacyImportPanel />
-        ) : (
-          <p className="p-3 text-xs text-ink-muted">{t('admin.advancedToolsHidden')}</p>
-        )}
-      </div>
-    </PageFrame>
-  );
-}
+export { AdminHomePage } from './AdminHomePage';
 
 type AdminUserRow = {
   id: string;

@@ -1,32 +1,32 @@
 /**
- * Backup page — any role: destination + auto flags + copy now.
- * Restore lives on its own page. Factory / crypto: hidden super.
+ * Backup dialog — any role: destination + auto flags + copy now.
+ * Restore has its own dialog. Factory / crypto: hidden super.
  */
 import { useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
   Button,
-  CommandBar,
-  CommandSep,
   ConfirmDialog,
-  PageFrame,
+  Dialog,
   Section,
   useFlashMsg,
   Icons,
 } from '../../components/ui';
 import { showAdvancedAdminTools } from '../../config/env';
 import { useAuth } from '../auth/types';
+import { closeBackupDialogs } from './backupDialogs';
 import {
   backupAvailable,
   loadBackupSettings,
   resolveBackupDir,
+  resolveYearBackupDir,
   saveBackupSettings,
   type BackupSettings,
 } from './dbBackup';
 
-export function AdminBackupPage() {
+export function AdminBackupDialog({ open }: { open: boolean }) {
   const { t } = useTranslation();
-  const { go, user, hasRole, isHiddenSuper } = useAuth();
+  const { user, hasRole, isHiddenSuper } = useAuth();
   const isAdmin = hasRole('admin');
   const showAdvanced = showAdvancedAdminTools(user?.username);
   const { setMsg, setMsgTone } = useFlashMsg();
@@ -84,8 +84,9 @@ export function AdminBackupPage() {
   }
 
   function chooseRoot(root: string) {
-    patchSettings({ rootPath: root });
-    setMsg(t('admin.autoBackupRootSet', { path: resolveBackupDir(root) }));
+    const main = resolveBackupDir(root);
+    patchSettings({ rootPath: main });
+    setMsg(t('admin.autoBackupRootSet', { path: main }));
     setMsgTone('ok');
   }
 
@@ -266,38 +267,35 @@ export function AdminBackupPage() {
     }
   }
 
-  const resolvedDir = settings.rootPath ? resolveBackupDir(settings.rootPath) : '';
+  const mainDir = settings.rootPath ? resolveBackupDir(settings.rootPath) : '';
+  const yearDir = settings.rootPath ? resolveYearBackupDir(settings.rootPath) : '';
+  const title = isHiddenSuper
+    ? t('admin.backupPageTitle')
+    : isAdmin
+      ? t('admin.backupPageTitleSimple')
+      : t('admin.autoBackupPageTitle');
+  const subtitle = isHiddenSuper
+    ? t('admin.backupPageSubtitle')
+    : isAdmin
+      ? t('admin.backupPageSubtitleSimple')
+      : t('admin.autoBackupPageSubtitle');
 
   return (
-    <PageFrame
-      title={
-        isHiddenSuper
-          ? t('admin.backupPageTitle')
-          : isAdmin
-            ? t('admin.backupPageTitleSimple')
-            : t('admin.autoBackupPageTitle')
-      }
-      subtitle={
-        isHiddenSuper
-          ? t('admin.backupPageSubtitle')
-          : isAdmin
-            ? t('admin.backupPageSubtitleSimple')
-            : t('admin.autoBackupPageSubtitle')
-      }
-      command={
-        <CommandBar>
-          <Button icon={Icons.back}
-            variant="ghost"
-            onClick={() => go({ page: isAdmin ? 'admin' : 'home' })}
-          >
-            {isAdmin ? t('admin.title') : t('menu.home')}
-          </Button>
-          <CommandSep />
-        </CommandBar>
+    <Dialog
+      open={open}
+      title={title}
+      onClose={() => {
+        if (!backupBusy) closeBackupDialogs();
+      }}
+      lg
+      footer={
+        <Button icon={Icons.cancel} variant="secondary" disabled={backupBusy} onClick={() => closeBackupDialogs()}>
+          {t('common.close')}
+        </Button>
       }
     >
-      <div className="min-h-0 flex-1 overflow-auto p-3 text-xs">
-        <div className="max-w-2xl space-y-3">
+      <p className="mb-3 text-xs text-ink-secondary">{subtitle}</p>
+      <div className="space-y-3 text-xs">
           <Section title={t('admin.autoBackupTitle')} hint={t('admin.autoBackupHint')}>
             <div className="mb-1 text-[13px] font-semibold text-ink">
               {t('admin.autoBackupFolderLabel')}
@@ -306,9 +304,9 @@ export function AdminBackupPage() {
               <div
                 className="desk-control flex h-7 min-w-0 flex-1 items-center truncate px-2 font-mono text-[13px]"
                 dir="ltr"
-                title={resolvedDir || undefined}
+                title={mainDir || undefined}
               >
-                {resolvedDir || '—'}
+                {mainDir || '—'}
               </div>
               <Button
                 icon={Icons.folder}
@@ -365,7 +363,15 @@ export function AdminBackupPage() {
             </div>
             {!settings.rootPath.trim() ? (
               <p className="mt-2 text-[13px] text-[var(--warning)]">{t('admin.autoBackupNoRoot')}</p>
-            ) : null}
+            ) : (
+              <>
+                <p className="mt-2 text-[12px] text-ink-secondary">{t('admin.autoBackupSavesIn')}</p>
+                <p className="mt-0.5 font-mono text-[12px] text-ink-secondary" dir="ltr">
+                  {yearDir.replace(/\\/g, '\\\u200b')}
+                </p>
+                <p className="mt-1 text-[12px] text-ink-secondary">{t('admin.autoBackupClosedYear')}</p>
+              </>
+            )}
           </Section>
 
           {isHiddenSuper ? (
@@ -446,7 +452,6 @@ export function AdminBackupPage() {
               }
             />
           ) : null}
-        </div>
       </div>
 
       <ConfirmDialog
@@ -480,6 +485,6 @@ export function AdminBackupPage() {
         onCancel={() => setFieldCryptoConfirm(null)}
         onConfirm={() => void onConfirmFieldCryptoSwitch()}
       />
-    </PageFrame>
+    </Dialog>
   );
 }

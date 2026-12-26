@@ -5,9 +5,11 @@
 import {
   diffPayFields,
   livePayDataSelectSql,
+  PAY_FIELD_DEFS,
   payFieldDef,
   readPayFields,
   snapshotFromLiveSql,
+  type PayFieldDef,
   type PayFieldDiff,
   type PayFieldKey,
   type PayFieldValue,
@@ -198,6 +200,85 @@ export async function confirmPayChanges(
   }
   if (confirmedIds.length > 0) {
     await recalcWorkerSlipsInOpenMonths(confirmedIds);
+  }
+  return n;
+}
+
+/**
+ * Refuse pending RH edits: copy the confirmed snapshot values back onto live
+ * `employees` / `employee_career`. Payroll already uses the snapshot, so slips
+ * do not change. Logs the refusal in `payroll_change_log`.
+ * Returns how many workers were reverted.
+ */
+export async function refusePayChanges(
+  employeeIds: readonly string[],
+  refusedBy: string,
+): Promise<number> {
+  if (employeeIds.length === 0) return 0;
+  const fresh = await loadRawPending(employeeIds);
+  let n = 0;
+  for (const p of fresh) {
+    const snaps = await queryAll<PlainRow>(
+      `SELECT * FROM employee_payroll_snapshot WHERE employee_id=? AND is_deleted=0 LIMIT 1`,
+      [p.employeeId],
+    );
+    const snap = snaps[0];
+    if (!snap) continue;
+
+    const careerKeys = (PAY_FIELD_DEFS as readonly PayFieldDef[])
+      .filter((d) => d.source === 'career')
+      .map((d) => d.key);
+    const empKeys = (PAY_FIELD_DEFS as readonly PayFieldDef[])
+      .filter((d) => d.source === 'employee')
+      .map((d) => d.key);
+    const needsCareer = p.diffs.some((d) => careerKeys.includes(d.key));
+    const careerId = (
+      await queryAll<{ id: string }>(
+        `SELECT id FROM employee_career
+         WHERE employee_id=? AND is_deleted=0 AND effective_to IS NULL
+         ORDER BY updated_at DESC LIMIT 1`,
+        [p.employeeId],
+      )
+    )[0]?.id;
+    if (needsCareer && !careerId) {
+      throw new Error(`refuse: no open career row for ${p.matricule}`);
+    }
+
+    const now = new Date().toISOString();
+    const empSql = empKeys.map((k) => `${k}=?`).join(', ');
+    await runSql(
+      `UPDATE employees SET ${empSql}, updated_at=?, is_synced=0 WHERE id=?`,
+      [...empKeys.map((k) => snap[k] ?? null), now, p.employeeId],
+    );
+    if (careerId) {
+      const careerSql = careerKeys.map((k) => `${k}=?`).join(', ');
+      await runSql(
+        `UPDATE employee_career SET ${careerSql}, updated_at=?, is_synced=0 WHERE id=?`,
+        [...careerKeys.map((k) => snap[k] ?? null), now, careerId],
+      );
+      scheduleAfterMutation('employee_career', careerId);
+    }
+    scheduleAfterMutation('employees', p.employeeId);
+
+    const logId = crypto.randomUUID();
+    await runSql(
+      `INSERT INTO payroll_change_log (
+         id, employee_id, before_json, after_json, confirmed_by, confirmed_at,
+         created_at, updated_at, is_deleted, is_synced
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, 0)`,
+      [
+        logId,
+        p.employeeId,
+        JSON.stringify(changedOnly(p.diffs, 'after')),
+        JSON.stringify(changedOnly(p.diffs, 'before')),
+        `refuse:${refusedBy}`,
+        now,
+        now,
+        now,
+      ],
+    );
+    scheduleAfterMutation('payroll_change_log', logId);
+    n += 1;
   }
   return n;
 }

@@ -14,6 +14,8 @@ import {
   buildListeRetraiteDocument,
   canPrintExperience,
   canPrintWorkAttestation,
+  displayOfficeServiceLabel,
+  isParadoxRosterServiceLabel,
   formatLeaveCertNo,
   matchesWorkerScope,
   isPlaceholderGradeName,
@@ -146,10 +148,17 @@ function gradeOf(e: EmpRow, locale: DocumentLocale): string {
     : e.grade_ar || e.grade_fr || '';
 }
 
+function officeServiceLabel(
+  ar: string | null | undefined,
+  fr: string | null | undefined,
+  locale: DocumentLocale,
+): string {
+  const raw = locale === 'fr' ? fr || ar || '' : ar || fr || '';
+  return displayOfficeServiceLabel(raw);
+}
+
 function serviceOf(e: EmpRow, locale: DocumentLocale): string {
-  return locale === 'fr'
-    ? e.service_fr || e.service_ar || ''
-    : e.service_ar || e.service_fr || '';
+  return officeServiceLabel(e.service_ar, e.service_fr, locale);
 }
 
 const EMP_SELECT = `
@@ -426,10 +435,7 @@ async function runListeAbsence(
           ? `${r.last_name_fr ?? ''} ${r.first_name_fr ?? ''}`.trim() ||
             `${r.last_name_ar ?? ''} ${r.first_name_ar ?? ''}`.trim()
           : `${r.last_name_ar ?? ''} ${r.first_name_ar ?? ''}`.trim(),
-      serviceLabel:
-        locale === 'fr'
-          ? r.service_fr || r.service_ar || ''
-          : r.service_ar || r.service_fr || '',
+      serviceLabel: officeServiceLabel(r.service_ar, r.service_fr, locale),
       dateFrom: formatDisplayDate(r.date_from),
       dateTo: formatDisplayDate(r.date_to),
       days: Number(r.days ?? 0),
@@ -520,10 +526,12 @@ export async function listPersonnelRefOptions(
     const rows = await queryAll<{ id: string; name_ar: string; name_fr: string | null }>(
       `SELECT id, name_ar, name_fr FROM ref_service WHERE is_deleted=0 ORDER BY name_ar`,
     );
-    return rows.map((r) => ({
-      id: r.id,
-      label: locale === 'fr' ? r.name_fr || r.name_ar : r.name_ar,
-    }));
+    return rows
+      .filter((r) => !isParadoxRosterServiceLabel(r.name_ar))
+      .map((r) => ({
+        id: r.id,
+        label: locale === 'fr' ? r.name_fr || r.name_ar : r.name_ar,
+      }));
   }
   if (kind === 'grade') {
     const rows = await queryAll<{ id: string; name_ar: string; name_fr: string | null }>(
@@ -584,10 +592,7 @@ async function runListeMaladie(
         locale === 'fr'
           ? r.first_name_fr || r.first_name_ar || ''
           : r.first_name_ar || r.first_name_fr || '',
-      serviceLabel:
-        locale === 'fr'
-          ? r.service_fr || r.service_ar || ''
-          : r.service_ar || r.service_fr || '',
+      serviceLabel: officeServiceLabel(r.service_ar, r.service_fr, locale),
       dateFrom: formatDisplayDate(r.date_from),
       dateTo: formatDisplayDate(r.date_to),
     })),

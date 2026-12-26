@@ -126,7 +126,7 @@ export function ToolbarMenu({
         aria-expanded={open}
         aria-label={iconOnly ? (title ?? label) : undefined}
         className={`btn btn-secondary inline-flex items-center ${
-          iconOnly ? '!px-1.5' : 'gap-1.5 !px-2'
+          iconOnly ? '!min-w-9 !px-2' : 'gap-1.5 !px-2'
         } ${open ? '!border-accent !bg-control-hover' : ''}`}
         onClick={() => {
           if (disabled) return;

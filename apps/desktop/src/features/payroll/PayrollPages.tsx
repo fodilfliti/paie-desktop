@@ -30,7 +30,7 @@ import { showAdvancedAdminTools, showCnasDetailReport } from '../../config/env';
 import { pickArFr } from '../../lib/labels';
 import { useAuth } from '../auth/types';
 import { usePayrollReport } from './PayrollReportProvider';
-import { PAYROLL_REPORTS, type PayrollReportKind } from './payrollReports';
+import { PAYROLL_PRINT_MENU_GROUPS, PAYROLL_REPORTS, type PayrollReportKind } from './payrollReports';
 import {
   loadPrintLocale,
   savePrintLocale,
@@ -1103,44 +1103,7 @@ export function PayrollPage() {
                     (r.kind !== 'print-cnas-detail' || showCnasDetailReport()),
                 ).map((r) => [r.kind, r]),
               );
-              const groups: {
-                id: string;
-                labelKey: string;
-                icon: typeof Icons.print;
-                kinds: PayrollReportKind[];
-              }[] = [
-                {
-                  id: 'print-grp-slips',
-                  labelKey: 'payroll.printGroupSlips',
-                  icon: Icons.print,
-                  kinds: ['print-decompte', 'print-bulletin', 'print-bulletin-all', 'print-mandat'],
-                },
-                {
-                  id: 'print-grp-lists',
-                  labelKey: 'payroll.printGroupLists',
-                  icon: Icons.reports,
-                  kinds: [
-                    'print-paie-list',
-                    'print-paie-global',
-                    'print-compte-emp',
-                    'print-allocation',
-                    'print-prelevements',
-                  ],
-                },
-                {
-                  id: 'print-grp-cnas',
-                  labelKey: 'payroll.printGroupCnas',
-                  icon: Icons.declarations,
-                  kinds: ['print-cnas', 'print-cnas-detail', 'print-cos'],
-                },
-                {
-                  id: 'print-grp-tresor',
-                  labelKey: 'payroll.printGroupTresor',
-                  icon: Icons.tresor,
-                  kinds: ['print-tresor-avis', 'print-tresor-sosial', 'print-tresor-cnas25'],
-                },
-              ];
-              return groups.flatMap((grp) => {
+              return PAYROLL_PRINT_MENU_GROUPS.flatMap((grp) => {
                 const submenu = grp.kinds
                   .map((k) => byKind.get(k))
                   .filter((r): r is NonNullable<typeof r> => r != null)
@@ -1155,7 +1118,7 @@ export function PayrollPage() {
                   {
                     id: grp.id,
                     label: t(grp.labelKey),
-                    icon: grp.icon,
+                    icon: Icons[grp.iconKey],
                     submenu,
                   },
                 ];
@@ -1419,7 +1382,7 @@ export function PayrollPage() {
           {
             key: 'print',
             header: t('payroll.printMenu'),
-            width: '52px',
+            width: '60px',
             stopRowClick: true,
             cell: (s) => (
               <ToolbarMenu

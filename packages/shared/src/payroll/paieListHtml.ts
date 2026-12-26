@@ -169,8 +169,9 @@ function docPageHtml(
   const rows = doc.rows
     .map((r) => {
       // Days only (≤2 digits) — keeps the last column narrow for الاسم و اللقب.
+      // Global bank / CCP / Trésor pages have no day count and no day total.
       const dayCell =
-        r.absenceDays > 0 ? esc(String(Math.round(r.absenceDays))) : '';
+        !recap && r.absenceDays > 0 ? esc(String(Math.round(r.absenceDays))) : '';
       const idCols = recap
         ? ''
         : `<td class="idx">${esc(r.indexNo)}</td>

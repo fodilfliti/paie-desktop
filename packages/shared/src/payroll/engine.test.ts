@@ -1030,6 +1030,52 @@ describe('paie list بيان الراتب (TX2)', () => {
     assert.ok(!html.includes('background: #2F5496'));
   });
 
+  it('global R1 leaves the days column empty', () => {
+    const calc = calculatePayslipReference({ ...baseInput, married: true, absenceDays: 30 });
+    const slips = [
+      {
+        calc,
+        fullName: 'A',
+        paymentMethodCode: 'CCP',
+        bankLabel_ar: 'ح ب ج',
+        isContractuel: false,
+      },
+      {
+        calc,
+        fullName: 'B',
+        paymentMethodCode: 'TRESOR',
+        bankLabel_ar: 'الخزينة',
+        isContractuel: false,
+      },
+      {
+        calc,
+        fullName: 'C',
+        paymentMethodCode: 'BEA',
+        bankLabel_ar: 'BEA',
+        isContractuel: false,
+      },
+    ];
+    const employee = buildPaieListDocuments({ year: 2026, month: 3, slips });
+    const employeeHtml = buildPaieListHtml(
+      employee.filter((d) => d.variant === 'employee'),
+      'ar',
+    );
+    assert.match(employeeHtml, /<td class="day">30<\/td>/);
+
+    const globalDocs = [
+      ...employee.filter((d) => d.variant === 'global'),
+      ...buildPaieGlobalListDocuments({ year: 2026, month: 3, slips }),
+    ];
+    assert.ok(globalDocs.length > 0);
+    for (const doc of globalDocs) {
+      assert.equal(doc.rows.every((r) => r.absenceDays === 0), true);
+      assert.equal(doc.totals.absenceDays, 0);
+    }
+    const globalHtml = buildPaieListHtml(globalDocs, 'ar');
+    assert.doesNotMatch(globalHtml, /<td class="day">\d/);
+    assert.match(globalHtml, /<td class="day"><\/td>/);
+  });
+
   it('formats family status as M/C + children and degree as points', () => {
     assert.equal(formatPaieListFamilyStatus('متزوج', 2), 'M 2');
     assert.equal(formatPaieListFamilyStatus('أعزب', 0), 'C 0');

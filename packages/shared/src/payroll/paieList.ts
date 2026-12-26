@@ -288,7 +288,7 @@ function recapRowFromGroup(
     gross: totals.gross,
     sp: totals.sp,
     totalPrime: totals.totalPrime,
-    absenceDays: totals.absenceDays,
+    absenceDays: 0,
     dayDed: totals.dayDed,
   };
 }
@@ -467,7 +467,7 @@ function buildPage(
         gross: totals.gross,
         sp: totals.sp,
         totalPrime: totals.totalPrime,
-        absenceDays: totals.absenceDays,
+        absenceDays: 0,
         dayDed: totals.dayDed,
       },
     ];

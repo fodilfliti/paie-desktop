@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { ICON_SIZE, type LucideIcon } from './icons';
 
 export interface MenuAction {
@@ -37,15 +37,41 @@ function MenuItemRow({
   setOpenSubId: (id: string | null) => void;
   onCloseAll: () => void;
 }) {
+  const hasSub = (item.submenu?.length ?? 0) > 0;
+  const subOpen = openSubId === item.id;
+  const [openNestedId, setOpenNestedId] = useState<string | null>(null);
+  const [flipFlyout, setFlipFlyout] = useState(false);
+  const rowRef = useRef<HTMLDivElement>(null);
+  const flyoutRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!subOpen) setOpenNestedId(null);
+  }, [subOpen]);
+
+  useLayoutEffect(() => {
+    if (!subOpen) {
+      setFlipFlyout(false);
+      return;
+    }
+    const row = rowRef.current;
+    const flyout = flyoutRef.current;
+    if (!row || !flyout) return;
+    const rowBox = row.getBoundingClientRect();
+    const flyoutW = flyout.offsetWidth;
+    const pad = 8;
+    const rtl = getComputedStyle(row).direction === 'rtl';
+    const spaceTowardStart = rtl ? rowBox.left : window.innerWidth - rowBox.right;
+    const spaceTowardEnd = rtl ? window.innerWidth - rowBox.right : rowBox.left;
+    setFlipFlyout(spaceTowardStart < flyoutW + pad && spaceTowardEnd > spaceTowardStart);
+  }, [subOpen, item.submenu?.length]);
+
   if (item.separator) {
     return <div key={item.id} className="my-0.5 border-t border-desk" />;
   }
 
-  const hasSub = (item.submenu?.length ?? 0) > 0;
-  const subOpen = openSubId === item.id;
-
   return (
     <div
+      ref={rowRef}
       key={item.id}
       className="relative"
       onMouseEnter={() => {
@@ -91,7 +117,12 @@ function MenuItemRow({
         </span>
         <span className="inline-flex items-center gap-2">
           {item.hint && (
-            <span className="text-[12px] opacity-70">{item.hint}</span>
+            <span
+              className="shrink-0 rounded-sm border border-desk bg-control px-1 py-px font-mono text-[12px] font-semibold tracking-wide opacity-90"
+              aria-hidden
+            >
+              {item.hint}
+            </span>
           )}
           {hasSub && (
             <span className="text-[12px] opacity-80 rtl:rotate-180" aria-hidden>
@@ -102,42 +133,22 @@ function MenuItemRow({
       </button>
       {hasSub && subOpen && item.submenu && (
         <div
+          ref={flyoutRef}
           role="menu"
-          className="absolute top-0 z-50 min-w-[220px] border border-strong bg-desk-raised py-0.5 shadow-menu start-[100%]"
+          className={`absolute top-0 z-50 min-w-[220px] border border-strong bg-desk-raised py-0.5 shadow-menu ${
+            flipFlyout ? 'end-[100%]' : 'start-[100%]'
+          }`}
         >
-          {item.submenu.map((sub) =>
-            sub.separator ? (
-              <div key={sub.id} className="my-0.5 border-t border-desk" />
-            ) : (
-              <button
-                key={sub.id}
-                type="button"
-                role="menuitem"
-                disabled={sub.disabled}
-                className="flex w-full items-center justify-between gap-3 px-3 py-1.5 text-start text-ink hover:bg-navy hover:text-ink-on disabled:opacity-40 disabled:hover:bg-transparent disabled:hover:text-ink"
-                onClick={() => {
-                  if (sub.disabled) return;
-                  sub.onClick?.();
-                  onCloseAll();
-                }}
-              >
-                <span className="inline-flex items-center gap-2">
-                  {sub.icon ? (
-                    <sub.icon size={ICON_SIZE.menu} aria-hidden className="shrink-0 opacity-80" />
-                  ) : null}
-                  {sub.label}
-                </span>
-                {sub.hint ? (
-                  <span
-                    className="shrink-0 rounded-sm border border-desk bg-control px-1 py-px font-mono text-[12px] font-semibold tracking-wide opacity-90"
-                    aria-hidden
-                  >
-                    {sub.hint}
-                  </span>
-                ) : null}
-              </button>
-            ),
-          )}
+          {item.submenu.map((sub) => (
+            <MenuItemRow
+              key={sub.id}
+              item={sub}
+              showChecks={false}
+              openSubId={openNestedId}
+              setOpenSubId={setOpenNestedId}
+              onCloseAll={onCloseAll}
+            />
+          ))}
         </div>
       )}
     </div>

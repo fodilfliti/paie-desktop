@@ -115,6 +115,7 @@ export * from './personnel/attestationHtml';
 export * from './personnel/attestationSeq';
 export * from './personnel/listTitCont';
 export * from './personnel/listTitContHtml';
+export * from './personnel/personnelListPages';
 export * from './personnel/ficheEmploye';
 export * from './personnel/ficheEmployeHtml';
 export * from './personnel/careerState';

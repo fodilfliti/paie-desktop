@@ -12,12 +12,14 @@ import { setAppLanguage, type AppLanguage } from '../../locales/i18n';
 import { AppTitleBar, MenuBar, type MenuGroup } from '../../components/ui/MenuBar';
 import { Button, Dialog, Icons } from '../../components/ui';
 import { useAuth, type AppPage } from '../auth/types';
-import { PAYROLL_REPORTS } from '../payroll/payrollReports';
+import { PAYROLL_PRINT_MENU_GROUPS, PAYROLL_REPORTS } from '../payroll/payrollReports';
 import { RENDEMENT_REPORTS } from '../payroll/rendementReports';
 import { isHelpMenuVisible, showInNav } from '../../config/navVisibility';
 import { useDevOptions } from '../../config/devOptions';
 import { DevOptionsDialog } from './DevOptionsDialog';
 import { PrinterPrefsPanel } from '../admin/PrinterPrefsPanel';
+import { BackupRestoreDialogs } from '../admin/BackupRestoreDialogs';
+import { openBackupDialog, openRestoreDialog } from '../admin/backupDialogs';
 
 function reportMenuItem(
   id: string,
@@ -33,7 +35,7 @@ import { openAccountantGuide } from '../help/openAccountantGuide';
 
 export function AppShell({ children }: { children: ReactNode }) {
   const { t, i18n } = useTranslation();
-  const { user, go, logout, hasRole, lock, canAccess, isHiddenSuper } = useAuth();
+  const { user, go, logout, hasRole, lock, canAccess, isHiddenSuper, nav } = useAuth();
   const { openPayrollReport, openRendementReport, openPersonnelReport, personnelReports } =
     usePayrollReport();
   const [aboutOpen, setAboutOpen] = useState(false);
@@ -111,6 +113,17 @@ export function AppShell({ children }: { children: ReactNode }) {
     if (!canAccess(page)) return;
     go({ page });
   }
+
+  useEffect(() => {
+    if (!user) return;
+    if (nav.page === 'admin-backup' && canAccess('admin-backup')) {
+      openBackupDialog();
+      go({ page: hasRole('admin') ? 'admin' : 'home' });
+    } else if (nav.page === 'admin-restore' && canAccess('admin-restore')) {
+      openRestoreDialog();
+      go({ page: hasRole('admin') ? 'admin' : 'home' });
+    }
+  }, [user, nav.page, canAccess, go, hasRole]);
 
   /** Titlebar chips: selected = solid white; idle = transparent + light text (no grey fill). */
   function titlebarChip(selected: boolean): string {
@@ -301,78 +314,47 @@ export function AppShell({ children }: { children: ReactNode }) {
                   : []),
               ];
 
-              /** Print cascade: slips → CNAS/COS → Trésor → rendement prints. */
-              const printSlipKinds = new Set([
-                'print-decompte',
-                'print-bulletin',
-                'print-bulletin-all',
-                'print-mandat',
-                'print-paie-list',
-                'print-paie-global',
-                'print-compte-emp',
-                'print-allocation',
-                'print-prelevements',
-              ]);
-              const printCnasKinds = new Set([
-                'print-cnas',
-                ...(showCnasDetailReport() ? (['print-cnas-detail'] as const) : []),
-                'print-cos',
-              ]);
-              const printTresorKinds = new Set([
-                'print-tresor-avis',
-                'print-tresor-sosial',
-                'print-tresor-cnas25',
-              ]);
+              /** Print cascade: same groups as شهر الرواتب Print ▾, then rendement. */
               const payrollPrint = PAYROLL_REPORTS.filter(
                 (r) =>
                   r.group === 'print' &&
                   !r.dossierOnly &&
                   (r.kind !== 'print-cnas-detail' || showCnasDetailReport()),
               );
+              const printByKind = new Map(payrollPrint.map((r) => [r.kind, r]));
               const printSub: MenuGroup['items'] = [];
               if (canPayrollReports) {
-                const slips = payrollPrint.filter((r) => printSlipKinds.has(r.kind));
-                const cnas = payrollPrint.filter((r) => printCnasKinds.has(r.kind));
-                const tresor = payrollPrint.filter((r) => printTresorKinds.has(r.kind));
-                for (const r of slips) {
-                  printSub.push(
-                    reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
-                      openPayrollReport(r.kind),
-                    ),
-                  );
-                }
-                if (slips.length && cnas.length) {
-                  printSub.push({ id: 'sep-print-cnas', label: '', separator: true });
-                }
-                for (const r of cnas) {
-                  printSub.push(
-                    reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
-                      openPayrollReport(r.kind),
-                    ),
-                  );
-                }
-                if ((slips.length || cnas.length) && tresor.length) {
-                  printSub.push({ id: 'sep-print-tresor', label: '', separator: true });
-                }
-                for (const r of tresor) {
-                  printSub.push(
-                    reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
-                      openPayrollReport(r.kind),
-                    ),
-                  );
+                for (const grp of PAYROLL_PRINT_MENU_GROUPS) {
+                  const submenu = grp.kinds
+                    .map((k) => printByKind.get(k))
+                    .filter((r): r is NonNullable<typeof r> => r != null)
+                    .map((r) =>
+                      reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
+                        openPayrollReport(r.kind),
+                      ),
+                    );
+                  if (submenu.length === 0) continue;
+                  printSub.push({
+                    id: grp.id,
+                    label: t(grp.labelKey),
+                    icon: Icons[grp.iconKey],
+                    submenu,
+                  });
                 }
               }
               if (canRendementReports) {
                 const priPrint = RENDEMENT_REPORTS.filter((r) => r.group === 'print');
-                if (priPrint.length && printSub.length) {
-                  printSub.push({ id: 'sep-print-pri', label: '', separator: true });
-                }
-                for (const r of priPrint) {
-                  printSub.push(
-                    reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
-                      openRendementReport(r.kind),
+                if (priPrint.length) {
+                  printSub.push({
+                    id: 'print-grp-rendement',
+                    label: t('payroll.printGroupRendement'),
+                    icon: Icons.rendement,
+                    submenu: priPrint.map((r) =>
+                      reportMenuItem(r.kind, t(r.labelKey), r.code, () =>
+                        openRendementReport(r.kind),
+                      ),
                     ),
-                  );
+                  });
                 }
               }
 
@@ -623,13 +605,13 @@ export function AppShell({ children }: { children: ReactNode }) {
                 id: 'backup',
                 label: t('menu.backupSecurity'),
                 icon: Icons.backup,
-                onClick: () => goPage('admin-backup'),
+                onClick: () => openBackupDialog(),
               },
               {
                 id: 'restore',
                 label: t('menu.restoreDatabase'),
                 icon: Icons.restore,
-                onClick: () => goPage('admin-restore'),
+                onClick: () => openRestoreDialog(),
               },
               {
                 id: 'org',
@@ -675,7 +657,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             label: t('menu.backupSecurity'),
             icon: Icons.backup,
             items: [],
-            onClick: () => goPage('admin-backup'),
+            onClick: () => openBackupDialog(),
           } satisfies MenuGroup,
         ]
       : []),
@@ -686,7 +668,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             label: t('menu.restoreDatabase'),
             icon: Icons.restore,
             items: [],
-            onClick: () => goPage('admin-restore'),
+            onClick: () => openRestoreDialog(),
           } satisfies MenuGroup,
         ]
       : []),
@@ -848,6 +830,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         open={devOptionsOpen}
         onClose={() => setDevOptionsOpen(false)}
       />
+      <BackupRestoreDialogs />
     </div>
   );
 }

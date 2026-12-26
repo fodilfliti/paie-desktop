@@ -221,6 +221,45 @@ export const PAYROLL_REPORTS: PayrollReportDef[] = [
   },
 ];
 
+/** Same Print ▾ groups on شهر الرواتب and MenuBar → الرواتب → طباعة. */
+export const PAYROLL_PRINT_MENU_GROUPS: {
+  id: string;
+  labelKey: string;
+  iconKey: 'print' | 'reports' | 'declarations' | 'tresor';
+  kinds: PayrollReportKind[];
+}[] = [
+  {
+    id: 'print-grp-slips',
+    labelKey: 'payroll.printGroupSlips',
+    iconKey: 'print',
+    kinds: ['print-decompte', 'print-bulletin', 'print-bulletin-all', 'print-mandat'],
+  },
+  {
+    id: 'print-grp-lists',
+    labelKey: 'payroll.printGroupLists',
+    iconKey: 'reports',
+    kinds: [
+      'print-paie-list',
+      'print-paie-global',
+      'print-compte-emp',
+      'print-allocation',
+      'print-prelevements',
+    ],
+  },
+  {
+    id: 'print-grp-cnas',
+    labelKey: 'payroll.printGroupCnas',
+    iconKey: 'declarations',
+    kinds: ['print-cnas', 'print-cnas-detail', 'print-cos'],
+  },
+  {
+    id: 'print-grp-tresor',
+    labelKey: 'payroll.printGroupTresor',
+    iconKey: 'tresor',
+    kinds: ['print-tresor-avis', 'print-tresor-sosial', 'print-tresor-cnas25'],
+  },
+];
+
 export function payrollReportDef(kind: PayrollReportKind): PayrollReportDef {
   const def = PAYROLL_REPORTS.find((r) => r.kind === kind);
   if (!def) throw new Error(`Unknown payroll report: ${kind}`);
